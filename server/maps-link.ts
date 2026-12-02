@@ -62,7 +62,8 @@ export async function locationFromMapsLink(input: string): Promise<LinkLocation>
     if (inPage) return inArea(inPage);
     break;
   }
-  throw new Error("Couldn't find the location in that link. Open the place in Google Maps, tap Share, and paste that link.");
+  // iPhone "Share" links of a place carry only its name and id, not its position.
+  throw new Error("This link has no map position. In Google Maps, press and hold exactly on the shop to drop a pin, copy the numbers shown (like 18.82403, 74.37692) and paste them here.");
 }
 
 function inArea(loc: LinkLocation): LinkLocation {
