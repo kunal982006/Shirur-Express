@@ -2,4 +2,6 @@
 <paths>
     <!-- Temporary camera photos stored in app's cache directory -->
     <cache-path name="camera_photos" path="camera_photos/" />
+    <!-- Picture cards of dishes / salon services shared from the app -->
+    <cache-path name="shared_images" path="shared_images/" />
 </paths>

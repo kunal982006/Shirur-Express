@@ -1,3 +1,4 @@
+import { useShareFocus } from "@/hooks/use-share-focus";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useLocation, useRoute } from "wouter";
 import { useQuery } from "@tanstack/react-query";
@@ -147,6 +148,8 @@ function useScrollSound() {
 }
 
 export default function StreetFoodDetail() {
+  // Opened from a share link: scroll to the shared dish.
+  useShareFocus("item");
   const [, params] = useRoute("/street-food/:vendorId");
   const vendorId = params?.vendorId;
   const [, navigate] = useLocation();
@@ -427,6 +430,8 @@ export default function StreetFoodDetail() {
                       quantity={getQuantity(item.id)}
                       onAdd={() => handleAdd(item)}
                       onRemove={() => removeItem(item.id)}
+                      shareKind="street"
+                      shopName={vendor.businessName}
                     />
                   );
                 })}

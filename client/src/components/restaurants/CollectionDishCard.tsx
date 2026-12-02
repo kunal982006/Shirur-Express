@@ -1,9 +1,24 @@
+import { ShareItemButton } from "@/components/ShareItemButton";
+import type { ShareableItem } from "@/lib/share-item";
 import { Minus, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { CollectionDish } from "./use-collection-cart";
 import { badgeText, orderCountText } from "./dish-highlights";
 
 const FALLBACK_IMAGE = "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=500&auto=format&fit=crop&q=60";
+
+// A feed dish as a share card: restaurant dishes and street food items have different links.
+function dishShareItem(dish: any): ShareableItem {
+    return {
+        kind: dish.itemType === "street_food" ? "street" : "food",
+        id: dish.id,
+        name: dish.name,
+        price: `₹${Number(dish.price)}`,
+        shop: dish.provider?.businessName || "Shirur Express",
+        description: dish.description,
+        imageUrl: dish.imageUrl,
+    };
+}
 
 export function VegMark({ isVeg }: { isVeg?: boolean | null }) {
     return (
@@ -57,6 +72,7 @@ export function CollectionDishCard({ dish, onOpen, priceLabel, control: customCo
                         onError={(event) => { event.currentTarget.src = FALLBACK_IMAGE; }}
                     />
                     <span className="app-card-badge">{badgeText(dish) || "Trending in Shirur"}</span>
+                    <ShareItemButton className="absolute bottom-1.5 right-1.5" item={dishShareItem(dish)} />
                 </div>
                 <div className="flex min-w-0 flex-1 flex-col gap-1 p-2.5">
                     <div className="flex min-w-0 items-start gap-1.5">
@@ -91,6 +107,7 @@ export function CollectionDishCard({ dish, onOpen, priceLabel, control: customCo
                     onError={(event) => { event.currentTarget.src = FALLBACK_IMAGE; }}
                 />
                 <span className="app-card-badge">{badgeText(dish) || "Trending in Shirur"}</span>
+                <ShareItemButton className="absolute bottom-1.5 right-1.5" item={dishShareItem(dish)} />
             </div>
             <div className="app-product-card__body">
                 <div className="flex min-w-0 items-start gap-1.5">
