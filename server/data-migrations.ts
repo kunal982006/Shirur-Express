@@ -3,8 +3,8 @@
 // so later restarts skip it and any edits the vendor makes afterwards are left alone.
 
 import { db, pool } from "./db";
-import { restaurantMenuItems, serviceProviders, streetFoodItems } from "../shared/schema";
-import { eq, ilike } from "drizzle-orm";
+import { menuItemRestaurantPrices, restaurantMenuItems, serviceProviders, streetFoodItems } from "../shared/schema";
+import { and, eq, ilike } from "drizzle-orm";
 
 type Migration = { name: string; run: () => Promise<void> };
 
@@ -165,11 +165,51 @@ async function undoCafeOfJoyCardChanges() {
   });
 }
 
+// ---------------------------------------------------------------------------
+// Biryani King (new restaurant, Dec 2026): first menu. It sells one biryani in two sizes.
+// Customer price = restaurant's card price + ₹30. The card price is saved as the
+// restaurant price, so the admin panel and rider settlement show what the restaurant gets.
+// ---------------------------------------------------------------------------
+const BIRYANI_KING_ID = "wa9xz5qu39gynck3nv4t448a";
+const BIRYANI_KING_MENU = [
+  { name: "Biryani (Full)", description: "Full plate", cardPrice: 140 },
+  { name: "Biryani (Half)", description: "Half plate", cardPrice: 100 },
+];
+const BIRYANI_KING_MARKUP = 30;
+
+async function addBiryaniKingMenu() {
+  await db.transaction(async (tx) => {
+    const [shop] = await tx.select({ id: serviceProviders.id }).from(serviceProviders).where(eq(serviceProviders.id, BIRYANI_KING_ID));
+    if (!shop) {
+      console.log("[data-migration] Biryani King not found here, skipping menu");
+      return;
+    }
+    for (const item of BIRYANI_KING_MENU) {
+      const [existing] = await tx.select().from(restaurantMenuItems)
+        .where(and(eq(restaurantMenuItems.providerId, BIRYANI_KING_ID), ilike(restaurantMenuItems.name, item.name)));
+      if (existing) continue; // already on the menu (added by hand): leave it
+      const [created] = await tx.insert(restaurantMenuItems).values({
+        providerId: BIRYANI_KING_ID,
+        name: item.name,
+        description: item.description,
+        category: "Biryani",
+        cuisine: "Biryani",
+        price: String(item.cardPrice + BIRYANI_KING_MARKUP),
+        isVeg: false,
+        isAvailable: true,
+      }).returning();
+      await tx.insert(menuItemRestaurantPrices).values({ itemId: created.id, restaurantPrice: String(item.cardPrice) });
+    }
+    console.log("[data-migration] Biryani King menu added: Full ₹170 (card ₹140), Half ₹130 (card ₹100)");
+  });
+}
+
 const MIGRATIONS: Migration[] = [
   { name: "2026-11-rudra-new-menu-card-plus-15pct", run: updateRudraMenu },
   // Applied again (Nov 21): the live menu didn't match the card. Makes it exactly the card +15%.
   { name: "2026-11-21-rudra-menu-card-reapply", run: updateRudraMenu },
   { name: "2026-11-cafe-of-joy-undo-card-changes", run: undoCafeOfJoyCardChanges },
+  { name: "2026-12-biryani-king-first-menu", run: addBiryaniKingMenu },
 ];
 
 export async function runDataMigrations() {
