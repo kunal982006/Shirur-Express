@@ -178,6 +178,8 @@ const SPOTLIGHTS: Record<string, Spotlight[]> = {
   lunch: MAIN_COURSE_SPOTLIGHTS,
   dinner: MAIN_COURSE_SPOTLIGHTS,
   biryani: [
+    // First recommendation in the Biryani row (Dec 2026).
+    { provider: /biryani king/i, dish: /chicken dum biry?ani \(full\)/i },
     { provider: /yash biryani/i },
     { provider: /rassa bhakri/i },
     { provider: /nikhara/i },

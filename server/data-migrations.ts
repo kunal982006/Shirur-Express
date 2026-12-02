@@ -204,12 +204,22 @@ async function addBiryaniKingMenu() {
   });
 }
 
+// Biryani King's full Chicken Dum Biryani in the home screen's "Popular food near you" row.
+async function markBiryaniKingFullPopular() {
+  const updated = await db.update(restaurantMenuItems)
+    .set({ isPopular: true, popularOrder: 1 })
+    .where(and(eq(restaurantMenuItems.providerId, BIRYANI_KING_ID), ilike(restaurantMenuItems.name, "Chicken Dum Biryani (Full)")))
+    .returning({ id: restaurantMenuItems.id });
+  console.log(`[data-migration] Biryani King full biryani marked popular: ${updated.length} item(s)`);
+}
+
 const MIGRATIONS: Migration[] = [
   { name: "2026-11-rudra-new-menu-card-plus-15pct", run: updateRudraMenu },
   // Applied again (Nov 21): the live menu didn't match the card. Makes it exactly the card +15%.
   { name: "2026-11-21-rudra-menu-card-reapply", run: updateRudraMenu },
   { name: "2026-11-cafe-of-joy-undo-card-changes", run: undoCafeOfJoyCardChanges },
   { name: "2026-12-biryani-king-first-menu", run: addBiryaniKingMenu },
+  { name: "2026-12-biryani-king-full-popular", run: markBiryaniKingFullPopular },
 ];
 
 export async function runDataMigrations() {
