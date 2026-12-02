@@ -16,6 +16,7 @@ import multer from 'multer';
 const upload = multer({ storage: multer.memoryStorage() });
 
 import { storage } from "./storage";
+import { locationFromMapsLink } from "./maps-link";
 import { arrivalMinutesForOrder, markLiveStatusCapable, pushOrderStatusToCustomer, refreshArrivalTimesForRider } from "./order-status-push";
 import { FOOD_COLLECTIONS, getFoodCollection, getFoodCollectionSlugs, getIstMinutes, isNonVegDish, orderFoodCollectionFeed } from "@shared/food-collections";
 import { PINNED_DISHES, PINNED_ROW_SLUGS, findPinnedIndex, findSpecialtyTag, isExtraFor, rotationRank } from "./food-highlights";
@@ -5076,6 +5077,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Set a provider's map location (used for distance & delivery time estimates)
+  // Reads the exact position from a pasted Google Maps link; the admin then checks it on the map and saves.
+  app.post("/api/admin/maps-link-location", isAdmin, async (req: AuthRequest, res: Response) => {
+    try {
+      res.json(await locationFromMapsLink(String(req.body?.link || "")));
+    } catch (error: any) {
+      res.status(400).json({ message: error.message || "Couldn't read that link" });
+    }
+  });
+
   app.patch("/api/admin/providers/:id/location", isAdmin, async (req: AuthRequest, res: Response) => {
     try {
       const latitude = Number(req.body.latitude);
