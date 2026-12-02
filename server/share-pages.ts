@@ -3,8 +3,9 @@
 //
 // Opened in WhatsApp / Instagram / a browser, the page:
 //  - gives link previews the dish photo, name, price and shop (Open Graph tags), and
-//  - sends the person on: Android → straight into the Shirur Express app at that item if it is
-//    installed, else the Play Store; iPhone → the App Store; computer → the item on the website.
+//  - on a phone never shows the website: Android opens the Shirur Express app at that item if it
+//    is installed, else the Play Store; iPhone / iPad go to the App Store.
+//  - only a computer opens the item on the website.
 // Inside our own app it goes straight to the item.
 
 import type { Express, Request, Response } from "express";
@@ -17,8 +18,9 @@ import { SALON_MENU_IMAGES } from "../client/src/data/salonMenuImages";
 const PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=com.shirurexpress.app";
 const ANDROID_PACKAGE = "com.shirurexpress.app";
 // The iPhone app's App Store page, e.g. https://apps.apple.com/in/app/shirur-express/id1234567890.
-// Until it is set, iPhone users get the item on the website instead.
-const appStoreUrl = () => process.env.IOS_APP_STORE_URL || "";
+// Until it is set, iPhones open the App Store app searching for "Shirur Express".
+const APP_STORE_SEARCH = "itms-apps://search.itunes.apple.com/WebObjects/MZSearch.woa/wa/search?media=software&term=Shirur%20Express";
+const appStoreUrl = () => process.env.IOS_APP_STORE_URL || APP_STORE_SEARCH;
 
 type SharedItem = {
   name: string;
@@ -121,33 +123,43 @@ img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;background:#e2e8f
 .s{color:#475569;font-size:14px;margin:0}.d{color:#64748b;font-size:14px;line-height:1.45}
 a.btn{display:block;text-align:center;padding:14px;border-radius:12px;font-weight:700;text-decoration:none;margin-top:12px}
 .pri{background:#2563eb;color:#fff}.sec{background:#f1f5f9;color:#0f172a}
+.w{color:#2563eb;font-weight:600;font-size:14px;margin-top:10px}a.tap img{cursor:pointer}
 </style></head>
 <body><div class="c">
-${item.imageUrl ? `<img src="${esc(previewImage(item.imageUrl)!)}" alt="${esc(item.name)}">` : ""}
+${item.imageUrl ? `<a class="tap" href="${esc(item.path)}"><img src="${esc(previewImage(item.imageUrl)!)}" alt="${esc(item.name)}"></a>` : ""}
 <div class="b">
 <p class="n">${esc(item.name)}</p>
 ${item.price ? `<p class="p">${esc(item.price)}</p>` : ""}
 <p class="s">${esc(item.shop)}</p>
 ${item.description ? `<p class="d">${esc(item.description)}</p>` : ""}
-<a class="btn pri" id="open" href="${esc(item.path)}">Open in Shirur Express</a>
-<a class="btn sec" id="store" href="${esc(PLAY_STORE_URL)}">Get the app</a>
+<p class="w" id="wait" style="display:none">Opening Shirur Express…</p>
+<a class="btn pri tap" id="open" href="${esc(item.path)}">Order on Shirur Express</a>
+<a class="btn sec" id="store" href="${esc(PLAY_STORE_URL)}" style="display:none">Get the app</a>
 </div></div>
 <script>
 (function(){
   var c=${config}, ua=navigator.userAgent||"";
   var inApp=!!(window.AndroidApp||window.Capacitor)||ua.indexOf("ShirurExpressApp")>=0;
-  var android=/Android/i.test(ua), ios=/iPhone|iPad|iPod/i.test(ua);
-  var open=document.getElementById("open"), store=document.getElementById("store");
+  var android=/Android/i.test(ua);
+  // iPadOS reports itself as a Mac; a touch screen gives it away.
+  var ios=/iPhone|iPad|iPod/i.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1);
+  var taps=document.querySelectorAll(".tap"), store=document.getElementById("store");
+  function point(url){for(var i=0;i<taps.length;i++)taps[i].href=url;}
   if(inApp){location.replace(c.path);return;}
   if(android){
-    open.href=c.intentUrl; store.href=c.play;
-    // Opens the app at this item if installed; otherwise Android goes to the Play Store.
+    // Phones never open the website: the app at this item, or the Play Store.
+    point(c.intentUrl); store.href=c.play; store.style.display="block";
+    document.getElementById("wait").style.display="block";
     location.href=c.intentUrl;
+    // Browsers that ignore intent:// links (some in-app browsers) still end up in the Play Store.
+    setTimeout(function(){ if(!document.hidden) location.href=c.play; },2500);
   }else if(ios){
-    if(c.appStore){store.href=c.appStore; setTimeout(function(){location.href=c.appStore;},600);}
-    else{store.style.display="none"; location.replace(c.path);}
+    point(c.appStore); store.href=c.appStore; store.style.display="block";
+    document.getElementById("wait").style.display="block";
+    location.href=c.appStore;
   }else{
-    store.style.display="none"; location.replace(c.path);
+    // Computers open the item on the website.
+    location.replace(c.path);
   }
 })();
 </script>
