@@ -22,6 +22,7 @@ const upload = multer({ storage: multer.memoryStorage() });
 import { storage } from "./storage";
 import { EKADASHI_ENDS_AT, EKADASHI_ITEMS, isEkadashiLive } from "@shared/ekadashi";
 import { locationFromMapsLink } from "./maps-link";
+import { registerSharePages } from "./share-pages";
 import { arrivalMinutesForOrder, markLiveStatusCapable, pushOrderStatusToCustomer, refreshArrivalTimesForRider } from "./order-status-push";
 import { FOOD_COLLECTIONS, getFoodCollection, getFoodCollectionSlugs, getIstMinutes, isNonVegDish, orderFoodCollectionFeed } from "@shared/food-collections";
 import { PINNED_DISHES, PINNED_ROW_SLUGS, findPinnedIndex, findSpecialtyTag, isExtraFor, rotationRank } from "./food-highlights";
@@ -363,6 +364,9 @@ function bookingForTechnician<T extends Record<string, any>>(booking: T) {
 }
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  // Share links for dishes and salon services (/s/...): link previews + open the app or the store.
+  registerSharePages(app);
+
   const httpServer = createServer(app);
 
   // --- Load services_enabled and grocery_enabled from DB on startup ---

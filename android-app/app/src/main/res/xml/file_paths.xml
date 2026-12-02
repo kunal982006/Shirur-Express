@@ -4,4 +4,6 @@
     <cache-path name="camera_photos" path="camera_photos/" />
     <!-- "Share Snap" images handed to Snapchat -->
     <cache-path name="snaps" path="snaps/" />
+    <!-- Picture cards of dishes / salon services shared from the app -->
+    <cache-path name="shared_images" path="shared_images/" />
 </paths>

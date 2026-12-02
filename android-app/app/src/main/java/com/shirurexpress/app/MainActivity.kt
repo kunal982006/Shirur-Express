@@ -785,6 +785,33 @@ class MainActivity : AppCompatActivity(), PaymentResultWithDataListener {
         @android.webkit.JavascriptInterface
         fun supportsLiveOrderStatus(): Boolean = true
 
+        // Share a dish / salon service: the website draws the picture card and passes it here as a
+        // base64 PNG with the text and link. Opens Android's share sheet (WhatsApp, Instagram, ...).
+        @android.webkit.JavascriptInterface
+        fun shareImage(base64Png: String, text: String, fileName: String) {
+            runOnUiThread {
+                try {
+                    val bytes = android.util.Base64.decode(base64Png, android.util.Base64.DEFAULT)
+                    val dir = java.io.File(cacheDir, "shared_images").apply { mkdirs() }
+                    val safeName = fileName.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "shirur-express.png" }
+                    val file = java.io.File(dir, safeName)
+                    file.writeBytes(bytes)
+                    val uri = FileProvider.getUriForFile(this@MainActivity, "${packageName}.fileprovider", file)
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "image/png"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        putExtra(Intent.EXTRA_TEXT, text)
+                        clipData = android.content.ClipData.newRawUri("", uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    startActivity(Intent.createChooser(send, "Share via"))
+                } catch (e: Exception) {
+                    android.util.Log.e("ShareImage", "Could not share image", e)
+                    Toast.makeText(this@MainActivity, "Couldn't share right now", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+
         // The website compares this with the latest Play Store version to show the update popup.
         @android.webkit.JavascriptInterface
         fun getAppVersionCode(): Int = BuildConfig.VERSION_CODE

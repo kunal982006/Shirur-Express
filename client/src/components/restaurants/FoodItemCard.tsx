@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { memo, useState } from "react";
 import type { RestaurantMenuItem } from "@shared/schema";
 import { badgeText, orderCountText, DishExtrasDialog, useDishHighlights } from "./dish-highlights";
+import { ShareItemButton } from "@/components/ShareItemButton";
 
 interface FoodItemCardProps {
     item: RestaurantMenuItem;
@@ -12,9 +13,12 @@ interface FoodItemCardProps {
     onAdd: () => void;
     onRemove: () => void;
     disabled?: boolean;
+    /** Restaurant dish ("food") or street food stall item ("street"), for the share link. */
+    shareKind?: "food" | "street";
+    shopName?: string;
 }
 
-function FoodItemCardInner({ item, quantity, onAdd, onRemove, disabled = false }: FoodItemCardProps) {
+function FoodItemCardInner({ item, quantity, onAdd, onRemove, disabled = false, shareKind, shopName }: FoodItemCardProps) {
     const isVeg = item.isVeg;
     // Same badge, 24-hour counter and add-on popup as the home screen cards.
     const highlight = useDishHighlights()[item.id];
@@ -28,7 +32,7 @@ function FoodItemCardInner({ item, quantity, onAdd, onRemove, disabled = false }
     const image = item.imageUrl || "https://images.unsplash.com/photo-1546833999-b9f581a1996d?w=500&auto=format&fit=crop&q=60";
 
     return (
-        <div className={`flex gap-4 p-4 border-b last:border-0 transition-colors ${disabled ? 'opacity-60 pointer-events-none' : 'hover:bg-accent/5'}`}>
+        <div data-share-id={item.id} className={`flex gap-4 p-4 border-b last:border-0 transition-colors ${disabled ? 'opacity-60 pointer-events-none' : 'hover:bg-accent/5'}`}>
             <div className="flex-1 space-y-2">
                 <div className="flex items-start gap-2">
                     <div className={`mt-1.5 border-2 p-0.5 w-4 h-4 flex items-center justify-center ${isVeg ? 'border-green-600' : 'border-red-600'}`}>
@@ -64,6 +68,20 @@ function FoodItemCardInner({ item, quantity, onAdd, onRemove, disabled = false }
                         />
                     </DialogContent>
                 </Dialog>
+                {shareKind && shopName && (
+                    <ShareItemButton
+                        className="absolute right-1.5 top-1.5 z-10"
+                        item={{
+                            kind: shareKind,
+                            id: item.id,
+                            name: item.name,
+                            price: `₹${Number(item.price)}`,
+                            shop: shopName,
+                            description: item.description,
+                            imageUrl: item.imageUrl,
+                        }}
+                    />
+                )}
 
                 <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 shadow-lg bg-background rounded-lg border border-muted-foreground/20 z-10">
                     {disabled ? (

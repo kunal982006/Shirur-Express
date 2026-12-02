@@ -1,3 +1,4 @@
+import { useShareFocus } from "@/hooks/use-share-focus";
 import { useState, useEffect, useRef, useMemo } from "react";
 import CoinCartStrip from "@/components/coins/CoinCartStrip";
 import { FAST_DELIVERY_MINUTES } from "@shared/fast-delivery";
@@ -58,6 +59,8 @@ const OverviewTab = ({ restaurant }: { restaurant: ServiceProvider }) => (
 );
 
 export default function RestaurantDetail() {
+  // Opened from a share link: scroll to the shared dish.
+  useShareFocus("item");
     const [, params] = useRoute("/restaurants/:id");
     const [selectedImage, setSelectedImage] = useState<string | null>(null);
     const id = params?.id;
@@ -537,6 +540,8 @@ export default function RestaurantDetail() {
                                                         else updateQuantity(item.id, getQuantity(item.id) - 1);
                                                     }}
                                                     disabled={isRestaurantClosed}
+                                                    shareKind="food"
+                                                    shopName={restaurant?.businessName}
                                                 />
                                             ))}
                                             <div className="h-3 bg-muted/10" />

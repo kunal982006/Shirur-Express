@@ -1,3 +1,4 @@
+import { ShareItemButton } from "@/components/ShareItemButton";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { badgeText, orderCountText } from "@/components/restaurants/dish-highlights";
 import { useLocation } from "wouter";
@@ -123,6 +124,18 @@ function ProductCard({ item, onOpen, onAdd, onUpdate }: { item: any; onOpen: () 
         {(badgeText(item) || Number(item.provider?.rating) > 0) && (
           <span className="app-card-badge">{badgeText(item) || `★ ${Number(item.provider.rating).toFixed(1)}`}</span>
         )}
+        <ShareItemButton
+          className="absolute bottom-1.5 right-1.5"
+          item={{
+            kind: item.itemType === "street_food" ? "street" : "food",
+            id: item.id,
+            name: item.name,
+            price: `₹${Number(item.price)}`,
+            shop: item.provider?.businessName || "Shirur Express",
+            description: item.description,
+            imageUrl: item.imageUrl,
+          }}
+        />
       </div>
       <div className="app-product-card__body">
         <p className="line-clamp-2 min-h-[2.6em] text-xs sm:text-sm font-bold leading-snug text-slate-900 break-words">{item.name}</p>
