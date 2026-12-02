@@ -36,10 +36,12 @@ const OverviewTab = ({ restaurant }: { restaurant: ServiceProvider }) => (
                     ))}
                 </div>
             </div>
-            <div>
-                <h4 className="font-semibold mb-1 text-sm">Average Cost</h4>
-                <p className="text-sm text-muted-foreground">₹200 for two people (approx.)</p>
-            </div>
+            {(restaurant as any).costForTwo ? (
+                <div>
+                    <h4 className="font-semibold mb-1 text-sm">Average Cost</h4>
+                    <p className="text-sm text-muted-foreground">₹{(restaurant as any).costForTwo} for two people (approx.)</p>
+                </div>
+            ) : null}
         </div>
         <div className="bg-blue-50 p-4 rounded-lg flex items-start gap-3">
             <ShieldCheck className="h-5 w-5 text-blue-600 mt-0.5" />

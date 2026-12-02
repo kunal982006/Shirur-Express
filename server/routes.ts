@@ -1972,6 +1972,52 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // "₹300 for two" on restaurant cards and pages, worked out from each restaurant's own menu:
+  // the middle (median) customer price of its main dishes, times two, rounded to the nearest ₹50.
+  // Breads, rice, drinks, desserts and add-ons are left out, so they don't pull the figure down.
+  // An average cost per person set by the admin wins over the menu figure.
+  const COST_SIDE_ITEMS = /\b(roti|naan|chapati|bhakri|kulcha|paratha|phulka|papad|salad|raita|curd|dahi|buttermilk|chaas|water|tea|chai|coffee|juice|shake|lassi|soda|cold ?drink|mojito|mocktail|beverages?|drinks?|ice ?cream|desserts?|sweets?|gulab jamun|extra|add[- ]?ons?|cheese slice|sauce|chutney|plain rice|steam(ed)? rice|jeera rice)\b/i;
+  const getMenuCostForTwo = () => getCachedOrFetch('menu_cost_for_two', 10 * 60 * 1000, async () => {
+    const rows = await db.select({
+      providerId: restaurantMenuItems.providerId,
+      name: restaurantMenuItems.name,
+      category: restaurantMenuItems.category,
+      price: restaurantMenuItems.price,
+    }).from(restaurantMenuItems).where(eq(restaurantMenuItems.isAvailable, true));
+    const byProvider = new Map<string, { all: number[]; mains: number[] }>();
+    for (const row of rows) {
+      const price = Number(row.price);
+      if (!Number.isFinite(price) || price <= 0) continue;
+      if (!byProvider.has(row.providerId)) byProvider.set(row.providerId, { all: [], mains: [] });
+      const entry = byProvider.get(row.providerId)!;
+      entry.all.push(price);
+      if (!COST_SIDE_ITEMS.test(`${row.category || ""} ${row.name}`)) entry.mains.push(price);
+    }
+    const median = (list: number[]) => {
+      const sorted = [...list].sort((a, b) => a - b);
+      const mid = Math.floor(sorted.length / 2);
+      return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+    };
+    const result: Record<string, number> = {};
+    for (const [providerId, { all, mains }] of Array.from(byProvider.entries())) {
+      const prices = mains.length >= 3 ? mains : all;
+      result[providerId] = Math.max(100, Math.round((median(prices) * 2) / 50) * 50);
+    }
+    return result;
+  });
+  // Provider pages are public: send only the owner's id, name and phone, never the password
+  // hash, email, notification tokens or payment ids of their account.
+  const publicOwner = (user: any) => (user ? { id: user.id, username: user.username, phone: user.phone } : user);
+  const withPublicOwner = <T extends { user?: any }>(provider: T): T => ({ ...provider, user: publicOwner(provider.user) });
+
+  const withCostForTwo = async <T extends { id: string; avgCostPerPerson?: number | null }>(providers: T[]) => {
+    const fromMenu = await getMenuCostForTwo().catch(() => ({} as Record<string, number>));
+    return providers.map((p) => ({
+      ...p,
+      costForTwo: p.avgCostPerPerson ? p.avgCostPerPerson * 2 : (fromMenu[p.id] ?? null),
+    }));
+  };
+
   app.get("/api/service-providers", async (req: Request, res: Response) => {
     try {
       const { category, lat, lng, radius } = req.query;
@@ -1979,7 +2025,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const longitude = lng ? parseFloat(lng as string) : undefined;
       const searchRadius = radius ? parseInt(radius as string) : 10;
       const providers = await storage.getServiceProviders(category as string, latitude, longitude, searchRadius);
-      res.json(providers);
+      const safe = (providers as any[]).map(withPublicOwner);
+      res.json(category === "restaurants" ? await withCostForTwo(safe) : safe);
     } catch (error: any) {
       console.error("Get service providers error:", error);
       res.status(500).json({ message: error.message || "Error fetching service providers" });
@@ -2005,8 +2052,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       // Handle case where beautyServices might be undefined/null
+      const [withCost] = await withCostForTwo([provider as any]);
       const response = {
-        ...provider,
+        ...withPublicOwner(provider as any),
+        costForTwo: withCost.costForTwo,
         beautyServices: provider.beautyServices || []
       };
 
