@@ -213,6 +213,37 @@ async function markBiryaniKingFullPopular() {
   console.log(`[data-migration] Biryani King full biryani marked popular: ${updated.length} item(s)`);
 }
 
+// Biryani King: menu descriptions for both sizes. Only replaces the placeholder text
+// ("Full plate" / "Half plate"), so a description the restaurant writes later is kept.
+const BIRYANI_KING_DESCRIPTIONS = [
+  {
+    name: "Chicken Dum Biryani (Full)",
+    placeholder: "Full plate",
+    description: "Our best seller. Tender chicken and fragrant rice slow-cooked together on dum, so every grain soaks up the spices. Full plate, a filling meal.",
+  },
+  {
+    name: "Chicken Dum Biryani (Half)",
+    placeholder: "Half plate",
+    description: "The same slow-cooked dum biryani with tender chicken and spiced, fragrant rice, in a half plate. Just right for a lighter meal.",
+  },
+];
+
+async function describeBiryaniKingMenu() {
+  let changed = 0;
+  for (const item of BIRYANI_KING_DESCRIPTIONS) {
+    const rows = await db.update(restaurantMenuItems)
+      .set({ description: item.description })
+      .where(and(
+        eq(restaurantMenuItems.providerId, BIRYANI_KING_ID),
+        ilike(restaurantMenuItems.name, item.name),
+        eq(restaurantMenuItems.description, item.placeholder),
+      ))
+      .returning({ id: restaurantMenuItems.id });
+    changed += rows.length;
+  }
+  console.log(`[data-migration] Biryani King descriptions updated: ${changed} item(s)`);
+}
+
 const MIGRATIONS: Migration[] = [
   { name: "2026-11-rudra-new-menu-card-plus-15pct", run: updateRudraMenu },
   // Applied again (Nov 21): the live menu didn't match the card. Makes it exactly the card +15%.
@@ -220,6 +251,7 @@ const MIGRATIONS: Migration[] = [
   { name: "2026-11-cafe-of-joy-undo-card-changes", run: undoCafeOfJoyCardChanges },
   { name: "2026-12-biryani-king-first-menu", run: addBiryaniKingMenu },
   { name: "2026-12-biryani-king-full-popular", run: markBiryaniKingFullPopular },
+  { name: "2026-12-biryani-king-descriptions", run: describeBiryaniKingMenu },
 ];
 
 export async function runDataMigrations() {
