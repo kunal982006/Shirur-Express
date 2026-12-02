@@ -1062,9 +1062,34 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.patch("/api/provider/profile", isProvider, async (req: CustomRequest, res: Response) => {
     try {
       const providerId = req.provider!.id;
-      const { profileImageUrl, galleryImages, ...updates } = req.body;
+      // A shop may change only its own listing details here; rating, verification, display
+      // order, category and owner stay with the admin.
+      const body = req.body || {};
+      const updates: Record<string, any> = {};
+      if (Array.isArray(body.specializations)) {
+        updates.specializations = body.specializations.filter((s: unknown) => typeof s === "string").map((s: string) => s.trim()).filter(Boolean).slice(0, 30);
+      }
+      if (body.description !== undefined) {
+        if (body.description !== null && typeof body.description !== "string") return res.status(400).json({ message: "Description must be text." });
+        const text = (body.description || "").trim();
+        if (text.length > 500) return res.status(400).json({ message: "Keep the description under 500 characters." });
+        updates.description = text || null;
+      }
+      if (body.latitude !== undefined || body.longitude !== undefined) {
+        const lat = Number(body.latitude);
+        const lng = Number(body.longitude);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return res.status(400).json({ message: "Pick a location on the map." });
+        // Shirur and nearby villages: a pin far away is almost always a mistake (e.g. set from home).
+        if (lat < 18.4 || lat > 19.3 || lng < 73.9 || lng > 74.9) {
+          return res.status(400).json({ message: "That location is outside Shirur. Set the pin exactly on your shop." });
+        }
+        updates.latitude = lat.toFixed(8);
+        updates.longitude = lng.toFixed(8);
+      }
+      if (Object.keys(updates).length === 0) return res.status(400).json({ message: "Nothing to update." });
 
-      const updatedProfile = await storage.updateServiceProvider(providerId, updates);
+      const updatedProfile = await storage.updateServiceProvider(providerId, updates as any);
+      if (updates.latitude) apiCache.delete('homepage_popular');
       if (!updatedProfile) {
         return res.status(404).json({ message: "Profile not found." });
       }

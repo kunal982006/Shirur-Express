@@ -105,6 +105,7 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Textarea } from "@/components/ui/textarea";
+import { ShopDetailsCard } from "@/components/provider/ShopDetailsCard";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, useFieldArray } from "react-hook-form";
 import { z } from "zod";
@@ -3326,6 +3327,9 @@ const ProfileSettingsManager: React.FC<{
 
   return (
     <div className="flex flex-col gap-6">
+      {/* Description and exact map location (distance / delivery time for customers) */}
+      <ShopDetailsCard provider={providerProfile as any} />
+
       {/* Profile Picture / Banner Upload */}
       <Card className="border-none shadow-md overflow-hidden bg-card">
         <CardHeader className="bg-gradient-to-r from-primary/10 to-primary/5 border-b pb-6">
