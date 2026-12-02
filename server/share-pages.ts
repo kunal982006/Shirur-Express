@@ -17,10 +17,9 @@ import { SALON_MENU_IMAGES } from "../client/src/data/salonMenuImages";
 
 const PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=com.shirurexpress.app";
 const ANDROID_PACKAGE = "com.shirurexpress.app";
-// The iPhone app's App Store page, e.g. https://apps.apple.com/in/app/shirur-express/id1234567890.
-// Until it is set, iPhones open the App Store app searching for "Shirur Express".
-const APP_STORE_SEARCH = "itms-apps://search.itunes.apple.com/WebObjects/MZSearch.woa/wa/search?media=software&term=Shirur%20Express";
-const appStoreUrl = () => process.env.IOS_APP_STORE_URL || APP_STORE_SEARCH;
+// The iPhone app's App Store page (IOS_APP_STORE_URL can override it).
+const APP_STORE_URL = "https://apps.apple.com/in/app/shirur-express/id6758577647";
+const appStoreUrl = () => process.env.IOS_APP_STORE_URL || APP_STORE_URL;
 
 type SharedItem = {
   name: string;
