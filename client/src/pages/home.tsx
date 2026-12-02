@@ -401,7 +401,7 @@ export default function Home() {
         </section>
 
         <HorizontalScrollList
-          title="Popular food near you"
+          title="Local favourites"
           items={popularData?.menuItems || []}
           isLoading={isPopularLoading}
           autoScroll={true}

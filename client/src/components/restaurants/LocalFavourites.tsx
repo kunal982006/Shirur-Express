@@ -51,7 +51,7 @@ export function LocalFavourites() {
         <>
             <HorizontalScrollList
                 key={diet}
-                title="Local favourites"
+                title="Popular food near you"
                 headerAction={dietSwitch}
                 items={items}
                 isLoading={isLoading}
