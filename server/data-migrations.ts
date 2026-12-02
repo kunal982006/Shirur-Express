@@ -166,14 +166,14 @@ async function undoCafeOfJoyCardChanges() {
 }
 
 // ---------------------------------------------------------------------------
-// Biryani King (new restaurant, Dec 2026): first menu. It sells one biryani in two sizes.
+// Biryani King (new restaurant, Dec 2026): first menu. It sells one biryani (Chicken Dum Biryani) in two sizes.
 // Customer price = restaurant's card price + ₹30. The card price is saved as the
 // restaurant price, so the admin panel and rider settlement show what the restaurant gets.
 // ---------------------------------------------------------------------------
 const BIRYANI_KING_ID = "wa9xz5qu39gynck3nv4t448a";
 const BIRYANI_KING_MENU = [
-  { name: "Biryani (Full)", description: "Full plate", cardPrice: 140 },
-  { name: "Biryani (Half)", description: "Half plate", cardPrice: 100 },
+  { name: "Chicken Dum Biryani (Full)", description: "Full plate", cardPrice: 140 },
+  { name: "Chicken Dum Biryani (Half)", description: "Half plate", cardPrice: 100 },
 ];
 const BIRYANI_KING_MARKUP = 30;
 
