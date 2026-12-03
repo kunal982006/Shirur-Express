@@ -63,6 +63,7 @@ const DeliveryPartnerOnboarding = page(() => import("@/pages/delivery-partner-on
 const DeliveryPartnerDashboard = page(() => import("@/pages/delivery-partner-dashboard"));
 const PrintBill = page(() => import("@/pages/print-bill"));
 const OrderTracking = page(() => import("@/pages/order-tracking"), true);
+const ShareSnap = page(() => import("@/pages/share-snap"));
 const OfferDetailsPage = page(() => import("@/pages/offer-details"));
 const NotificationsPage = page(() => import("@/pages/notifications"), true);
 const AdminDashboard = page(() => import("@/pages/admin-dashboard"));
@@ -192,6 +193,7 @@ function RouterComponent() {
         <Route path="/delivery-partner/dashboard" component={DeliveryPartnerDashboard} />
         <Route path="/billing" component={PrintBill} />
         <Route path="/order/:orderId/track" component={OrderTracking} />
+        <Route path="/share-snap/:orderId" component={ShareSnap} />
 
         {/* Offer Details Route */}
         <Route path="/offer/:id" component={OfferDetailsPage} />

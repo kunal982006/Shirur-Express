@@ -3,6 +3,7 @@ import { registerBillRoutes } from "./bill-routes";
 import { isAddOnCategory, ADD_ON_ONLY_MESSAGE } from "@shared/add-ons";
 import { isCallRequest } from "@shared/call-request";
 import { registerReviewPromptRoutes } from "./review-prompt";
+import { registerSnapShareRoutes } from "./snap-share";
 import { attachSettlements, registerSettlementRoutes } from "./rider-settlement";
 // server/routes.ts (FIXED FOR DATE BUG)
 
@@ -6885,6 +6886,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerBillRoutes(app);
   registerSettlementRoutes(app, { isAdmin, isDeliveryPartner });
   registerReviewPromptRoutes(app, isLoggedIn as any);
+  registerSnapShareRoutes(app, isLoggedIn as any);
 
   return httpServer;
 }

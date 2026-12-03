@@ -115,6 +115,11 @@ export async function checkDatabaseConnection(): Promise<boolean> {
           ALTER TABLE delivery_bills ADD COLUMN IF NOT EXISTS source_id TEXT;
           ALTER TABLE delivery_bills ADD COLUMN IF NOT EXISTS details JSONB;
           ALTER TABLE service_providers ADD COLUMN IF NOT EXISTS avg_cost_per_person INTEGER;
+          CREATE TABLE IF NOT EXISTS snap_shares (
+            order_id TEXT PRIMARY KEY,
+            user_id VARCHAR NOT NULL,
+            shared_at TIMESTAMP DEFAULT NOW()
+          );
           CREATE TABLE IF NOT EXISTS menu_item_restaurant_prices (
             id SERIAL PRIMARY KEY,
             item_id TEXT NOT NULL,

@@ -695,6 +695,13 @@ export const restaurantOrders = pgTable("restaurant_orders", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// One "Share Snap" per delivered order (see server/snap-share.ts).
+export const snapShares = pgTable("snap_shares", {
+  orderId: text("order_id").primaryKey(),
+  userId: varchar("user_id").notNull(),
+  sharedAt: timestamp("shared_at").defaultNow(),
+});
+
 export const insertRestaurantOrderSchema = createInsertSchema(restaurantOrders).pick({
   items: true, totalAmount: true, deliveryAddress: true, providerId: true, paymentMethod: true, deliveryMode: true, scheduledDeliveryTime: true,
 });
