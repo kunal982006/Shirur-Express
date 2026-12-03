@@ -337,6 +337,26 @@ async function recordFoodPauseAttempt(userId: string, orderType: string, body: a
   });
 }
 
+// Technicians (electricians, plumbers, parlours) never get a customer's phone number: they call
+// Shirur Express, and the call is forwarded to the customer. That keeps customers from being
+// asked to book directly next time.
+const SHIRUR_EXPRESS_CALL_NUMBER = "7840940113";
+const PHONE_IN_TEXT = /(?:\+?91[\s-]*)?(?:\d[\s-]*){9}\d/g;
+const hidePhoneNumbers = (text: string | null | undefined) => (text ? text.replace(PHONE_IN_TEXT, "[number hidden]") : text);
+// Many usernames are the customer's phone number or email.
+const customerDisplayName = (name: string | null | undefined) =>
+  !name || /\d{6,}|@/.test(name) ? "Customer" : name;
+function bookingForTechnician<T extends Record<string, any>>(booking: T) {
+  const { userPhone, user, ...rest } = booking as any;
+  return {
+    ...rest,
+    userAddress: hidePhoneNumbers(rest.userAddress),
+    notes: hidePhoneNumbers(rest.notes),
+    user: user ? { id: user.id, username: customerDisplayName(user.username) } : user,
+    callNumber: SHIRUR_EXPRESS_CALL_NUMBER,
+  };
+}
+
 export async function registerRoutes(app: Express): Promise<Server> {
   const httpServer = createServer(app);
 
@@ -1319,7 +1339,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const providerId = req.provider!.id;
       const bookings = await storage.getProviderBookings(providerId);
-      res.json(bookings);
+      // No customer phone numbers (or full account details) for the technician.
+      res.json(bookings.map(bookingForTechnician));
     } catch (error: any) {
       console.error("Get provider bookings error:", error);
       res.status(500).json({ message: error.message || "Error fetching provider bookings" });
@@ -2146,14 +2167,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
             // Fetch customer details for richer notification
             const bookingCustomer = await storage.getUser(userId);
-            const customerPhone = booking.userPhone || bookingCustomer?.phone || 'N/A';
-            const customerName = bookingCustomer?.username || 'Customer';
+            // The technician calls Shirur Express, never the customer directly.
+            const customerPhone = SHIRUR_EXPRESS_CALL_NUMBER;
+            const customerName = customerDisplayName(bookingCustomer?.username);
 
             for (const deviceToken of uniqueTokens) {
               const fcmResult = await sendPushNotification(deviceToken, {
                 type: 'ORDER_REQUEST',
                 title: `🔔 New ${booking.serviceType?.charAt(0).toUpperCase()}${booking.serviceType?.slice(1)} Booking!`,
-                body: `📞 ${customerPhone} • 📍 ${booking.userAddress || 'Check App'}`,
+                body: `📍 ${hidePhoneNumbers(booking.userAddress) || 'Check App'} • Call Shirur Express: ${customerPhone}`,
                 data: {
                   orderId: booking.id,
                   orderType: 'service',
@@ -2161,7 +2183,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
                   customerPhone: customerPhone,
                   amount: booking.estimatedCost || 'Check App',
                   itemsSummary: `${booking.serviceType} service booking`,
-                  dropAddress: booking.userAddress || 'Check App',
+                  dropAddress: hidePhoneNumbers(booking.userAddress) || 'Check App',
                   navigateTo: '/provider/dashboard'
                 }
               });
@@ -2306,7 +2328,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         console.error('[FCM] Provider cancel notification failed (non-critical):', notifError);
       }
 
-      res.json(cancelledBooking);
+      res.json(bookingForTechnician(cancelledBooking as any));
 
     } catch (error: any) {
       console.error("Provider cancel booking error:", error);
@@ -2353,7 +2375,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       // -----------------------------
 
-      res.json(acceptedBooking);
+      res.json(bookingForTechnician(acceptedBooking as any));
     } catch (error: any) {
       console.error("Accept booking error:", error);
       res.status(500).json({ message: error.message || "Error accepting booking" });
@@ -2397,7 +2419,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       // -----------------------------
 
-      res.json(declinedBooking);
+      res.json(bookingForTechnician(declinedBooking as any));
     } catch (error: any) {
       console.error("Decline booking error:", error);
       res.status(500).json({ message: error.message || "Error declining booking" });
@@ -2422,7 +2444,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const updatedBooking = await storage.updateBookingStatus(bookingId, 'in_progress');
-      res.json(updatedBooking);
+      res.json(bookingForTechnician(updatedBooking as any));
     } catch (error: any) {
       console.error("Start job error:", error);
       res.status(500).json({ message: error.message || "Error starting job" });
@@ -2441,7 +2463,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         ? "Job marked done! Invoice created automatically. Customer can now pay."
         : "Job marked done successfully! Ab aap bill bana sakte hain.";
 
-      res.json({ message, booking: updatedBooking });
+      res.json({ message, booking: bookingForTechnician(updatedBooking as any) });
     } catch (error: any) {
       console.error("Mark done error:", error);
       res.status(400).json({ message: error.message || "Error marking job done" });
@@ -4977,14 +4999,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
           // Fetch customer info for notification
           const bookingCustomer = await storage.getUser(updatedBooking.userId);
-          const customerPhone = updatedBooking.userPhone || bookingCustomer?.phone || 'N/A';
-          const customerName = bookingCustomer?.username || 'Customer';
+          // The technician calls Shirur Express, never the customer directly.
+          const customerPhone = SHIRUR_EXPRESS_CALL_NUMBER;
+          const customerName = customerDisplayName(bookingCustomer?.username);
 
           for (const deviceToken of uniqueTokens) {
             await sendPushNotification(deviceToken, {
               type: 'ORDER_REQUEST',
               title: `🔔 New ${updatedBooking.serviceType} Job Assigned!`,
-              body: `📞 ${customerPhone} • 📍 ${updatedBooking.userAddress || 'Check App'}`,
+              body: `📍 ${hidePhoneNumbers(updatedBooking.userAddress) || 'Check App'} • Call Shirur Express: ${customerPhone}`,
               data: {
                 orderId: updatedBooking.id,
                 orderType: 'service',
@@ -4992,7 +5015,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
                 customerPhone,
                 amount: updatedBooking.estimatedCost || 'Check App',
                 itemsSummary: `${updatedBooking.serviceType} service - assigned by admin`,
-                dropAddress: updatedBooking.userAddress || 'Check App',
+                dropAddress: hidePhoneNumbers(updatedBooking.userAddress) || 'Check App',
                 navigateTo: '/provider/dashboard',
               },
             });
