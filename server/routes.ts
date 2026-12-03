@@ -4198,7 +4198,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // =========================================
   // DEBUG ENDPOINT - FCM Test
   // =========================================
-  app.post("/api/debug/fcm-test", async (req: Request, res: Response) => {
+  // Admin only: it rings any user's phone.
+  app.post("/api/debug/fcm-test", isAdmin, async (req: Request, res: Response) => {
     try {
       const { userId } = req.body;
 
@@ -4270,7 +4271,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // =========================================
   // DIRECT FCM TEST - Bypasses Database Entirely
   // =========================================
-  app.get("/api/test-my-ring", async (req: Request, res: Response) => {
+  // Admin only: it rings any phone token.
+  app.get("/api/test-my-ring", isAdmin, async (req: Request, res: Response) => {
     try {
       const { token } = req.query;
 
