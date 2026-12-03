@@ -244,6 +244,21 @@ async function describeBiryaniKingMenu() {
   console.log(`[data-migration] Biryani King descriptions updated: ${changed} item(s)`);
 }
 
+// Admin account main_branch: sign out of every device (Dec 2026). Removes all its login sessions
+// and its saved notification devices, so old phones stop getting admin order alerts. The next
+// login on a phone registers it again.
+async function logoutMainBranchEverywhere() {
+  const admin = await pool.query(`SELECT id FROM users WHERE username = 'main_branch'`);
+  const id = admin.rows[0]?.id;
+  if (!id) {
+    console.log("[data-migration] main_branch not found, nothing to sign out");
+    return;
+  }
+  const sessions = await pool.query(`DELETE FROM "session" WHERE sess::jsonb->>'userId' = $1`, [id]);
+  await pool.query(`UPDATE users SET fcm_token = NULL, fcm_tokens = NULL WHERE id = $1`, [id]);
+  console.log(`[data-migration] main_branch signed out of ${sessions.rowCount} session(s); notification devices cleared`);
+}
+
 const MIGRATIONS: Migration[] = [
   { name: "2026-11-rudra-new-menu-card-plus-15pct", run: updateRudraMenu },
   // Applied again (Nov 21): the live menu didn't match the card. Makes it exactly the card +15%.
@@ -252,6 +267,7 @@ const MIGRATIONS: Migration[] = [
   { name: "2026-12-biryani-king-first-menu", run: addBiryaniKingMenu },
   { name: "2026-12-biryani-king-full-popular", run: markBiryaniKingFullPopular },
   { name: "2026-12-biryani-king-descriptions", run: describeBiryaniKingMenu },
+  { name: "2026-12-03-main-branch-logout-all-devices", run: logoutMainBranchEverywhere },
 ];
 
 export async function runDataMigrations() {
