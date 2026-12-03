@@ -43,8 +43,11 @@ export function IosPushSync() {
     };
   }, [setLocation]);
 
-  // Only staff accounts need order rings; don't prompt customers.
-  const shouldRegister = isIosApp() && !!user?.id && user.role !== "customer";
+  // Everyone logged in gets a device token. Staff are asked for permission straight away (order
+  // rings); customers are asked from the NotificationPrompt popup, and only get normal
+  // notifications with the iPhone's default tone (the server never sends them a ring).
+  const shouldRegister = isIosApp() && !!user?.id;
+  const askNow = user?.role !== "customer";
 
   useEffect(() => {
     if (!shouldRegister) return;
@@ -68,7 +71,7 @@ export function IosPushSync() {
     (async () => {
       try {
         let perm = await PushNotifications.checkPermissions();
-        if (perm.receive === "prompt" || perm.receive === "prompt-with-rationale") {
+        if (askNow && (perm.receive === "prompt" || perm.receive === "prompt-with-rationale")) {
           perm = await PushNotifications.requestPermissions();
         }
         if (perm.receive === "granted" && !cancelled) await PushNotifications.register();
@@ -81,7 +84,23 @@ export function IosPushSync() {
       cancelled = true;
       listeners.forEach((l) => l.then((h) => h.remove()));
     };
-  }, [shouldRegister, user?.id]);
+  }, [shouldRegister, askNow, user?.id]);
 
   return null;
 }
+
+/** Notification permission on the iPhone app: "granted", "denied" or "prompt" (not asked yet). */
+export async function iosPushPermission(): Promise<"granted" | "denied" | "prompt"> {
+  const perm = await PushNotifications.checkPermissions();
+  return perm.receive === "granted" ? "granted" : perm.receive === "denied" ? "denied" : "prompt";
+}
+
+/** Asks for notification permission (iPhone's own dialog) and registers the device if allowed. */
+export async function requestIosPush(): Promise<boolean> {
+  const perm = await PushNotifications.requestPermissions();
+  if (perm.receive !== "granted") return false;
+  await PushNotifications.register(); // the "registration" listener above saves the token
+  return true;
+}
+
+export { isIosApp };

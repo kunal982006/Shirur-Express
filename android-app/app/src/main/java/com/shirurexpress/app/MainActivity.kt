@@ -848,6 +848,25 @@ class MainActivity : AppCompatActivity(), PaymentResultWithDataListener {
             return org.json.JSONObject(status).toString()
         }
 
+        // Customers' "Turn on notifications" popup: asks Android for the notification permission,
+        // or opens this app's notification settings when Android won't ask again.
+        @android.webkit.JavascriptInterface
+        fun requestNotificationPermission() {
+            runOnUiThread {
+                if (isNotificationPermissionGranted()) return@runOnUiThread
+                val canAsk = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) &&
+                    !getSharedPreferences("app_prefs", Context.MODE_PRIVATE).getBoolean("notif_asked", false)
+                if (canAsk) {
+                    getSharedPreferences("app_prefs", Context.MODE_PRIVATE).edit().putBoolean("notif_asked", true).apply()
+                    permissionLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+                } else {
+                    startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+                }
+            }
+        }
+
         @android.webkit.JavascriptInterface
         fun requestSystemPermissions() {
             runOnUiThread {

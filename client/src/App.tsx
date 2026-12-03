@@ -11,6 +11,7 @@ import Header from "@/components/layout/header";
 import OrderNotificationPopup from "@/components/OrderNotificationPopup";
 import { IosPushSync } from "@/components/IosPushSync";
 import { AndroidPushSync } from "@/components/AndroidPushSync";
+import { NotificationPrompt } from "@/components/NotificationPrompt";
 import { ActiveOrderBar } from "@/components/ActiveOrderBar";
 import AppUpdatePopup from "@/components/AppUpdatePopup";
 import ReviewPrompt from "@/components/ReviewPrompt";
@@ -235,6 +236,7 @@ function App() {
             <OrderNotificationPopup />
             <IosPushSync />
             <AndroidPushSync />
+            <NotificationPrompt />
             <ActiveOrderBar />
             <AppUpdatePopup />
             <ReviewPrompt />
