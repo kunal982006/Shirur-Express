@@ -178,6 +178,38 @@ export async function checkDatabaseConnection(): Promise<boolean> {
       } catch (couponErr: any) {
         console.error("❌ [DB] Coupon table setup failed:", couponErr.message);
       }
+
+      // 20-minute delivery: ready_at records when an order's food was ready. A trigger sets it
+      // whichever way the order gets there (shop taps Ready, admin, rider picks it up), so every
+      // code path is covered. Taking a rider off an order (assigned → ready_for_pickup, no rider)
+      // is not the food being ready, so it doesn't count.
+      try {
+        await client.query(`
+          ALTER TABLE restaurant_orders ADD COLUMN IF NOT EXISTS ready_at TIMESTAMP;
+          ALTER TABLE street_food_orders ADD COLUMN IF NOT EXISTS ready_at TIMESTAMP;
+          CREATE OR REPLACE FUNCTION set_order_ready_at() RETURNS trigger AS $$
+          BEGIN
+            IF NEW.ready_at IS NULL AND NEW.status IS DISTINCT FROM OLD.status AND (
+                 NEW.status IN ('out_for_delivery', 'picked_up', 'delivered')
+              OR (NEW.status = 'ready_for_pickup'
+                  AND NOT (OLD.status IN ('assigned', 'arrived_at_pickup') AND NEW.rider_id IS NULL))
+            ) THEN
+              NEW.ready_at := now();
+            END IF;
+            RETURN NEW;
+          END;
+          $$ LANGUAGE plpgsql;
+          DROP TRIGGER IF EXISTS trg_restaurant_orders_ready_at ON restaurant_orders;
+          CREATE TRIGGER trg_restaurant_orders_ready_at BEFORE UPDATE ON restaurant_orders
+            FOR EACH ROW EXECUTE FUNCTION set_order_ready_at();
+          DROP TRIGGER IF EXISTS trg_street_food_orders_ready_at ON street_food_orders;
+          CREATE TRIGGER trg_street_food_orders_ready_at BEFORE UPDATE ON street_food_orders
+            FOR EACH ROW EXECUTE FUNCTION set_order_ready_at();
+        `);
+        console.log("✅ [DB] Order ready-time trigger ensured.");
+      } catch (readyErr: any) {
+        console.error("❌ [DB] Order ready-time trigger setup failed:", readyErr.message);
+      }
       
       client.release();
 

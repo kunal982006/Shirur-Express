@@ -8,6 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Loader2, MapPin, Phone, User, Truck, CheckCircle, Clock, Package, ChefHat, Navigation } from "lucide-react";
 import { displayDeliveryAddress } from "@shared/delivery-address";
+import { deliveredInMinutes, hasFastDelivery } from "@shared/fast-delivery";
+import { useDeliveryCountdown } from "@/hooks/use-delivery-countdown";
+import { DeliveredFastBadge, DeliveryCountdownCard } from "@/components/DeliveryCountdown";
 
 const statusIcons: Record<string, React.ReactNode> = {
     pending: <Clock className="h-5 w-5" />,
@@ -44,6 +47,9 @@ export default function OrderTracking() {
             return 2500;
         },
     });
+
+    // 20-minute countdown (restaurant / street food orders placed for "now")
+    const countdown = useDeliveryCountdown(trackingInfo?.order, trackingInfo?.serverNow);
 
     if (isLoading) {
         return (
@@ -109,7 +115,11 @@ export default function OrderTracking() {
                     </CardHeader>
                 </Card>
 
-                {isOutForDelivery && (
+                {countdown && !isStopped && (
+                    <DeliveryCountdownCard countdown={countdown} status={order.status} etaMinutes={etaMinutes} />
+                )}
+
+                {isOutForDelivery && !countdown && (
                     <Card className="border-0 shadow-lg bg-blue-600 text-white">
                         <CardContent className="py-5 text-center">
                             <p className="text-sm opacity-90">Your order is on the way</p>
@@ -319,6 +329,9 @@ export default function OrderTracking() {
                             <p className="text-green-600 mt-2">
                                 Thank you for ordering with Shirur Express
                             </p>
+                            {hasFastDelivery(order) && deliveredInMinutes(order) != null && (
+                                <DeliveredFastBadge minutes={deliveredInMinutes(order)!} />
+                            )}
                             {order.deliveredAt && (
                                 <p className="text-sm text-green-500 mt-2">
                                     Delivered at {new Date(order.deliveredAt).toLocaleString()}

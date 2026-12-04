@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from "react";
+import { FAST_DELIVERY_MINUTES } from "@shared/fast-delivery";
 import { useRoute, Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -308,7 +309,7 @@ export default function RestaurantDetail() {
                                     <>
                                         <span className="flex items-center gap-1 text-green-600 font-bold bg-green-50 px-2 py-0.5 rounded">
                                             <Clock className="h-3 w-3" />
-                                            {deliveryEstimate ? `${deliveryEstimate.minutes} mins` : "30-40 mins"}
+                                            {deliveryEstimate ? `${deliveryEstimate.minutes} mins` : `${FAST_DELIVERY_MINUTES} mins`}
                                         </span>
                                         {deliveryEstimate && (
                                             <span className="font-medium">{formatDistance(deliveryEstimate.distanceKm)} away</span>

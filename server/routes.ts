@@ -3710,7 +3710,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/customer/active-orders", isLoggedIn, async (req: AuthRequest, res: Response) => {
     try {
       const userId = req.userId!;
-      const active = ['accepted', 'preparing', 'ready_for_pickup', 'assigned', 'arrived_at_pickup', 'out_for_delivery'];
+      // pending / paid: just placed, so the 20-minute countdown shows from the start.
+      const active = ['pending', 'paid', 'accepted', 'preparing', 'ready_for_pickup', 'assigned', 'arrived_at_pickup', 'out_for_delivery'];
       const since = new Date(Date.now() - 24 * 60 * 60 * 1000); // ignore stale orders that never got closed
       const result: any[] = [];
       for (const type of commerceOrderTypes) {
@@ -3726,7 +3727,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
             status: o.status,
             shopName: provider?.businessName || (type === 'grocery' ? 'Store' : 'Restaurant'),
             createdAt: o.createdAt,
+            deliveryMode: o.deliveryMode,
+            readyAt: o.readyAt ?? null,
             etaMinutes: await arrivalMinutesForOrder(o).catch(() => null),
+            serverNow: Date.now(), // lets the app correct for a phone clock that is off
           });
         }
       }
@@ -4165,7 +4169,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const order = { ...trackingInfo.order, rider: rider ? { id: rider.id, username: rider.username, phone: rider.phone } : null };
       // Restaurant / store number for the customer's "Call restaurant" button.
       const shop = order.providerId ? await storage.getServiceProvider(order.providerId).catch(() => undefined) : undefined;
-      res.json({ ...trackingInfo, order, etaMinutes, shopPhone: shop?.user?.phone || null });
+      res.json({ ...trackingInfo, order, etaMinutes, shopPhone: shop?.user?.phone || null, serverNow: Date.now() });
     } catch (error: any) {
       console.error("Track order error:", error);
       res.status(400).json({ message: error.message || "Error tracking order" });

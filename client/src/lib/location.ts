@@ -1,3 +1,4 @@
+import { FAST_DELIVERY_MINUTES } from "@shared/fast-delivery";
 
 export function calculateDistance(lat1: number, lon1: number, lat2: number, lon2: number): number {
     const R = 6371e3; // Earth's radius in metres
@@ -59,7 +60,8 @@ export function estimateDelivery(from: Coordinates | null, provider?: ProviderCo
     const distanceKm = calculateDistance(from.lat, from.lng, to.lat, to.lng) / 1000;
     return {
         distanceKm,
-        minutes: Math.round(PREPARATION_TIME_MINUTES + distanceKm * MINUTES_PER_KM),
+        // Never more than the 20-minute delivery promise shown across the app.
+        minutes: Math.min(FAST_DELIVERY_MINUTES, Math.round(PREPARATION_TIME_MINUTES + distanceKm * MINUTES_PER_KM)),
     };
 }
 

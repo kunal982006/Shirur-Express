@@ -3,10 +3,12 @@
 // picked it up, the arrival time. Tapping it opens the order tracking page.
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "wouter";
-import { Bike, ChefHat, CheckCircle2, ChevronRight, PackageCheck } from "lucide-react";
+import { Bike, ChefHat, CheckCircle2, ChevronRight, PackageCheck, Receipt } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { useCartStore } from "@/hooks/use-cart-store";
 import api from "@/lib/api";
+import { useDeliveryCountdown } from "@/hooks/use-delivery-countdown";
+import type { Countdown } from "@shared/fast-delivery";
 
 interface ActiveOrder {
   id: string;
@@ -14,6 +16,10 @@ interface ActiveOrder {
   status: string;
   shopName: string;
   etaMinutes: number | null;
+  createdAt: string;
+  deliveryMode?: string | null;
+  readyAt?: string | null;
+  serverNow?: number;
 }
 
 // Screens where the bar would get in the way (staff dashboards, checkout, the tracking page itself).
@@ -23,8 +29,20 @@ const HIDDEN_PREFIXES = [
   "/restaurants/", // restaurant pages have their own floating menu button
 ];
 
-function describe(o: ActiveOrder) {
+function describe(o: ActiveOrder, countdown: Countdown | null) {
+  // 20-minute delivery: the countdown is the headline, like Blinkit / Zomato.
+  if (countdown) {
+    const title = countdown.overdue ? "Arriving any moment" : `Arriving in ${countdown.minutesLeft} min`;
+    if (o.status === "out_for_delivery") return { icon: Bike, title, sub: "Your delivery partner is on the way" };
+    if (countdown.holding) return { icon: ChefHat, title, sub: `${o.shopName} is packing your order` };
+    if (o.status === "pending" || o.status === "paid") return { icon: Receipt, title, sub: `Order placed at ${o.shopName}` };
+    if (["ready_for_pickup", "assigned", "arrived_at_pickup"].includes(o.status)) return { icon: PackageCheck, title, sub: "Food is ready, being picked up" };
+    return { icon: ChefHat, title, sub: `${o.shopName} is preparing your food` };
+  }
   switch (o.status) {
+    case "pending":
+    case "paid":
+      return { icon: Receipt, title: "Order placed", sub: `Sent to ${o.shopName}` };
     case "accepted":
       return { icon: CheckCircle2, title: "Order accepted", sub: `${o.shopName} confirmed your order` };
     case "preparing":
@@ -56,9 +74,10 @@ export function ActiveOrderBar() {
     refetchOnWindowFocus: true,
   });
 
-  if (!user?.id || hidden || !data?.length) return null;
-  const order = data[0];
-  const { icon: Icon, title, sub } = describe(order);
+  const order = data?.[0];
+  const countdown = useDeliveryCountdown(order, order?.serverNow);
+  if (!user?.id || hidden || !order) return null;
+  const { icon: Icon, title, sub } = describe(order, countdown);
   const more = data.length - 1;
 
   return (
@@ -69,9 +88,16 @@ export function ActiveOrderBar() {
       style={{ bottom: "calc(4.5rem + env(safe-area-inset-bottom))" }}
       aria-label={`${title}. Track your order`}
     >
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/20">
-        <Icon className="h-5 w-5" />
-      </span>
+      {countdown && !countdown.overdue ? (
+        <span className="flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-full bg-yellow-300 text-emerald-900 shadow-inner" aria-hidden>
+          <span className="text-lg font-black leading-none tabular-nums">{countdown.minutesLeft}</span>
+          <span className="text-[9px] font-bold uppercase leading-none">min</span>
+        </span>
+      ) : (
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/20">
+          <Icon className="h-5 w-5" />
+        </span>
+      )}
       <span className="min-w-0 flex-1">
         <span className="block font-semibold leading-tight truncate">{title}</span>
         <span className="block text-xs opacity-90 truncate">
