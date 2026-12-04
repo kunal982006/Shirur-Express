@@ -33,8 +33,8 @@ export default function UpvasPage() {
     <div className="min-h-screen bg-amber-50/40 pb-32">
       <div className="bg-gradient-to-br from-orange-500 via-amber-500 to-yellow-400 px-4 pb-5 pt-4 text-white">
         <p className="text-3xl" aria-hidden>🙏</p>
-        <h1 className="mt-1 text-2xl font-extrabold">आज एकादशी</h1>
-        <p className="text-sm font-medium opacity-95">उपवासाचे पदार्थ घरपोच · फक्त आज रात्री ९ पर्यंत</p>
+        <h1 className="mt-1 text-2xl font-extrabold">आज उपवास आहे? काळजी नको!</h1>
+        <p className="text-sm font-medium opacity-95">ताजे उपवासाचे पदार्थ, थेट तुमच्या दारी · Ekadashi Special, फक्त आज रात्री ९ पर्यंत</p>
       </div>
 
       {isLoading ? (

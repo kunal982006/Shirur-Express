@@ -73,19 +73,37 @@ export function HeroPromoCarousel() {
             aria-label="आज एकादशी - उपवासाचे पदार्थ"
             onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && navigate("/upvas")}
           >
-            <div className="relative aspect-[3/1] w-full min-h-[110px] sm:min-h-[140px] md:min-h-[160px] overflow-hidden bg-gradient-to-br from-orange-600 via-amber-500 to-yellow-400">
-              <div className="absolute -right-6 -top-10 h-40 w-40 rounded-full bg-white/15" aria-hidden />
-              <div className="absolute right-16 -bottom-12 h-32 w-32 rounded-full bg-white/10" aria-hidden />
-              <div className="relative flex h-full items-center justify-between gap-2 px-4 sm:px-6">
+            <div className="relative aspect-[3/1] w-full min-h-[110px] sm:min-h-[140px] md:min-h-[160px] overflow-hidden bg-[radial-gradient(120%_140%_at_85%_50%,#fde68a_0%,#f59e0b_28%,#c2410c_62%,#7c2d12_100%)]">
+              {/* Soft temple-lamp glow and marigold petals */}
+              <div className="absolute right-[12%] top-1/2 h-36 w-36 -translate-y-1/2 rounded-full bg-yellow-200/40 blur-2xl sm:h-48 sm:w-48" aria-hidden />
+              <div className="pointer-events-none absolute inset-0" aria-hidden>
+                <span className="absolute left-[46%] top-2 text-sm opacity-80 sm:text-lg">🌼</span>
+                <span className="absolute left-[56%] bottom-2 text-xs opacity-70 sm:text-base">🌼</span>
+                <span className="absolute right-3 top-2 text-xs opacity-80 sm:text-base">🌼</span>
+                <span className="absolute right-[30%] bottom-1 text-sm opacity-60 sm:text-lg">🌼</span>
+              </div>
+              <div className="relative flex h-full items-center justify-between gap-2 px-4 sm:px-7">
                 <div className="min-w-0 text-white">
-                  <p className="text-[10px] font-bold uppercase tracking-widest opacity-90 sm:text-xs">🙏 आज एकादशी</p>
-                  <p className="text-lg font-extrabold leading-tight drop-shadow-sm sm:text-2xl">उपवासाचे पदार्थ घरपोच</p>
-                  <p className="mt-0.5 truncate text-[11px] font-medium opacity-95 sm:text-sm">साबुदाणा खिचडी · वडा · लस्सी · ताक · ज्यूस</p>
-                  <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-[11px] font-extrabold text-orange-700 shadow sm:text-xs">
-                    Order now → <span className="font-semibold text-orange-500">रात्री ९ पर्यंत</span>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-white/20 px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wider ring-1 ring-white/30 backdrop-blur-sm sm:text-[11px]">
+                    🙏 Ekadashi Special · फक्त आज
+                  </span>
+                  <p className="mt-1 text-[17px] font-black leading-[1.15] drop-shadow-[0_2px_6px_rgba(0,0,0,0.35)] sm:text-[26px]">
+                    आज उपवास आहे?<br />काळजी नको!
+                  </p>
+                  <p className="mt-0.5 truncate text-[10.5px] font-semibold text-amber-50 sm:text-sm">
+                    ताजे उपवासाचे पदार्थ, थेट तुमच्या दारी
+                  </p>
+                  <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-[11px] font-extrabold text-orange-700 shadow-lg shadow-orange-900/30 sm:text-xs">
+                    आत्ताच ऑर्डर करा →
                   </span>
                 </div>
-                <div className="shrink-0 text-4xl leading-none sm:text-6xl" aria-hidden>🥣<span className="ml-1">🥛</span></div>
+                <div className="relative mr-1 flex shrink-0 items-center justify-center sm:mr-4" aria-hidden>
+                  <div className="flex h-[78px] w-[78px] items-center justify-center rounded-full bg-gradient-to-br from-white to-amber-100 shadow-[0_8px_30px_rgba(124,45,18,0.45)] ring-4 ring-white/50 sm:h-28 sm:w-28">
+                    <span className="text-[40px] leading-none sm:text-6xl">🥣</span>
+                  </div>
+                  <span className="absolute -bottom-1 -left-3 text-2xl drop-shadow sm:text-4xl">🪔</span>
+                  <span className="absolute -right-2 -top-1 text-xl drop-shadow sm:text-3xl">🥛</span>
+                </div>
               </div>
             </div>
           </div>
