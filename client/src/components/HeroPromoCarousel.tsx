@@ -2,6 +2,15 @@ import React, { useState, useEffect, useRef } from "react";
 import { useLocation } from "wouter";
 import { isEkadashiLive } from "@shared/ekadashi";
 
+// Ekadashi slide: menu photos of Sabudana Khichadi (big), Sabudana Vada, Lassi and Watermelon Juice.
+const EKADASHI_PHOTO = (path: string) => `https://res.cloudinary.com/mlijtrrb/image/upload/w_240,h_240,c_fill,q_auto,f_auto/${path}`;
+const EKADASHI_PHOTOS = [
+  { src: EKADASHI_PHOTO("v1789733843/f3zo8axqapit00c9pnpc"), className: "left-[26%] top-[4%] z-20 h-[64px] w-[64px] sm:h-[88px] sm:w-[88px]" },   // khichdi
+  { src: EKADASHI_PHOTO("v1789578778/cji0vkztvkxfodg52s10"), className: "left-0 top-0 z-10 h-[38px] w-[38px] sm:h-[52px] sm:w-[52px]" },             // vada
+  { src: EKADASHI_PHOTO("v1789733833/dqo1y3bznkus63qc1hm1"), className: "right-0 top-[2%] z-10 h-[40px] w-[40px] sm:h-[54px] sm:w-[54px]" },         // lassi
+  { src: EKADASHI_PHOTO("v1789733789/oswixkgzacjhg0w8aps1"), className: "bottom-[2%] left-0 z-30 h-[42px] w-[42px] sm:h-[58px] sm:w-[58px]" },        // watermelon juice
+];
+
 export function HeroPromoCarousel() {
   const [, navigate] = useLocation();
   // Ekadashi (until 9 pm IST): an extra first slide for the fasting menu.
@@ -97,12 +106,18 @@ export function HeroPromoCarousel() {
                     आत्ताच ऑर्डर करा →
                   </span>
                 </div>
-                <div className="relative mr-1 flex shrink-0 items-center justify-center sm:mr-4" aria-hidden>
-                  <div className="flex h-[78px] w-[78px] items-center justify-center rounded-full bg-gradient-to-br from-white to-amber-100 shadow-[0_8px_30px_rgba(124,45,18,0.45)] ring-4 ring-white/50 sm:h-28 sm:w-28">
-                    <span className="text-[40px] leading-none sm:text-6xl">🥣</span>
-                  </div>
-                  <span className="absolute -bottom-1 -left-3 text-2xl drop-shadow sm:text-4xl">🪔</span>
-                  <span className="absolute -right-2 -top-1 text-xl drop-shadow sm:text-3xl">🥛</span>
+                <div className="relative mr-1 h-[96px] w-[112px] shrink-0 sm:mr-4 sm:h-[132px] sm:w-[160px]" aria-hidden>
+                  {EKADASHI_PHOTOS.map((photo) => (
+                    <img
+                      key={photo.src}
+                      src={photo.src}
+                      alt=""
+                      loading="eager"
+                      onError={(e) => { e.currentTarget.style.display = "none"; }}
+                      className={`absolute rounded-full object-cover bg-amber-100 ring-[3px] ring-white shadow-[0_6px_18px_rgba(124,45,18,0.45)] ${photo.className}`}
+                    />
+                  ))}
+                  <span className="absolute right-[2%] top-[52%] text-xl drop-shadow sm:text-3xl">🪔</span>
                 </div>
               </div>
             </div>
