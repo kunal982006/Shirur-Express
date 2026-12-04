@@ -221,6 +221,14 @@ export default function Home() {
     return () => window.clearTimeout(timer);
   }, [query]);
 
+  // Ekadashi banner: fasting dishes until 9 pm today (the server sends nothing after that).
+  const { data: ekadashi } = useQuery<{ endsAt: number; items: any[] }>({
+    queryKey: ["/api/ekadashi-specials"],
+    queryFn: () => api.get("/ekadashi-specials").then((response) => response.data),
+    refetchInterval: 5 * 60 * 1000,
+  });
+  const showEkadashi = !!ekadashi?.items?.length && Date.now() < ekadashi.endsAt;
+
   const { data: popularData, isLoading: isPopularLoading } = useQuery({
     queryKey: ["/api/homepage/popular"],
     queryFn: () => api.get("/homepage/popular").then((response) => response.data),
@@ -366,6 +374,33 @@ export default function Home() {
 
       <main className="mx-auto max-w-6xl space-y-2.5 px-3 pt-2 sm:px-6 sm:pt-3">
         <TrendingBanner />
+
+        {showEkadashi && (
+          <section className="overflow-hidden rounded-2xl border border-orange-200 bg-gradient-to-br from-orange-50 via-amber-50 to-yellow-50">
+            <div className="flex items-center gap-3 bg-gradient-to-r from-orange-500 to-amber-500 px-3.5 py-3 text-white">
+              <span className="text-2xl" aria-hidden>🙏</span>
+              <div className="min-w-0">
+                <p className="text-sm font-extrabold leading-tight sm:text-base">आज एकादशी · उपवासाचे पदार्थ</p>
+                <p className="text-[11px] font-medium opacity-95">साबुदाणा खिचडी, वडा, लस्सी, ताक, फळांचे ज्यूस · फक्त आज रात्री ९ पर्यंत</p>
+              </div>
+            </div>
+            <div className="px-1 pb-1">
+              <HorizontalScrollList
+                title="उपवास स्पेशल"
+                items={ekadashi!.items}
+                isLoading={false}
+                renderItem={(item: any) => (
+                  <ProductCard
+                    item={item}
+                    onOpen={() => navigate(`/restaurants/${item.providerId}?item=${item.id}`)}
+                    onAdd={() => addProduct(item, "restaurant")}
+                    onUpdate={(change) => updateQuantity(item.id, change)}
+                  />
+                )}
+              />
+            </div>
+          </section>
+        )}
 
         {/* Hero Promo Carousel: Biryani (Restaurants) & HomeCare (Electrician / Technicians) */}
         <HeroPromoCarousel />
