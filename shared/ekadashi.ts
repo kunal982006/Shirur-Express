@@ -1,0 +1,37 @@
+// Ekadashi (4 Dec 2026): fasting dishes and fasting-friendly drinks, shown until 9 pm IST as a
+// home carousel slide, an "Upvas" page and the top of "What Shirur is Ordering".
+
+export const EKADASHI_ENDS_AT = new Date("2026-12-04T21:00:00+05:30").getTime();
+export const isEkadashiLive = (now = Date.now()) => now < EKADASHI_ENDS_AT;
+
+export type EkadashiGroup = "food" | "lassi" | "juice" | "shake";
+
+export const EKADASHI_GROUPS: { key: EkadashiGroup; title: string }[] = [
+  { key: "food", title: "🍽️ उपवासाचे पदार्थ" },
+  { key: "lassi", title: "🥛 लस्सी व ताक" },
+  { key: "juice", title: "🍹 फळांचे ज्यूस" },
+  { key: "shake", title: "🥤 मिल्क शेक व मस्तानी" },
+];
+
+// Menu item id, row, and today's "ordered" figure for What Shirur is Ordering.
+export const EKADASHI_ITEMS: { id: string; group: EkadashiGroup; figure: number }[] = [
+  { id: "z74u9opv6qfecvrmbycb0fwj", group: "food", figure: 46 },  // Sabudana Khichadi, Sadguru
+  { id: "u21owku79lh7vn8pih3mmoqb", group: "food", figure: 39 },  // Sabudana Vada, Sadguru
+  { id: "xdmlkhlme9ypd0qsixsv86bb", group: "food", figure: 9 },   // Fruit Salad, Nikhara
+  { id: "t7lllatpi9hxhp1neio9it5r", group: "lassi", figure: 27 }, // Plain Taak, Sadguru
+  { id: "spk3yydghfjgcvykwwqudeua", group: "lassi", figure: 21 }, // Plain Lassi Full, Sadguru
+  { id: "cp6t2ssrfcha1tmiiuj78uk1", group: "lassi", figure: 14 }, // Lassi, Elite
+  { id: "nsk70mn7u2nof8dbsxm4mt15", group: "lassi", figure: 12 }, // Plain Lassi, Suman
+  { id: "gx567pgjjdi4w94g38gibcuy", group: "lassi", figure: 8 },  // Desi Lassi, Rana Sahab
+  { id: "zslyyf47ytlhpxa7p5xfp6di", group: "juice", figure: 18 }, // Mosambi Juice, Sadguru
+  { id: "yd6ag2jippngiixshes77sow", group: "juice", figure: 13 }, // Pomegranate Juice, Elite
+  { id: "c7d0gqknye69uqcqedvpxzpf", group: "juice", figure: 11 }, // Mosambi Juice, Suman
+  { id: "e9397e81-7ec6-4938-ad69-f2954c72972d", group: "juice", figure: 10 }, // Watermelon Juice, Sunshine
+  { id: "c783c84c-98b5-46c1-a3b4-ae2c6506c4c4", group: "juice", figure: 7 },  // Orange Juice, Sunshine
+  { id: "qxnexsstpec7upfe8gm3x260", group: "shake", figure: 15 }, // Banana Milk Shake, Sadguru
+  { id: "i3nejj7rb5cys7lq35rpqizn", group: "shake", figure: 13 }, // Mango Mastani, Aroma
+  { id: "tv51cpamg0fswuulrjsepxwg", group: "shake", figure: 11 }, // Mix Fruit Milk Shake, Elite
+  { id: "mvbb0lbc6jjt0orohf1af2iz", group: "shake", figure: 9 },  // Chiku Milk Shake, Elite
+  { id: "tvflxpwl7jthz68pfzmpmpdo", group: "shake", figure: 8 },  // Anjeer Milk Shake, Aroma
+  { id: "kxhbo380sklxufrugln5k10h", group: "shake", figure: 6 },  // Spl Mango Mastani, Woodland
+];

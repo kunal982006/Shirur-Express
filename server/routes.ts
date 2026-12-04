@@ -18,6 +18,7 @@ import multer from 'multer';
 const upload = multer({ storage: multer.memoryStorage() });
 
 import { storage } from "./storage";
+import { EKADASHI_ENDS_AT, EKADASHI_ITEMS, isEkadashiLive } from "@shared/ekadashi";
 import { locationFromMapsLink } from "./maps-link";
 import { arrivalMinutesForOrder, markLiveStatusCapable, pushOrderStatusToCustomer, refreshArrivalTimesForRider } from "./order-status-push";
 import { FOOD_COLLECTIONS, getFoodCollection, getFoodCollectionSlugs, getIstMinutes, isNonVegDish, orderFoodCollectionFeed } from "@shared/food-collections";
@@ -2107,6 +2108,37 @@ export async function registerRoutes(app: Express): Promise<Server> {
       costForTwo: p.avgCostPerPerson ? p.avgCostPerPerson * 2 : (fromMenu[p.id] ?? null),
     }));
   };
+
+  // Ekadashi (4 Dec 2026): the fasting list for the Upvas page, until 9 pm IST (see shared/ekadashi.ts).
+  const EKADASHI_ITEM_IDS = EKADASHI_ITEMS.map((item) => item.id);
+  const EKADASHI_GROUP: Record<string, string> = Object.fromEntries(EKADASHI_ITEMS.map((item) => [item.id, item.group]));
+  app.get("/api/ekadashi-specials", async (_req: Request, res: Response) => {
+    try {
+      if (!isEkadashiLive()) return res.json({ endsAt: EKADASHI_ENDS_AT, items: [] });
+      const rows = await db.query.restaurantMenuItems.findMany({
+        where: inArray(restaurantMenuItems.id, EKADASHI_ITEM_IDS),
+        with: { provider: true },
+      });
+      const byId = new Map(rows.map((r: any) => [r.id, r]));
+      const items = EKADASHI_ITEM_IDS.map((id) => byId.get(id)).filter((r: any) => r && r.isAvailable !== false)
+        .map((r: any) => ({
+          id: r.id,
+          itemType: "restaurant",
+          group: EKADASHI_GROUP[r.id] || "food",
+          name: r.name,
+          price: r.price,
+          description: r.description,
+          imageUrl: r.imageUrl,
+          isVeg: true,
+          providerId: r.providerId,
+          provider: { id: r.provider.id, businessName: r.provider.businessName, isAvailable: r.provider.isAvailable, rating: r.provider.rating },
+        }));
+      res.json({ endsAt: EKADASHI_ENDS_AT, items });
+    } catch (error: any) {
+      console.error("Ekadashi specials error:", error);
+      res.json({ endsAt: EKADASHI_ENDS_AT, items: [] });
+    }
+  });
 
   app.get("/api/service-providers", async (req: Request, res: Response) => {
     try {
@@ -5887,9 +5919,33 @@ export async function registerRoutes(app: Express): Promise<Server> {
     return cards.sort((a, b) => Number(a.price) - Number(b.price) || b.orderCount - a.orderCount);
   };
 
+  // Ekadashi: the fasting list, most-ordered first, with today's figures (until 9 pm IST).
+  const ekadashiInsights = () => {
+    if (!isEkadashiLive()) return [];
+    return EKADASHI_ITEMS
+      .map(({ id, figure }) => {
+        const dish = dishById.get(id);
+        return dish && dish.provider.isAvailable !== false ? { ...dish, orderCount: (dish.orderCount || 0) + figure, badge: "Ekadashi Special" } : null;
+      })
+      .filter(Boolean)
+      .sort((a: any, b: any) => b.orderCount - a.orderCount);
+  };
+
   const getInsights = async (tab: string, diet: string) => {
     const inTab = INSIGHT_TABS[tab] || INSIGHT_TABS.all;
     const grouped = await getFoodCollectionItems();
+    if (tab === "upvas") return diet === "non-veg" ? [] : ekadashiInsights();
+    // Today the fasting dishes lead the "All" list.
+    if ((tab === "all" || !INSIGHT_TABS[tab]) && isEkadashiLive() && diet !== "non-veg") {
+      const fasting = ekadashiInsights();
+      const ids = new Set(fasting.map((dish: any) => dish.id));
+      const rest = (await getRegularInsights(tab, diet, grouped, inTab)).filter((dish: any) => !ids.has(dish.id));
+      return [...fasting, ...rest].slice(0, INSIGHT_SIZE);
+    }
+    return getRegularInsights(tab, diet, grouped, inTab);
+  };
+
+  const getRegularInsights = async (tab: string, diet: string, grouped: Map<string, any[]>, inTab: (slug: string) => boolean) => {
     if (CURATED_TABS.has(tab as OrderingTab) && orderingCards.some((card) => card.tab === tab)) {
       return getCuratedInsights(tab as OrderingTab, diet);
     }

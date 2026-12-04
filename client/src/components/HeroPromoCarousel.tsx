@@ -1,8 +1,23 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useLocation } from "wouter";
+import { isEkadashiLive } from "@shared/ekadashi";
+
+// Ekadashi slide: Shirur Express menu photos, picked by what they show: sabudana khichadi on a
+// thali (big), lassi in a copper glass, pomegranate juice and mosambi juice.
+const EKADASHI_PHOTO = (path: string) => `https://res.cloudinary.com/mlijtrrb/image/upload/w_260,h_260,c_fill,q_auto,f_auto/${path}`;
+const EKADASHI_PHOTOS = [
+  { src: EKADASHI_PHOTO("v1789578778/cji0vkztvkxfodg52s10"), className: "left-[26%] top-[4%] z-20 h-[64px] w-[64px] sm:h-[88px] sm:w-[88px]" },   // sabudana khichadi
+  { src: EKADASHI_PHOTO("v1789733833/dqo1y3bznkus63qc1hm1"), className: "left-0 top-0 z-10 h-[40px] w-[40px] sm:h-[54px] sm:w-[54px]" },             // lassi
+  { src: EKADASHI_PHOTO("v1789578651/u8tsw7hbm4spjcxrkgfm"), className: "right-0 top-[2%] z-10 h-[40px] w-[40px] sm:h-[54px] sm:w-[54px]" },         // pomegranate juice
+  { src: EKADASHI_PHOTO("v1789579379/wufxntk9nsqntvspa6dx"), className: "bottom-[2%] left-0 z-30 h-[42px] w-[42px] sm:h-[58px] sm:w-[58px]" },        // mosambi juice
+];
 
 export function HeroPromoCarousel() {
   const [, navigate] = useLocation();
+  // Ekadashi (until 9 pm IST): an extra first slide for the fasting menu.
+  const ekadashi = isEkadashiLive();
+  const SLIDES = ekadashi ? 4 : 3;
+  const offset = ekadashi ? 1 : 0; // index of the "Order Food Online" slide
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const touchStartX = useRef<number | null>(null);
@@ -12,7 +27,7 @@ export function HeroPromoCarousel() {
   useEffect(() => {
     if (isPaused) return;
     const interval = setInterval(() => {
-      setCurrentIndex((prev) => (prev + 1) % 3);
+      setCurrentIndex((prev) => (prev + 1) % SLIDES);
     }, 4500);
     return () => clearInterval(interval);
   }, [isPaused]);
@@ -33,10 +48,10 @@ export function HeroPromoCarousel() {
     if (touchStartX.current !== null) {
       if (touchDeltaX.current < -40) {
         // Swiped left -> Next slide
-        setCurrentIndex((prev) => (prev + 1) % 3);
+        setCurrentIndex((prev) => (prev + 1) % SLIDES);
       } else if (touchDeltaX.current > 40) {
         // Swiped right -> Prev slide
-        setCurrentIndex((prev) => (prev - 1 + 3) % 3);
+        setCurrentIndex((prev) => (prev - 1 + SLIDES) % SLIDES);
       }
     }
     touchStartX.current = null;
@@ -55,12 +70,63 @@ export function HeroPromoCarousel() {
     >
       {/* Sliding Track (3 Slides) */}
       <div
-        className="flex w-[300%] transition-transform duration-500 ease-out"
-        style={{ transform: `translateX(-${(currentIndex * 100) / 3}%)` }}
+        className="flex transition-transform duration-500 ease-out"
+        style={{ width: `${SLIDES * 100}%`, transform: `translateX(-${(currentIndex * 100) / SLIDES}%)` }}
       >
+        {ekadashi && (
+          <div
+            className="flex-shrink-0 cursor-pointer"
+            style={{ width: `${100 / SLIDES}%` }}
+            onClick={() => navigate("/upvas")}
+            role="button"
+            tabIndex={0}
+            aria-label="आज एकादशी - उपवासाचे पदार्थ"
+            onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && navigate("/upvas")}
+          >
+            <div className="relative aspect-[3/1] w-full min-h-[110px] sm:min-h-[140px] md:min-h-[160px] overflow-hidden bg-[radial-gradient(120%_140%_at_85%_50%,#fde68a_0%,#f59e0b_28%,#c2410c_62%,#7c2d12_100%)]">
+              {/* Soft temple-lamp glow and marigold petals */}
+              <div className="absolute right-[12%] top-1/2 h-36 w-36 -translate-y-1/2 rounded-full bg-yellow-200/40 blur-2xl sm:h-48 sm:w-48" aria-hidden />
+              <div className="pointer-events-none absolute inset-0" aria-hidden>
+                <span className="absolute left-[46%] top-2 text-sm opacity-80 sm:text-lg">🌼</span>
+                <span className="absolute left-[56%] bottom-2 text-xs opacity-70 sm:text-base">🌼</span>
+                <span className="absolute right-3 top-2 text-xs opacity-80 sm:text-base">🌼</span>
+                <span className="absolute right-[30%] bottom-1 text-sm opacity-60 sm:text-lg">🌼</span>
+              </div>
+              <div className="relative flex h-full items-center justify-between gap-2 px-4 sm:px-7">
+                <div className="min-w-0 text-white">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-white/20 px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wider ring-1 ring-white/30 backdrop-blur-sm sm:text-[11px]">
+                    🙏 Ekadashi Special · फक्त आज
+                  </span>
+                  <p className="mt-1 text-[17px] font-black leading-[1.15] drop-shadow-[0_2px_6px_rgba(0,0,0,0.35)] sm:text-[26px]">
+                    आज उपवास आहे?<br />काळजी नको!
+                  </p>
+                  <p className="mt-0.5 truncate text-[10.5px] font-semibold text-amber-50 sm:text-sm">
+                    ताजे उपवासाचे पदार्थ, थेट तुमच्या दारी
+                  </p>
+                  <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-[11px] font-extrabold text-orange-700 shadow-lg shadow-orange-900/30 sm:text-xs">
+                    आत्ताच ऑर्डर करा →
+                  </span>
+                </div>
+                <div className="relative mr-1 h-[96px] w-[112px] shrink-0 sm:mr-4 sm:h-[132px] sm:w-[160px]" aria-hidden>
+                  {EKADASHI_PHOTOS.map((photo) => (
+                    <img
+                      key={photo.src}
+                      src={photo.src}
+                      alt=""
+                      loading="eager"
+                      onError={(e) => { e.currentTarget.style.display = "none"; }}
+                      className={`absolute rounded-full object-cover bg-amber-100 ring-[3px] ring-white shadow-[0_6px_18px_rgba(124,45,18,0.45)] ${photo.className}`}
+                    />
+                  ))}
+                  <span className="absolute right-[2%] top-[52%] text-xl drop-shadow sm:text-3xl">🪔</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
         {/* SLIDE 1: Order Food Online (Biryani with Realistic Hot Steam) */}
         <div
-          className="w-1/3 flex-shrink-0 cursor-pointer"
+          className="flex-shrink-0 cursor-pointer" style={{ width: `${100 / SLIDES}%` }}
           onClick={() => navigate("/restaurants")}
           role="button"
           tabIndex={0}
@@ -218,7 +284,7 @@ export function HeroPromoCarousel() {
 
         {/* SLIDE 2: HomeCare Repairs (Electrician & Technicians) */}
         <div
-          className="w-1/3 flex-shrink-0 cursor-pointer"
+          className="flex-shrink-0 cursor-pointer" style={{ width: `${100 / SLIDES}%` }}
           onClick={() => navigate("/electrician")}
           role="button"
           tabIndex={0}
@@ -253,7 +319,7 @@ export function HeroPromoCarousel() {
 
         {/* SLIDE 3: Beauty & Salon Services at Home */}
         <div
-          className="w-1/3 flex-shrink-0 cursor-pointer"
+          className="flex-shrink-0 cursor-pointer" style={{ width: `${100 / SLIDES}%` }}
           onClick={() => navigate("/beauty")}
           role="button"
           tabIndex={0}
@@ -293,33 +359,40 @@ export function HeroPromoCarousel() {
 
       {/* Navigation Indicators (Modern Pill Dots - 3 Slides) */}
       <div className="absolute bottom-2.5 right-3 z-20 flex items-center gap-1.5 rounded-full bg-black/50 px-2 py-1 backdrop-blur-xs">
+        {ekadashi && (
+          <button
+            onClick={(e) => { e.stopPropagation(); setCurrentIndex(0); }}
+            className={`h-1.5 transition-all duration-300 rounded-full ${currentIndex === 0 ? "w-5 bg-amber-400" : "w-1.5 bg-white/60 hover:bg-white"}`}
+            aria-label="Slide: Ekadashi"
+          />
+        )}
         <button
           onClick={(e) => {
             e.stopPropagation();
-            setCurrentIndex(0);
+            setCurrentIndex(0 + offset);
           }}
           className={`h-1.5 transition-all duration-300 rounded-full ${
-            currentIndex === 0 ? "w-5 bg-amber-400" : "w-1.5 bg-white/60 hover:bg-white"
+            currentIndex === 0 + offset ? "w-5 bg-amber-400" : "w-1.5 bg-white/60 hover:bg-white"
           }`}
           aria-label="Go to Food banner"
         />
         <button
           onClick={(e) => {
             e.stopPropagation();
-            setCurrentIndex(1);
+            setCurrentIndex(1 + offset);
           }}
           className={`h-1.5 transition-all duration-300 rounded-full ${
-            currentIndex === 1 ? "w-5 bg-amber-400" : "w-1.5 bg-white/60 hover:bg-white"
+            currentIndex === 1 + offset ? "w-5 bg-amber-400" : "w-1.5 bg-white/60 hover:bg-white"
           }`}
           aria-label="Go to Repairs & Technician banner"
         />
         <button
           onClick={(e) => {
             e.stopPropagation();
-            setCurrentIndex(2);
+            setCurrentIndex(2 + offset);
           }}
           className={`h-1.5 transition-all duration-300 rounded-full ${
-            currentIndex === 2 ? "w-5 bg-amber-400" : "w-1.5 bg-white/60 hover:bg-white"
+            currentIndex === 2 + offset ? "w-5 bg-amber-400" : "w-1.5 bg-white/60 hover:bg-white"
           }`}
           aria-label="Go to Beauty & Salon banner"
         />

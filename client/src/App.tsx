@@ -52,6 +52,7 @@ const Login = page(() => import("@/pages/login"), true);
 const Signup = page(() => import("@/pages/signup"));
 const ProviderOnboarding = page(() => import("@/pages/provider-onboarding"));
 const OrderSuccess = page(() => import("@/pages/OrderSuccess"), true);
+const UpvasPage = page(() => import("@/pages/upvas"));
 const RunnerDashboard = page(() => import("@/pages/runner-dashboard"));
 const RunnerManagement = page(() => import("@/pages/runner-management"));
 const RiderDashboard = page(() => import("@/pages/rider-dashboard"));
@@ -178,6 +179,7 @@ function RouterComponent() {
         <Route path="/delete-account" component={DeleteAccount} />
         <Route path="/privacy" component={PrivacyPolicy} />
         <Route path="/order-success" component={OrderSuccess} />
+        <Route path="/upvas" component={UpvasPage} />
         <Route path="/notifications" component={NotificationsPage} />
         <Route path="/wishlist" component={Wishlist} />
         <Route path="/help-support" component={HelpSupport} />
