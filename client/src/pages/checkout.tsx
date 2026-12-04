@@ -22,6 +22,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { CurrentLocationPrompt } from "@/components/address/CurrentLocationPrompt";
 import { withDeliveryPin } from "@shared/delivery-address";
 import { trackEvent, FacebookStandardEvent } from "@/lib/facebook-pixel";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 // --- IMPORTS KHATAM ---
 
 // Delivery Address ke liye Schema
@@ -109,12 +110,15 @@ export default function Checkout() {
   });
 
   // --- PLATFORM STATUS CHECK ---
-  const { data: platformStatus } = useQuery<{ servicesEnabled: boolean }>({
+  const { data: platformStatus } = useQuery<{ servicesEnabled: boolean; foodPause?: { active: boolean; message: string } }>({
     queryKey: ['/api/platform-status'],
     queryFn: () => api.get('/platform-status').then(r => r.data),
     refetchInterval: 30000,
   });
   const servicesClosed = platformStatus?.servicesEnabled === false;
+  const hasFoodItems = items.some(item => item.itemType === 'street_food' || item.itemType === 'restaurant');
+  const foodPaused = hasFoodItems && platformStatus?.foodPause?.active === true;
+  const [foodPauseMessage, setFoodPauseMessage] = useState<string | null>(null);
 
   // Calculate Distance when locations are available
   useEffect(() => {
@@ -167,7 +171,7 @@ export default function Checkout() {
 
   useEffect(() => {
     if (items.length === 0 && !isPlacingOrder) {
-      setLocation('/street-food'); // Ya grocery, jahan se user aaya
+      setLocation('/', { replace: true });
     }
   }, [items.length, setLocation, isPlacingOrder]);
 
@@ -324,8 +328,7 @@ export default function Checkout() {
       console.log("DB Order Response:", dbOrder);
 
       if (!dbOrder || !dbOrder.id) {
-        alert("DEBUG: Order created but ID missing! " + JSON.stringify(dbOrder));
-        throw new Error("Order ID missing from server response");
+        throw new Error("We couldn't confirm your order. Please check My Bookings before trying again.");
       }
 
       const databaseOrderId = dbOrder.id;
@@ -345,7 +348,7 @@ export default function Checkout() {
         });
         clearCart();
         const orderTypeQuery = isStreetFood || isRestaurant ? 'orders' : 'grocery';
-        setLocation(`/order-success?type=${orderTypeQuery}`);
+        setLocation(`/order-success?type=${orderTypeQuery}&orderId=${databaseOrderId}&payment=cod`, { replace: true });
         return;
       }
 
@@ -355,6 +358,38 @@ export default function Checkout() {
         orderType: isStreetFood ? 'street_food' : (isRestaurant ? 'restaurant' : 'grocery'),
       });
       const rzpOrder = await rzpOrderResponse.data;
+
+      const paymentOrderType = isStreetFood ? 'street_food' : (isRestaurant ? 'restaurant' : 'grocery');
+
+      // Order is confirmed (or the money is taken and the server is confirming it): finish up.
+      const finishPaidOrder = (description: string) => {
+        toast({ title: "✅ Order Placed!", description });
+        // Track Purchase for Meta Ads (Online Payment)
+        trackEvent(FacebookStandardEvent.Purchase, {
+          content_ids: items.map(item => String(item.id)),
+          content_type: 'product',
+          num_items: items.reduce((sum, item) => sum + item.quantity, 0),
+          value: total,
+          currency: 'INR',
+        });
+        clearCart();
+        const orderTypeQuery = isStreetFood || isRestaurant ? 'orders' : 'grocery';
+        setLocation(`/order-success?type=${orderTypeQuery}&orderId=${databaseOrderId}&payment=online`, { replace: true }); // Success page par bhejo
+      };
+
+      // Asks the server to check with Razorpay directly. true = paid, false = not paid,
+      // null = couldn't find out (no network etc.).
+      const checkPaidOnServer = async (): Promise<boolean | null> => {
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            const res = await api.post("/payment/reconcile", { orderId: databaseOrderId, orderType: paymentOrderType });
+            return res.data?.status === "paid";
+          } catch {
+            await new Promise(resolve => setTimeout(resolve, 1500 * (attempt + 1)));
+          }
+        }
+        return null;
+      };
 
       // 4. Razorpay Popup Options
       const options = {
@@ -374,33 +409,27 @@ export default function Checkout() {
               razorpay_payment_id: response.razorpay_payment_id,
               razorpay_signature: response.razorpay_signature,
               database_order_id: databaseOrderId,
-              orderType: isStreetFood ? 'street_food' : (isRestaurant ? 'restaurant' : 'grocery'),
+              orderType: paymentOrderType,
             });
 
             if (verificationResponse.data.status === 'success') {
               // 6. Success!
-              toast({
-                title: "✅ Order Placed!",
-                description: "Your payment was successful.",
-              });
-              // Track Purchase for Meta Ads (Online Payment)
-              trackEvent(FacebookStandardEvent.Purchase, {
-                content_ids: items.map(item => String(item.id)),
-                content_type: 'product',
-                num_items: items.reduce((sum, item) => sum + item.quantity, 0),
-                value: total,
-                currency: 'INR',
-              });
-              clearCart();
-              const orderTypeQuery = isStreetFood || isRestaurant ? 'orders' : 'grocery';
-              setLocation(`/order-success?type=${orderTypeQuery}`); // Success page par bhejo
-            } else {
-              throw new Error("Payment verification failed");
+              finishPaidOrder("Your payment was successful.");
+              return;
             }
-
+            throw new Error("Payment verification failed");
           } catch (verifyError) {
-            toast({ title: "Payment Failed", description: "Signature verification failed. Please contact support.", variant: "destructive" });
-            setIsPlacingOrder(false);
+            // Razorpay said the payment went through, so never tell the customer it failed
+            // just because our own confirmation call had a problem. Double-check with the server.
+            console.error("Payment verification call failed, re-checking:", verifyError);
+            const paid = await checkPaidOnServer();
+            if (paid === false) {
+              toast({ title: "Payment Not Confirmed", description: "We could not confirm your payment. If money was deducted, please contact support.", variant: "destructive" });
+              setIsPlacingOrder(false);
+            } else {
+              // paid, or we couldn't reach the server — it keeps checking with Razorpay on its own.
+              finishPaidOrder(paid ? "Your payment was successful." : "Payment received. We're confirming your order — check My Orders in a minute.");
+            }
           }
         },
         prefill: {
@@ -436,12 +465,17 @@ export default function Checkout() {
         },
         modal: {
           ondismiss: async (failureReason?: string) => {
-            // Cancel the payment_pending order since user dismissed payment
+            // Cancel the payment_pending order since user dismissed payment. The server first
+            // checks with Razorpay — if the money was actually taken, the order is kept.
             try {
-              await api.post("/payment/cancel-order", {
+              const cancelResponse = await api.post("/payment/cancel-order", {
                 orderId: databaseOrderId,
-                orderType: isStreetFood ? 'street_food' : (isRestaurant ? 'restaurant' : 'grocery'),
+                orderType: paymentOrderType,
               });
+              if (cancelResponse.data?.status === "paid") {
+                finishPaidOrder("Your payment was successful.");
+                return;
+              }
             } catch (cancelErr) {
               console.error("Failed to cancel abandoned order:", cancelErr);
             }
@@ -477,6 +511,11 @@ export default function Checkout() {
 
     } catch (error: any) {
       console.error("Order placement error:", error);
+      if (error.response?.data?.code === "FOOD_PAUSED") {
+        setFoodPauseMessage(error.response.data.message);
+        setIsPlacingOrder(false);
+        return;
+      }
       const errorMessage = error.response?.data?.message || error.message || "Could not create order. Please try again.";
       toast({
         title: "Order Failed",
@@ -495,16 +534,44 @@ export default function Checkout() {
         <Button
           variant="ghost"
           className="mb-2 flex items-center space-x-2 h-8"
-          onClick={() => setLocation("/street-food")} // TODO: Isko dynamic bana sakte ho
+          onClick={() => (window.history.length > 1 ? window.history.back() : setLocation("/"))}
           data-testid="button-back"
           disabled={isPlacingOrder}
         >
           <ArrowLeft className="h-4 w-4" />
-          <span>Back to Shopping</span>
+          <span>Add more items</span>
         </Button>
 
         <h1 className="text-2xl font-bold mb-3">Checkout</h1>
         <CurrentLocationPrompt />
+
+        {/* --- FOOD PAUSED (technical update) POPUP --- */}
+        <Dialog open={!!foodPauseMessage} onOpenChange={(open) => !open && setFoodPauseMessage(null)}>
+          <DialogContent className="max-w-sm rounded-2xl">
+            <DialogHeader>
+              <div className="mx-auto w-12 h-12 rounded-full bg-amber-100 dark:bg-amber-900/40 flex items-center justify-center mb-2">
+                <Clock className="h-6 w-6 text-amber-600" />
+              </div>
+              <DialogTitle className="text-center">Food Ordering Paused</DialogTitle>
+              <DialogDescription className="text-center">{foodPauseMessage}</DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button className="w-full" onClick={() => setFoodPauseMessage(null)}>OK, I'll order after 3 PM</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {foodPaused && (
+          <div className="mb-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border-2 border-amber-300 dark:border-amber-700 p-3 flex items-center gap-4">
+            <div className="w-10 h-10 rounded-full bg-amber-100 dark:bg-amber-900/50 flex items-center justify-center shrink-0">
+              <Clock className="h-6 w-6 text-amber-600" />
+            </div>
+            <div>
+              <h3 className="text-lg font-bold text-amber-700 dark:text-amber-400">Food Ordering Paused till 3 PM</h3>
+              <p className="text-sm text-amber-700 dark:text-amber-400/80">We are doing a technical update. Food orders will open again at 3:00 PM today.</p>
+            </div>
+          </div>
+        )}
 
         {/* --- SERVICES CLOSED BANNER --- */}
         {servicesClosed && (
@@ -691,23 +758,23 @@ export default function Checkout() {
                   </CardHeader>
                   <CardContent className="space-y-2 p-3 pt-0">
                     {/* Items List */}
-                    <div className="space-y-3 max-h-60 overflow-y-auto pr-2">
+                    <div className="space-y-2">
                       {items.map((item) => (
-                        <div key={item.id} className="flex items-center justify-between p-3 border rounded-lg">
-                          <div className="flex items-center space-x-3">
+                        <div key={item.id} className="flex items-center justify-between gap-2 p-3 border rounded-lg">
+                          <div className="flex min-w-0 items-center space-x-3">
                             {item.imageUrl && (
-                              <img
+                              <img loading="lazy" decoding="async"
                                 src={item.imageUrl}
-                                alt={item.name}
-                                className="w-10 h-10 rounded object-cover"
+                                alt=""
+                                className="w-10 h-10 shrink-0 rounded object-cover"
                               />
                             )}
-                            <div>
-                              <p className="font-medium">{item.name}</p>
+                            <div className="min-w-0">
+                              <p className="font-medium line-clamp-2">{item.name}</p>
                               <p className="text-sm text-muted-foreground">₹{item.price.toFixed(2)} / item</p>
                             </div>
                           </div>
-                          <div className="text-right flex items-center space-x-2">
+                          <div className="flex shrink-0 items-center space-x-2">
                             <Button
                               variant="outline" size="icon" className="h-7 w-7"
                               onClick={() => updateQuantity(item.id, -1)}
@@ -926,7 +993,10 @@ export default function Checkout() {
                       data-testid="button-place-order"
                     >
                       {isPlacingOrder ? (
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        <>
+                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                          {paymentMethod === "cod" ? "Placing your order…" : "Opening payment…"}
+                        </>
                       ) : isBelowMinOrder ? (
                         `Add ₹${(GROCERY_MIN_ORDER - subtotal).toFixed(2)} more`
                       ) : servicesClosed ? (
@@ -935,6 +1005,8 @@ export default function Checkout() {
                         "Not Deliverable"
                       ) : !userLocation ? (
                         "Select Address to Pay"
+                      ) : paymentMethod === "cod" && !codConfirmed ? (
+                        "Tick the COD confirmation above"
                       ) : paymentMethod === "cod" ? (
                         `Confirm COD Order (₹${total.toFixed(2)})`
                       ) : paymentMethod === "upi" ? (

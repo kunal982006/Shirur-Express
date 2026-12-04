@@ -87,7 +87,7 @@ export default function Plumber() {
                   onClick={() => handleApplianceClick(appliance)}
                 >
                   <div className="w-full h-20 sm:h-28 mb-1 relative flex items-center justify-center">
-                    <img
+                    <img loading="lazy" decoding="async"
                       src={imageUrl}
                       alt={appliance.name}
                       className="w-full h-full object-contain mix-blend-multiply transition-transform group-hover:scale-110"
@@ -202,8 +202,9 @@ export default function Plumber() {
       {/* Call Now Sticky Bottom Bar */}
       <CallNowBar
         variant="plumber"
-        title="Direct Call Specialist"
-        tagline="Hume call karein aur apni problem batayein"
+        requestCallFor="plumber"
+        title="Call Back in 5 Minutes"
+        tagline="Request a call, we will call you within 5 minutes"
       />
     </div>
   );

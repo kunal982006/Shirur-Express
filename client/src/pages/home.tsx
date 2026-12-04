@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { badgeText, orderCountText } from "@/components/restaurants/dish-highlights";
 import { useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import api from "@/lib/api";
@@ -22,6 +23,9 @@ import { HomeHeroBanner } from "@/components/HomeHeroBanner";
 import { HeroPromoCarousel } from "@/components/HeroPromoCarousel";
 import { AddressChip } from "@/components/address/AddressChip";
 import { CategoryCarousel } from "@/components/restaurants/CategoryCarousel";
+import { FoodCollectionRows } from "@/components/restaurants/FoodCollectionRows";
+import { TrendingBanner } from "@/components/restaurants/TrendingBanner";
+import { LocalFavourites } from "@/components/restaurants/LocalFavourites";
 import { useDeliveryEstimate } from "@/hooks/use-delivery-address";
 import { formatDistance } from "@/lib/location";
 
@@ -100,25 +104,31 @@ function QuantityControl({ item, add, update }: { item: any; add: () => void; up
   );
 }
 
+const FALLBACK_FOOD_IMAGE = "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=500&auto=format&fit=crop&q=60";
+const FALLBACK_PLACE_IMAGE = "https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=500&auto=format&fit=crop&q=60";
+
 function ProductCard({ item, onOpen, onAdd, onUpdate }: { item: any; onOpen: () => void; onAdd: () => void; onUpdate: (change: number) => void }) {
   return (
     <article className="app-product-card" onClick={onOpen}>
       <div className="relative">
         <img
-          src={item.imageUrl || "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=500&auto=format&fit=crop&q=60"}
+          src={item.imageUrl || FALLBACK_FOOD_IMAGE}
           alt={item.name}
           loading="lazy"
-          onError={(event) => { event.currentTarget.src = "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=500&auto=format&fit=crop&q=60"; }}
+          onError={(event) => { event.currentTarget.src = FALLBACK_FOOD_IMAGE; }}
         />
-        <span className="absolute bottom-1 left-1 rounded bg-black/65 px-1.5 py-0.5 text-[9.5px] font-bold text-white backdrop-blur-xs">
-          ★ 4.2 · 25m
-        </span>
+        {(badgeText(item) || Number(item.provider?.rating) > 0) && (
+          <span className="app-card-badge">{badgeText(item) || `★ ${Number(item.provider.rating).toFixed(1)}`}</span>
+        )}
       </div>
-      <div className="min-w-0 p-2">
-        <p className="truncate text-xs sm:text-sm font-bold text-slate-900">{item.name}</p>
-        <p className="truncate text-[10.5px] text-slate-500">{item.provider?.businessName || item.category || "Local favourite"}</p>
-        <div className="mt-1.5 flex items-center justify-between gap-1">
-          <span className="text-xs sm:text-sm font-extrabold text-slate-900">₹{item.price}</span>
+      <div className="app-product-card__body">
+        <p className="line-clamp-2 min-h-[2.6em] text-xs sm:text-sm font-bold leading-snug text-slate-900 break-words">{item.name}</p>
+        <p className="truncate text-[10.5px] text-slate-500">
+          {item.provider?.businessName || item.category || "Local favourite"}
+          {orderCountText(item.orderCount) && <span className="font-semibold text-orange-600"> · {orderCountText(item.orderCount)}</span>}
+        </p>
+        <div className="app-product-card__footer">
+          <span className="truncate text-xs sm:text-sm font-extrabold text-slate-900">₹{item.price}</span>
           <QuantityControl item={item} add={onAdd} update={onUpdate} />
         </div>
       </div>
@@ -132,11 +142,11 @@ function TopPlaceCard({ provider, onClick }: { provider: any; onClick: () => voi
   return (
     <article className="app-place-card" onClick={onClick}>
       <div className="relative">
-        <img src={provider.profileImageUrl || "https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=500&auto=format&fit=crop&q=60"} alt={provider.businessName} loading="lazy" />
-        <span className="absolute bottom-1 left-1 rounded bg-black/65 px-1.5 py-0.5 text-[9.5px] font-bold text-white backdrop-blur-xs">★ {rating}{estimate ? ` · ${estimate.minutes} mins` : ""}</span>
+        <img src={provider.profileImageUrl || FALLBACK_PLACE_IMAGE} alt={provider.businessName} loading="lazy" />
+        <span className="app-card-badge">★ {rating}{estimate ? ` · ${estimate.minutes} mins` : ""}</span>
       </div>
-      <div className="p-2">
-        <p className="truncate text-xs sm:text-sm font-bold text-slate-900">{provider.businessName}</p>
+      <div className="app-product-card__body">
+        <p className="line-clamp-2 min-h-[2.6em] text-xs sm:text-sm font-bold leading-snug text-slate-900 break-words">{provider.businessName}</p>
         <p className="truncate text-[10.5px] text-slate-500">{estimate ? `${formatDistance(estimate.distanceKm)} away` : provider.address || "Shirur"}</p>
       </div>
     </article>
@@ -201,6 +211,8 @@ export default function Home() {
   const { data: popularData, isLoading: isPopularLoading } = useQuery({
     queryKey: ["/api/homepage/popular"],
     queryFn: () => api.get("/homepage/popular").then((response) => response.data),
+    // Order counters move every few minutes.
+    refetchInterval: 60 * 1000,
   });
 
   const search = (term = query) => {
@@ -340,6 +352,8 @@ export default function Home() {
       </div>
 
       <main className="mx-auto max-w-6xl space-y-2.5 px-3 pt-2 sm:px-6 sm:pt-3">
+        <TrendingBanner />
+
         {/* Hero Promo Carousel: Biryani (Restaurants) & HomeCare (Electrician / Technicians) */}
         <HeroPromoCarousel />
 
@@ -387,7 +401,7 @@ export default function Home() {
         </section>
 
         <HorizontalScrollList
-          title="Popular food near you"
+          title="Local favourites"
           items={popularData?.menuItems || []}
           isLoading={isPopularLoading}
           autoScroll={true}
@@ -401,21 +415,8 @@ export default function Home() {
             />
           )}
         />
-        <HorizontalScrollList
-          title="Local favourites"
-          items={popularData?.streetFood || []}
-          isLoading={isPopularLoading}
-          autoScroll={true}
-          onSeeAll={() => navigate("/street-food")}
-          renderItem={(item: any) => (
-            <ProductCard
-              item={item}
-              onOpen={() => navigate(`/street-food?item=${item.id}`)}
-              onAdd={() => addProduct(item, "street_food")}
-              onUpdate={(change) => updateQuantity(item.id, change)}
-            />
-          )}
-        />
+        <LocalFavourites />
+        <FoodCollectionRows className="space-y-2.5" />
         <CategoryCarousel className="-mx-3 px-3 sm:-mx-6 sm:px-6" onSelect={(id) => navigate(`/search?term=${id}`)} />
         <HorizontalScrollList title="Top places in Shirur" items={popularData?.restaurants || []} isLoading={isPopularLoading} onSeeAll={() => navigate("/restaurants")} renderItem={(provider: any) => <TopPlaceCard provider={provider} onClick={() => navigate(`/restaurants/${provider.id}`)} />} />
       </main>

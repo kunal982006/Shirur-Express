@@ -7,6 +7,7 @@ import compression from "compression";
 import connectPgSimple from "connect-pg-simple";
 import { pool, checkDatabaseConnection } from "./db";
 import { registerRoutes } from "./routes"; // registerRoutes from server/routes.ts
+import { runDataMigrations } from "./data-migrations";
 import { cloudinaryDeliveryMiddleware } from "./cloudinary-delivery";
 import { setupVite, serveStatic, log } from "./vite";
 
@@ -59,6 +60,15 @@ const PgStore = connectPgSimple(session);
 
 // Gzip/deflate compression for all HTTP responses (~70% size reduction)
 app.use(compression());
+
+// API reads: the browser keeps a copy and asks "has this changed?" (ETag) on the
+// next poll. When nothing changed the server answers 304 with no body, so
+// dashboards that poll every few seconds stop re-downloading the same data.
+// "private" keeps shared caches from storing per-user responses.
+app.use("/api", (req, res, next) => {
+  if (req.method === "GET") res.setHeader("Cache-Control", "private, no-cache");
+  next();
+});
 
 // Baseline browser protections. CSP runs in report-only mode first so payment and
 // analytics integrations can be observed before it is enforced in production.
@@ -169,6 +179,7 @@ app.use(cloudinaryDeliveryMiddleware);
 (async () => {
   // Ensure DB is connected before starting server
   await checkDatabaseConnection();
+  await runDataMigrations();
 
   const server = await registerRoutes(app);
 

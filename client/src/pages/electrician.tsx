@@ -91,7 +91,7 @@ export default function Electrician() {
                   onClick={() => handleApplianceClick(appliance)}
                 >
                   <div className="w-full h-20 sm:h-28 mb-1 relative flex items-center justify-center">
-                    <img
+                    <img loading="lazy" decoding="async"
                       src={imageUrl}
                       alt={appliance.name}
                       className="w-full h-full object-contain mix-blend-multiply transition-transform group-hover:scale-110"
@@ -125,7 +125,7 @@ export default function Electrician() {
             {/* The uploaded man image */}
             <div className="w-[45%] absolute right-0 top-0 bottom-0 flex items-end justify-end pointer-events-none mix-blend-multiply overflow-visible">
               <img 
-                src="/electrician-expert.png" 
+                src="/electrician-expert.jpg" 
                 alt="Expert Technician" 
                 className="h-full w-full object-contain object-right-bottom transition-transform group-hover:scale-105 origin-bottom mix-blend-multiply drop-shadow-sm pr-2 sm:pr-4"
               />
@@ -233,8 +233,9 @@ export default function Electrician() {
       {/* Call Now Sticky Bottom Bar */}
       <CallNowBar
         variant="electrician"
-        title="Direct Call Specialist"
-        tagline="Hume call karein aur apni problem batayein"
+        requestCallFor="electrician"
+        title="Call Back in 5 Minutes"
+        tagline="Request a call, we will call you within 5 minutes"
       />
     </div>
   );

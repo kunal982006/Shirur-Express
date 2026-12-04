@@ -12,13 +12,16 @@
     "check": "tsc",
     "seed:electrician": "tsx server/seed-electrician-problems.ts",
     "seed:plumber": "tsx server/seed-plumber-problems.ts",
-    "db:push": "drizzle-kit push"
+    "db:push": "drizzle-kit push",
+    "android:bundle": "vite build && node scripts/sync-android-assets.mjs",
+    "android:bundle:live": "node scripts/sync-android-assets.mjs --live"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1157.0",
     "@capacitor/cli": "^8.1.0",
     "@capacitor/core": "^8.1.0",
     "@capacitor/ios": "^8.1.0",
+    "@capacitor/push-notifications": "^8.1.3",
     "@dotlottie/react-player": "^1.6.19",
     "@hookform/resolvers": "^3.10.0",
     "@jridgewell/trace-mapping": "^0.3.25",

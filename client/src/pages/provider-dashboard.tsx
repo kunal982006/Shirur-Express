@@ -21,6 +21,7 @@ import type {
   QrOrder,
 } from "@shared/schema";
 import { Button } from "@/components/ui/button";
+import { PrintOrderBillButton } from "@/components/print-order-bill-button";
 import {
   PlusCircle,
   Loader2,
@@ -104,6 +105,7 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Textarea } from "@/components/ui/textarea";
+import { ShopDetailsCard } from "@/components/provider/ShopDetailsCard";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, useFieldArray } from "react-hook-form";
 import { z } from "zod";
@@ -158,6 +160,9 @@ import {
   CommandSeparator,
 } from "@/components/ui/command"
 import { displayDeliveryAddress } from "@shared/delivery-address";
+
+// Technicians call this number; Shirur Express forwards the call to the customer.
+const SHIRUR_EXPRESS_CALL_NUMBER = "7840940113";
 
 // --- INSTANT INLINE PRICE EDITOR COMPONENT ---
 const QuickPriceEditor: React.FC<{
@@ -794,7 +799,7 @@ const MenuItemsManager: React.FC<{
                       }}>
                         <div className="flex items-center gap-2 w-full cursor-pointer">
                           {item.imageUrl && (
-                            <img src={item.imageUrl} className="w-8 h-8 rounded-sm object-cover" />
+                            <img loading="lazy" decoding="async" src={item.imageUrl} className="w-8 h-8 rounded-sm object-cover" />
                           )}
                           <div className="flex flex-col">
                             <span className="font-medium">{item.name}</span>
@@ -1406,15 +1411,23 @@ const BookingList: React.FC<{
                 </Badge>
               </div>
             </CardTitle>
-            <CardDescription>
-              Customer: {booking.user.username} | Phone: {booking.user.phone}
+            <CardDescription className="flex flex-wrap items-center gap-2">
+              <span>Customer: {booking.user?.username || "Customer"}</span>
+              {/* Technicians never see the customer's number: the call goes to Shirur Express,
+                  which connects them to the customer. */}
+              <a
+                href={`tel:${SHIRUR_EXPRESS_CALL_NUMBER}`}
+                className="inline-flex items-center gap-1.5 rounded-full bg-green-600 px-3 py-1 text-xs font-semibold text-white hover:bg-green-700"
+              >
+                <Phone className="h-3.5 w-3.5" /> Call customer
+              </a>
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="flex flex-col md:flex-row gap-4 items-start">
               {booking.serviceOffering?.imageUrl && (
                 <div className="w-full md:w-32 h-32 rounded-lg overflow-hidden flex-shrink-0 border bg-muted">
-                  <img
+                  <img loading="lazy" decoding="async"
                     src={booking.serviceOffering.imageUrl}
                     alt={booking.serviceOffering.name || "Service"}
                     className="w-full h-full object-cover"
@@ -1434,7 +1447,10 @@ const BookingList: React.FC<{
                   </p>
                 </div>
                 <p className="text-sm">
-                  <strong>Customer:</strong> {booking.user.username} ({booking.user.phone})
+                  <strong>Customer:</strong> {booking.user?.username || "Customer"}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  "Call customer" connects you through Shirur Express ({SHIRUR_EXPRESS_CALL_NUMBER}).
                 </p>
                 <p className="text-sm">
                   <strong>Address:</strong> {booking.userAddress}
@@ -1501,7 +1517,7 @@ const ProviderBookingActions: React.FC<{
     onSuccess: () => {
       toast({
         title: "Bill Created!",
-        description: "Waiting for customer to complete payment.",
+        description: "Tap Print Bill to print it for the customer.",
       });
       queryClient.invalidateQueries({ queryKey: ["providerBookings"] });
       setIsBillOpen(false);
@@ -1601,12 +1617,21 @@ const ProviderBookingActions: React.FC<{
   if (booking.status === "awaiting_billing") {
     return (
       <>
-        <Button
-          onClick={() => setIsBillOpen(true)}
-          className="bg-green-600 hover:bg-green-700"
-        >
-          <FileText className="mr-2 h-4 w-4" /> Create Final Bill
-        </Button>
+        <div className="flex gap-2 flex-wrap items-start">
+          <Button
+            onClick={() => setIsBillOpen(true)}
+            className="bg-green-600 hover:bg-green-700"
+          >
+            <FileText className="mr-2 h-4 w-4" /> Create Final Bill
+          </Button>
+          <PrintOrderBillButton
+            orderType="booking"
+            orderId={booking.id}
+            disabled
+            disabledHint="Turns on after the final bill is created"
+            variant="outline"
+          />
+        </div>
         <CreateBillDialog
           isOpen={isBillOpen}
           onOpenChange={setIsBillOpen}
@@ -1619,16 +1644,18 @@ const ProviderBookingActions: React.FC<{
 
   if (booking.status === "pending_payment") {
     return (
-      <Badge variant="secondary" className="p-2 text-base">
-        <DollarSign className="mr-2 h-4 w-4" />
-        Waiting for Customer Payment
-      </Badge>
+      <div className="flex gap-2 flex-wrap items-center">
+        <Badge variant="secondary" className="p-2 text-base">
+          <DollarSign className="mr-2 h-4 w-4" />
+          Waiting for Customer Payment
+        </Badge>
+        <PrintOrderBillButton orderType="booking" orderId={booking.id} />
+      </div>
     )
   }
 
   if (booking.status === "completed") {
-    // TODO: "View Invoice" ka button bana sakte hain
-    return null;
+    return <PrintOrderBillButton orderType="booking" orderId={booking.id} variant="outline" />;
   }
 
   if (booking.status === "cancelled") {
@@ -2219,7 +2246,7 @@ const BeautyServiceSelector: React.FC<{
                           <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
                         ) : service.imageUrl ? (
                           <>
-                            <img src={service.imageUrl} alt="" className="w-full h-full object-cover" />
+                            <img loading="lazy" decoding="async" src={service.imageUrl} alt="" className="w-full h-full object-cover" />
                             <div className="absolute inset-0 bg-black/40 opacity-0 group-hover/img:opacity-100 transition-opacity flex items-center justify-center">
                               <Upload className="h-3 w-3 text-white" />
                             </div>
@@ -2573,7 +2600,7 @@ const GroceryOrderCard: React.FC<{
               <div key={idx} className="flex items-center gap-3 p-3">
                 <div className="h-12 w-12 rounded-md bg-white border flex-shrink-0 overflow-hidden shadow-sm">
                   {item.imageUrl ? (
-                    <img src={item.imageUrl} alt={item.name} className="h-full w-full object-contain" />
+                    <img loading="lazy" decoding="async" src={item.imageUrl} alt={item.name} className="h-full w-full object-contain" />
                   ) : (
                     <div className="h-full w-full flex items-center justify-center bg-muted text-muted-foreground">
                       <ShoppingBag className="h-6 w-6 opacity-20" />
@@ -3128,7 +3155,7 @@ const RentalManager: React.FC<{
               <div key={property.id} className="flex items-center justify-between p-4 border rounded-lg">
                 <div className="flex items-center gap-4">
                   {property.images && property.images[0] ? (
-                    <img src={property.images[0]} alt={property.title} className="w-16 h-16 object-cover rounded" />
+                    <img loading="lazy" decoding="async" src={property.images[0]} alt={property.title} className="w-16 h-16 object-cover rounded" />
                   ) : (
                     <div className="w-16 h-16 bg-muted rounded flex items-center justify-center"><Home className="h-6 w-6 opacity-20" /></div>
                   )}
@@ -3314,6 +3341,9 @@ const ProfileSettingsManager: React.FC<{
 
   return (
     <div className="flex flex-col gap-6">
+      {/* Description and exact map location (distance / delivery time for customers) */}
+      <ShopDetailsCard provider={providerProfile as any} />
+
       {/* Profile Picture / Banner Upload */}
       <Card className="border-none shadow-md overflow-hidden bg-card">
         <CardHeader className="bg-gradient-to-r from-primary/10 to-primary/5 border-b pb-6">
@@ -3331,9 +3361,9 @@ const ProfileSettingsManager: React.FC<{
             <div className="w-full md:w-1/2">
               <div className="relative group rounded-xl overflow-hidden aspect-[16/9] md:aspect-square md:max-w-xs shadow-inner bg-muted transition-all duration-300">
                 {profileFile ? (
-                  <img src={URL.createObjectURL(profileFile)} alt="Preview" className="w-full h-full object-cover" />
+                  <img loading="lazy" decoding="async" src={URL.createObjectURL(profileFile)} alt="Preview" className="w-full h-full object-cover" />
                 ) : providerProfile.profileImageUrl ? (
-                  <img src={providerProfile.profileImageUrl} alt="Profile" className="w-full h-full object-cover" />
+                  <img loading="lazy" decoding="async" src={providerProfile.profileImageUrl} alt="Profile" className="w-full h-full object-cover" />
                 ) : (
                   <div className="w-full h-full flex flex-col items-center justify-center text-muted-foreground p-6 text-center">
                     <ImageIcon className="w-12 h-12 mb-2 opacity-50" />
@@ -3484,7 +3514,7 @@ const ProfileSettingsManager: React.FC<{
                     key={index}
                     className="group relative aspect-square bg-muted rounded-xl shadow-sm border border-border overflow-hidden hover:shadow-md transition-all"
                   >
-                    <img
+                    <img loading="lazy" decoding="async"
                       src={url}
                       alt={`Gallery item ${index + 1}`}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"

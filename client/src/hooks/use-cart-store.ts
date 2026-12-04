@@ -2,6 +2,7 @@
 
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { haptic } from '@/lib/native-app';
 
 // Define the type for a single item in the cart
 interface CartItem {
@@ -12,7 +13,12 @@ interface CartItem {
   quantity: number;
   providerId?: string;
   itemType?: 'grocery' | 'street_food' | 'service' | 'restaurant' | 'cake'; // Added itemType
+  /** Add-on dish: can only stay in the cart next to a main dish. */
+  addOn?: boolean;
 }
+
+// When the last main dish leaves the cart, its add-ons go with it.
+const dropOrphanAddOns = (items: CartItem[]) => (items.some((i) => !i.addOn) ? items : []);
 
 // Define the state and actions for our cart store
 interface CartState {
@@ -53,6 +59,7 @@ export const useCartStore = create<CartState>()(
           get().updateQuantity(newItem.id, 1);
         } else {
           // Naya item hai, quantity 1 ke saath add karo
+          haptic();
           set((state) => ({
             items: [...state.items, { ...newItem, quantity: 1 }],
           }));
@@ -61,14 +68,16 @@ export const useCartStore = create<CartState>()(
 
       // Action to remove an item from the cart
       removeItem: (itemId) => {
+        haptic();
         set((state) => ({
-          items: state.items.filter((item) => item.id !== itemId),
+          items: dropOrphanAddOns(state.items.filter((item) => item.id !== itemId)),
         }));
       },
 
       // --- YEH HAI POORA NAYA LOGIC ---
       // Action to update quantity (increase or decrease)
       updateQuantity: (itemId, amount) => {
+        haptic();
         set((state) => ({
           items: state.items
             .map((item) => {
@@ -84,6 +93,7 @@ export const useCartStore = create<CartState>()(
             })
             .filter((item): item is CartItem => item !== null), // null items ko hata do
         }));
+        set((state) => ({ items: dropOrphanAddOns(state.items) }));
       },
       // --- NAYA LOGIC YAHAN KHATAM ---
 

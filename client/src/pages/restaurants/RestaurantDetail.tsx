@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input"; // Import Input
 import { Separator } from "@/components/ui/separator"; // Import Separator
 import { ArrowLeft, Star, MapPin, Search, Clock, ShieldCheck, Share2, Heart, Info, X, UtensilsCrossed, SlidersHorizontal, Check, ChevronDown } from "lucide-react";
 import { FoodItemCard } from "@/components/restaurants/FoodItemCard";
+import { ProviderReviews } from "@/components/restaurants/ProviderReviews";
 import { useCartStore } from "@/hooks/use-cart-store";
 import { useDeliveryEstimate } from "@/hooks/use-delivery-address";
 import { formatDistance } from "@/lib/location";
@@ -35,10 +36,12 @@ const OverviewTab = ({ restaurant }: { restaurant: ServiceProvider }) => (
                     ))}
                 </div>
             </div>
-            <div>
-                <h4 className="font-semibold mb-1 text-sm">Average Cost</h4>
-                <p className="text-sm text-muted-foreground">₹200 for two people (approx.)</p>
-            </div>
+            {(restaurant as any).costForTwo ? (
+                <div>
+                    <h4 className="font-semibold mb-1 text-sm">Average Cost</h4>
+                    <p className="text-sm text-muted-foreground">₹{(restaurant as any).costForTwo} for two people (approx.)</p>
+                </div>
+            ) : null}
         </div>
         <div className="bg-blue-50 p-4 rounded-lg flex items-start gap-3">
             <ShieldCheck className="h-5 w-5 text-blue-600 mt-0.5" />
@@ -233,7 +236,7 @@ export default function RestaurantDetail() {
         <div className="min-h-screen bg-background pb-20">
             {/* Closed Restaurant Banner */}
             {isRestaurantClosed && (
-                <div className="sticky top-0 z-50 bg-red-600 text-white py-3 px-4 text-center shadow-lg">
+                <div className="sticky top-0 z-50 bg-red-600 text-white pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))] px-4 text-center shadow-lg">
                     <div className="flex items-center justify-center gap-2">
                         <div className="w-3 h-3 rounded-full bg-white animate-pulse" />
                         <span className="font-bold">🔴 This restaurant is currently CLOSED</span>
@@ -243,7 +246,7 @@ export default function RestaurantDetail() {
             )}
 
             {/* Sticky Header */}
-            <div className="sticky top-0 z-40 bg-background border-b shadow-sm">
+            <div className="sticky top-0 z-40 bg-background border-b shadow-sm pt-[env(safe-area-inset-top)]">
                 <div className="max-w-5xl mx-auto px-4 h-16 flex items-center gap-4">
                     <Link href="/restaurants">
                         <Button variant="ghost" size="icon">
@@ -263,7 +266,7 @@ export default function RestaurantDetail() {
             {!(restaurant.specializations?.some(s => s.toLowerCase().includes('cake') || s.toLowerCase().includes('bakery'))) && (
                 <div className="relative h-48 md:h-72 w-full bg-muted overflow-hidden">
                     {restaurant.profileImageUrl ? (
-                        <img 
+                        <img loading="lazy" decoding="async" 
                             src={restaurant.profileImageUrl} 
                             alt={restaurant.businessName} 
                             className="w-full h-full object-cover"
@@ -316,10 +319,10 @@ export default function RestaurantDetail() {
                         </div>
                         <div className="flex flex-col items-center bg-green-700/10 px-3 py-2 rounded-xl">
                             <span className="flex items-center gap-1 text-green-700 font-extrabold text-xl">
-                                {restaurant.rating || "4.2"}<Star className="h-4 w-4 fill-green-700 underline-offset-4" />
+                                {Number(restaurant.rating) > 0 ? Number(restaurant.rating).toFixed(1) : "New"}<Star className="h-4 w-4 fill-green-700 underline-offset-4" />
                             </span>
                             <div className="h-[1px] w-full bg-green-700/20 my-1" />
-                            <span className="text-[10px] font-bold text-green-700 uppercase tracking-tighter">1K+ ratings</span>
+                            <span className="text-[10px] font-bold text-green-700 uppercase tracking-tighter">{restaurant.reviewCount ? `${restaurant.reviewCount} rating${restaurant.reviewCount > 1 ? "s" : ""}` : "No ratings yet"}</span>
                         </div>
                     </div>
                 </div>
@@ -336,7 +339,7 @@ export default function RestaurantDetail() {
 
                     <TabsContent value="order" className="m-0 min-h-[60vh]">
                         {/* Sticky Search & Category Navigation Bar (Always Accessible on Mobile) */}
-                        <div className="sticky top-16 z-30 bg-background/95 backdrop-blur-md border-b shadow-sm">
+                        <div className="sticky top-[calc(4rem+env(safe-area-inset-top))] z-30 bg-background/95 backdrop-blur-md border-b shadow-sm">
                             {/* Search in Menu + Categories Filter Button */}
                             <div className="px-4 pt-3 pb-2 flex items-center gap-2">
                                 <div className="relative flex-1">
@@ -481,7 +484,7 @@ export default function RestaurantDetail() {
 
                         <div className="flex relative">
                             {/* Sidebar Categories (Desktop) */}
-                            <div className="w-1/4 hidden md:block sticky top-36 h-[calc(100vh-10rem)] overflow-y-auto border-r p-2 space-y-1">
+                            <div className="w-1/4 hidden md:block sticky top-[calc(9rem+env(safe-area-inset-top))] h-[calc(100vh-10rem)] overflow-y-auto border-r p-2 space-y-1">
                                 <p className="px-3 py-2 text-xs font-extrabold uppercase text-muted-foreground tracking-wider">
                                     Categories ({sortedCategoryEntries.length})
                                 </p>
@@ -543,7 +546,7 @@ export default function RestaurantDetail() {
 
                         {/* Floating Mobile Quick Menu Button */}
                         {sortedCategoryEntries.length > 0 && items.length === 0 && (
-                            <div className="fixed bottom-6 right-4 z-30 md:hidden animate-in fade-in zoom-in duration-200">
+                            <div className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-30 md:hidden animate-in fade-in zoom-in duration-200">
                                 <Button
                                     onClick={() => setIsMenuSheetOpen(true)}
                                     className="rounded-full bg-slate-950/90 text-white hover:bg-slate-900 shadow-2xl backdrop-blur-md border border-white/20 px-4 h-11 flex items-center gap-2 font-bold text-xs"
@@ -562,11 +565,7 @@ export default function RestaurantDetail() {
                         <OverviewTab restaurant={restaurant} />
                     </TabsContent>
                     <TabsContent value="reviews">
-                        <div className="p-12 text-center text-muted-foreground border-2 border-dashed rounded-2xl m-4 bg-muted/5">
-                            <Star className="h-12 w-12 opacity-20 mx-auto mb-4" />
-                            <h3 className="font-bold text-lg text-foreground/80">Be the first to review</h3>
-                            <p className="text-sm max-w-[250px] mx-auto mt-1">Share your dining experience with others.</p>
-                        </div>
+                        <ProviderReviews providerId={restaurant.id} />
                     </TabsContent>
                     <TabsContent value="photos" className="m-0 p-4">
                         {(() => {
@@ -583,7 +582,7 @@ export default function RestaurantDetail() {
                                             className="aspect-square rounded-xl overflow-hidden cursor-pointer hover:shadow-md transition-all border shadow-sm group"
                                             onClick={() => setSelectedImage(img)}
                                         >
-                                            <img 
+                                            <img loading="lazy" decoding="async" 
                                                 src={img} 
                                                 alt={`${restaurant.businessName} photo ${index + 1}`} 
                                                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
@@ -610,12 +609,12 @@ export default function RestaurantDetail() {
 
             {/* Floating Cart Button */}
             {items.length > 0 && (
-                <div className="fixed bottom-4 left-4 right-4 z-50 md:left-auto md:right-8 md:bottom-8 md:w-96">
+                <div className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] left-4 right-4 z-40 md:left-auto md:right-8 md:bottom-8 md:w-96">
                     <Link href="/checkout">
                         <Button className="w-full h-14 rounded-xl shadow-2xl bg-green-600 hover:bg-green-700 text-white flex justify-between items-center px-4 animate-in slide-in-from-bottom-5">
                             <div className="flex flex-col items-start">
-                                <span className="text-xs font-medium uppercase tracking-wider">{items.length} ITEMS</span>
-                                <span className="font-bold text-lg">₹{items.reduce((a, b) => a + b.price * b.quantity, 0)} plus taxes</span>
+                                <span className="text-xs font-medium uppercase tracking-wider">{items.reduce((a, b) => a + b.quantity, 0)} {items.reduce((a, b) => a + b.quantity, 0) === 1 ? "ITEM" : "ITEMS"}</span>
+                                <span className="font-bold text-lg">₹{items.reduce((a, b) => a + b.price * b.quantity, 0)}</span>
                             </div>
                             <span className="font-bold flex items-center gap-2">
                                 View Cart <ArrowLeft className="h-4 w-4 rotate-180" />
@@ -642,7 +641,7 @@ export default function RestaurantDetail() {
                         >
                             <X className="h-8 w-8" />
                         </Button>
-                        <img 
+                        <img loading="lazy" decoding="async" 
                             src={selectedImage} 
                             alt="Restaurant gallery full screen" 
                             className="max-h-full max-w-full object-contain rounded-lg shadow-2xl animate-in zoom-in-95 duration-200"

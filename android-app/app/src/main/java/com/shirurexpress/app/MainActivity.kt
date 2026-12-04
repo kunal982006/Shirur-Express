@@ -6,7 +6,11 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.provider.MediaStore
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.webkit.*
 import android.widget.ProgressBar
@@ -24,7 +28,10 @@ import android.util.Log
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import java.io.File
+import com.google.android.play.core.review.ReviewManagerFactory
 import com.razorpay.Checkout
 import com.razorpay.PaymentData
 import com.razorpay.PaymentResultWithDataListener
@@ -44,6 +51,49 @@ class MainActivity : AppCompatActivity(), PaymentResultWithDataListener {
     
     // Facebook SDK App Events Logger
     private lateinit var fbLogger: AppEventsLogger
+
+    // Bluetooth thermal printer for delivery bills
+    private val printerManager by lazy { PrinterManager(this) }
+    // Runs once the Bluetooth permission dialog is answered (true = granted)
+    private var pendingBluetoothAction: ((Boolean) -> Unit)? = null
+
+    // The website's own files, served from inside the APK (see WebAppBundle.kt)
+    private val webBundle by lazy { WebAppBundle(this) }
+    private lateinit var splash: SplashOverlay
+    private lateinit var bottomNav: BottomNavBar
+    private val handler = Handler(Looper.getMainLooper())
+
+    // True once the current page has drawn its first screen
+    private var pageReady = false
+    private var keyboardVisible = false
+    private var lastUpdateCheckAt = 0L
+    private var pausedAt = 0L
+    // A newer web version was downloaded and is waiting for the next page load
+    private var newVersionWaiting = false
+
+    // Asks the page whether React has replaced the loading animation yet. Works
+    // with every version of the website; newer ones also call appReady() sooner.
+    private val readinessPoll = object : Runnable {
+        override fun run() {
+            if (pageReady || isDestroyed) return
+            webView.evaluateJavascript(
+                "(function(){var r=document.getElementById('root');" +
+                    "return !!(r&&r.firstElementChild&&!r.querySelector('dotlottie-player'))})()"
+            ) { result ->
+                if (result == "true") onPageReady() else handler.postDelayed(this, READY_POLL_MS)
+            }
+        }
+    }
+
+    // The bundled or saved page never came up: stop using it and load straight
+    // from the server, exactly like older versions of the app did.
+    private val startupWatchdog = Runnable {
+        if (pageReady || isDestroyed || webBundle.networkOnly) return@Runnable
+        Log.w("WebAppBundle", "Page did not start in time; loading from the server instead")
+        webBundle.networkOnly = true
+        webBundle.discardSavedShell()
+        webView.reload()
+    }
 
     // File upload callback for WebView file chooser
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
@@ -91,11 +141,19 @@ class MainActivity : AppCompatActivity(), PaymentResultWithDataListener {
     companion object {
         private const val WEBSITE_URL = "https://shirur-express.onrender.com"
         private const val APP_USER_AGENT = "ShirurExpressApp/1.0 (Android; WebView)"
+        private const val READY_POLL_MS = 300L
+        // The splash never stays longer than this, even on a very slow connection
+        private const val SPLASH_MAX_MS = 8000L
+        private const val STARTUP_TIMEOUT_MS = 15000L
+        private const val UPDATE_CHECK_INTERVAL_MS = 15 * 60 * 1000L
+        // Back in the app after this long, a waiting new version is loaded straight away
+        private const val RELOAD_AFTER_BACKGROUND_MS = 30 * 60 * 1000L
     }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        MyFirebaseMessagingService.createAnnouncementsChannel(this)
         enableEdgeToEdge()
         setContentView(R.layout.activity_main)
 
@@ -104,10 +162,33 @@ class MainActivity : AppCompatActivity(), PaymentResultWithDataListener {
         swipeRefresh = findViewById(R.id.swipeRefresh)
         errorView = findViewById(R.id.errorView)
 
+        splash = SplashOverlay(findViewById(R.id.splashRoot))
+        bottomNav = BottomNavBar(
+            findViewById(R.id.bottomNav),
+            findViewById(R.id.bottomNavIsland),
+            findViewById(R.id.bottomNavIndicator),
+            findViewById(R.id.bottomNavRow),
+        ) { href ->
+            webView.evaluateJavascript(
+                "window.__nativeNavigate&&window.__nativeNavigate(${JSONObject.quote(href)});",
+                null
+            )
+        }
+
+        if (savedInstanceState == null) {
+            // Fresh start: the splash animates on top while the app loads underneath.
+            splash.show()
+            handler.postDelayed({ dismissSplash() }, SPLASH_MAX_MS)
+        } else {
+            dismissSplash()
+        }
+
         setupWebView()
+        watchKeyboard()
 
         swipeRefresh.setColorSchemeResources(R.color.purple_500)
         swipeRefresh.setOnRefreshListener {
+            swipeRefresh.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             webView.reload()
         }
 
@@ -133,6 +214,70 @@ class MainActivity : AppCompatActivity(), PaymentResultWithDataListener {
         }
 
         handleIntent(intent)
+
+        // Once the first screen is up, quietly check whether the server has a newer version.
+        handler.postDelayed({ checkForWebUpdate() }, 3000)
+    }
+
+    private fun dismissSplash() {
+        if (splash.isShowing) {
+            splash.dismiss {
+                // The splash gradient behind the content is no longer needed.
+                window.setBackgroundDrawableResource(R.color.background_dark)
+            }
+        } else if (findViewById<View>(R.id.splashRoot).visibility != View.VISIBLE) {
+            window.setBackgroundDrawableResource(R.color.background_dark)
+        }
+    }
+
+    /** The current page has drawn its first screen. */
+    private fun onPageReady() {
+        if (pageReady) return
+        pageReady = true
+        handler.removeCallbacks(readinessPoll)
+        handler.removeCallbacks(startupWatchdog)
+        dismissSplash()
+    }
+
+    private fun isAppPage(url: String?): Boolean =
+        url != null && Uri.parse(url).host == WebAppBundle.HOST
+
+    private fun updateBottomNavBlock() {
+        // The bar steps aside for the keyboard and for the offline screen.
+        bottomNav.blocked = keyboardVisible || errorView.visibility == View.VISIBLE
+    }
+
+    private fun watchKeyboard() {
+        val root = findViewById<View>(R.id.contentRoot)
+        root.viewTreeObserver.addOnGlobalLayoutListener {
+            val visible = ViewCompat.getRootWindowInsets(root)
+                ?.isVisible(WindowInsetsCompat.Type.ime()) == true
+            if (visible != keyboardVisible) {
+                keyboardVisible = visible
+                updateBottomNavBlock()
+            }
+        }
+    }
+
+    /** Looks for a newer version of the website on the server, off the main thread. */
+    private fun checkForWebUpdate(thenReload: Boolean = false) {
+        if (!webBundle.isAvailable || webBundle.networkOnly) {
+            if (thenReload) webView.reload()
+            return
+        }
+        lastUpdateCheckAt = SystemClock.elapsedRealtime()
+        Thread {
+            val updated = webBundle.checkForUpdate()
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                if (thenReload) {
+                    newVersionWaiting = false
+                    webView.reload()
+                } else if (updated) {
+                    newVersionWaiting = true
+                }
+            }
+        }.start()
     }
 
     private val locationPermissionLauncher = registerForActivityResult(
@@ -144,6 +289,45 @@ class MainActivity : AppCompatActivity(), PaymentResultWithDataListener {
         geolocationCallback = null
         geolocationOrigin = null
     }
+
+    private val bluetoothPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val action = pendingBluetoothAction
+        pendingBluetoothAction = null
+        action?.invoke(granted)
+    }
+
+    private fun hasBluetoothPermission(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+
+    /** Runs [action] with true once Bluetooth permission is available, asking for it if needed. */
+    private fun withBluetoothPermission(action: (Boolean) -> Unit) {
+        runOnUiThread {
+            if (hasBluetoothPermission()) {
+                action(true)
+            } else {
+                // A newer request replaces an unanswered one; tell the old caller it did not run.
+                pendingBluetoothAction?.invoke(false)
+                pendingBluetoothAction = action
+                bluetoothPermissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+            }
+        }
+    }
+
+    private fun sendPrinterResultToWeb(requestId: String, result: JSONObject) {
+        val safeId = JSONObject.quote(requestId)
+        runOnUiThread {
+            webView.evaluateJavascript(
+                "window.__onPrinterResult && window.__onPrinterResult($safeId, $result);",
+                null
+            )
+        }
+    }
+
+    private fun printerError(code: String, message: String) =
+        JSONObject().put("ok", false).put("code", code).put("message", message)
 
     private fun checkAllPermissions() {
         val permissionsToRequest = mutableListOf<String>()
@@ -188,11 +372,29 @@ class MainActivity : AppCompatActivity(), PaymentResultWithDataListener {
 
         webView.addJavascriptInterface(AndroidBridge(), "AndroidApp")
 
+        // Once the website's service worker is running, page requests go through
+        // it instead of the WebViewClient below, so it gets the same local files.
+        ServiceWorkerController.getInstance().setServiceWorkerClient(object : ServiceWorkerClient() {
+            override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? =
+                webBundle.intercept(request)
+        })
+
         webView.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? =
+                request?.let { webBundle.intercept(it) }
+
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 super.onPageStarted(view, url, favicon)
-                progressBar.visibility = View.VISIBLE
+                // No loading bar under the splash, or for pages that open from the phone at once.
+                val servedLocally = webBundle.isAvailable && !webBundle.networkOnly && isAppPage(url)
+                progressBar.visibility = if (splash.isShowing || servedLocally) View.GONE else View.VISIBLE
                 errorView.visibility = View.GONE
+                updateBottomNavBlock()
+
+                pageReady = false
+                handler.removeCallbacks(readinessPoll)
+                handler.removeCallbacks(startupWatchdog)
+                if (servedLocally) handler.postDelayed(startupWatchdog, STARTUP_TIMEOUT_MS)
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
@@ -201,6 +403,12 @@ class MainActivity : AppCompatActivity(), PaymentResultWithDataListener {
                 swipeRefresh.isRefreshing = false
                 injectCustomCSS()
                 CookieManager.getInstance().flush()
+                if (isAppPage(url)) {
+                    if (!pageReady) handler.post(readinessPoll)
+                } else {
+                    // Not our website (e.g. a payment page): nothing to wait for.
+                    dismissSplash()
+                }
             }
 
             override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
@@ -324,13 +532,27 @@ class MainActivity : AppCompatActivity(), PaymentResultWithDataListener {
     private fun setupBackPressHandler() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (webView.canGoBack()) webView.goBack()
-                else {
-                    AlertDialog.Builder(this@MainActivity).setTitle("Exit App").setMessage("Are you sure you want to exit?")
-                        .setPositiveButton("Yes") { _, _ -> finish() }.setNegativeButton("No", null).show()
+                if (!pageReady || errorView.visibility == View.VISIBLE) {
+                    goBackOrExit()
+                    return
+                }
+                // Like any Android app: Back first closes an open popup, sheet or
+                // menu. The website reports whether it had one to close.
+                webView.evaluateJavascript(
+                    "(function(){try{return !!(window.__nativeBack&&window.__nativeBack())}catch(e){return false}})()"
+                ) { handled ->
+                    if (handled != "true" && !isDestroyed) goBackOrExit()
                 }
             }
         })
+    }
+
+    private fun goBackOrExit() {
+        if (webView.canGoBack()) webView.goBack()
+        else {
+            AlertDialog.Builder(this@MainActivity).setTitle("Exit App").setMessage("Are you sure you want to exit?")
+                .setPositiveButton("Yes") { _, _ -> finish() }.setNegativeButton("No", null).show()
+        }
     }
 
     private fun loadUrl(url: String) {
@@ -344,6 +566,11 @@ class MainActivity : AppCompatActivity(), PaymentResultWithDataListener {
         errorView.visibility = View.VISIBLE
         progressBar.visibility = View.GONE
         swipeRefresh.isRefreshing = false
+        handler.removeCallbacks(readinessPoll)
+        handler.removeCallbacks(startupWatchdog)
+        splash.hideNow()
+        window.setBackgroundDrawableResource(R.color.background_dark)
+        updateBottomNavBlock()
     }
 
     private fun injectCustomCSS() {
@@ -361,6 +588,13 @@ class MainActivity : AppCompatActivity(), PaymentResultWithDataListener {
         val data = intent.data
         if (data != null && data.host == "shirur-express.onrender.com") {
             loadUrl(data.toString())
+            return
+        }
+        // Tapped notification: FCM puts its data fields in the extras. Only in-app paths are followed.
+        val navigateTo = intent.getStringExtra("navigateTo")
+        if (navigateTo != null && navigateTo.startsWith("/") && !navigateTo.startsWith("//")) {
+            intent.removeExtra("navigateTo")
+            loadUrl(WEBSITE_URL + navigateTo)
         }
     }
 
@@ -377,10 +611,21 @@ class MainActivity : AppCompatActivity(), PaymentResultWithDataListener {
     override fun onResume() {
         super.onResume()
         webView.onResume()
+
+        val now = SystemClock.elapsedRealtime()
+        val awayFor = if (pausedAt == 0L) 0L else now - pausedAt
+        if (newVersionWaiting && awayFor >= RELOAD_AFTER_BACKGROUND_MS && isAppPage(webView.url)) {
+            // Coming back after a long break: start on the new version (the cart is saved).
+            newVersionWaiting = false
+            webView.reload()
+        } else if (lastUpdateCheckAt != 0L && now - lastUpdateCheckAt >= UPDATE_CHECK_INTERVAL_MS) {
+            checkForWebUpdate()
+        }
     }
 
     override fun onPause() {
         super.onPause()
+        pausedAt = SystemClock.elapsedRealtime()
         webView.onPause()
         CookieManager.getInstance().flush()
     }
@@ -391,6 +636,7 @@ class MainActivity : AppCompatActivity(), PaymentResultWithDataListener {
     }
 
     override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
         CookieManager.getInstance().flush()
         webView.destroy()
         super.onDestroy()
@@ -401,6 +647,50 @@ class MainActivity : AppCompatActivity(), PaymentResultWithDataListener {
     }
 
     inner class AndroidBridge {
+        // ---- App shell (since 1.5.0) ----
+
+        // The website calls this as soon as its first screen is drawn, so the splash can lift.
+        @android.webkit.JavascriptInterface
+        fun appReady() {
+            runOnUiThread { if (!isDestroyed) onPageReady() }
+        }
+
+        // The website sends the bottom tabs, the selected one, colours and
+        // whether the bar should show. Its presence also tells the website not
+        // to draw its own bar.
+        @android.webkit.JavascriptInterface
+        fun setBottomNav(stateJson: String) {
+            runOnUiThread { if (!isDestroyed) bottomNav.update(stateJson) }
+        }
+
+        // A short vibration for touches that change something: "tap", "success" or "warning".
+        // Uses the phone's own touch-feedback setting, so it stays silent if the user turned that off.
+        @android.webkit.JavascriptInterface
+        fun haptic(kind: String) {
+            val effect = when (kind) {
+                "success" -> if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY
+                "warning" -> if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS
+                else -> HapticFeedbackConstants.VIRTUAL_KEY
+            }
+            runOnUiThread { if (!isDestroyed) webView.performHapticFeedback(effect) }
+        }
+
+        // The website found it is out of date (a file from its version is gone
+        // from the server): fetch the newest version, then reload.
+        @android.webkit.JavascriptInterface
+        fun reloadFresh() {
+            runOnUiThread { if (!isDestroyed) checkForWebUpdate(thenReload = true) }
+        }
+
+        // The website turns swipe-to-refresh off while the finger is inside a popup or another
+        // inner scrolling list, where pulling down means "scroll up", not "reload".
+        @android.webkit.JavascriptInterface
+        fun setPullToRefreshEnabled(enabled: Boolean) {
+            runOnUiThread {
+                if (!swipeRefresh.isRefreshing) swipeRefresh.isEnabled = enabled
+            }
+        }
+
         // Opens native Razorpay Checkout (supports UPI apps). The website calls this
         // instead of checkout.js when running inside the app; the result comes back
         // through window.__onNativePaymentResult.
@@ -422,6 +712,66 @@ class MainActivity : AppCompatActivity(), PaymentResultWithDataListener {
             }
         }
 
+        // ---- Bluetooth thermal printer (delivery bills) ----
+        // Async calls answer through window.__onPrinterResult(requestId, result).
+
+        @android.webkit.JavascriptInterface
+        fun isPrinterSupported(): Boolean = true
+
+        // Since 1.4.0: receipts can carry a raster image (the logo).
+        @android.webkit.JavascriptInterface
+        fun printerSupportsImages(): Boolean = true
+
+        @android.webkit.JavascriptInterface
+        fun getSavedPrinter(): String = printerManager.savedPrinter()?.toString() ?: ""
+
+        @android.webkit.JavascriptInterface
+        fun savePrinter(address: String, name: String) = printerManager.savePrinter(address, name)
+
+        @android.webkit.JavascriptInterface
+        fun clearPrinter() = printerManager.clearPrinter()
+
+        @android.webkit.JavascriptInterface
+        fun listPairedPrinters(requestId: String) {
+            withBluetoothPermission { granted ->
+                if (!granted) {
+                    sendPrinterResultToWeb(requestId, printerError("PERMISSION_DENIED", "Allow 'Nearby devices' permission to use the printer."))
+                    return@withBluetoothPermission
+                }
+                val result = try {
+                    JSONObject().put("ok", true).put("devices", printerManager.pairedDevices())
+                } catch (e: PrinterManager.PrinterException) {
+                    printerError(e.code, e.message ?: "Bluetooth error")
+                } catch (e: Exception) {
+                    Log.e("Printer", "Could not list paired devices", e)
+                    printerError("LIST_FAILED", "Could not read paired Bluetooth devices.")
+                }
+                sendPrinterResultToWeb(requestId, result)
+            }
+        }
+
+        @android.webkit.JavascriptInterface
+        fun printReceipt(requestId: String, payloadJson: String) {
+            withBluetoothPermission { granted ->
+                if (!granted) {
+                    sendPrinterResultToWeb(requestId, printerError("PERMISSION_DENIED", "Allow 'Nearby devices' permission to use the printer."))
+                    return@withBluetoothPermission
+                }
+                printerManager.print(payloadJson) { result -> sendPrinterResultToWeb(requestId, result) }
+            }
+        }
+
+        @android.webkit.JavascriptInterface
+        fun openBluetoothSettings() {
+            runOnUiThread {
+                try {
+                    startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+                } catch (e: Exception) {
+                    Log.e("Printer", "Could not open Bluetooth settings", e)
+                }
+            }
+        }
+
         @android.webkit.JavascriptInterface
         fun getFcmToken(): String {
             val prefs = getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
@@ -430,6 +780,27 @@ class MainActivity : AppCompatActivity(), PaymentResultWithDataListener {
 
         @android.webkit.JavascriptInterface
         fun isNativeApp(): Boolean = true
+
+        // The website asks this before sending live order-status updates (pinned notification).
+        @android.webkit.JavascriptInterface
+        fun supportsLiveOrderStatus(): Boolean = true
+
+        // The website compares this with the latest Play Store version to show the update popup.
+        @android.webkit.JavascriptInterface
+        fun getAppVersionCode(): Int = BuildConfig.VERSION_CODE
+
+        // Google's own "Rate this app" sheet, shown over the app. Google decides
+        // whether it actually appears (it limits how often a user sees it).
+        @android.webkit.JavascriptInterface
+        fun requestReview() {
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                val manager = ReviewManagerFactory.create(this@MainActivity)
+                manager.requestReviewFlow().addOnCompleteListener { task ->
+                    if (task.isSuccessful && !isDestroyed) manager.launchReviewFlow(this@MainActivity, task.result)
+                }
+            }
+        }
 
         @android.webkit.JavascriptInterface
         fun showToast(message: String) {
@@ -448,6 +819,25 @@ class MainActivity : AppCompatActivity(), PaymentResultWithDataListener {
             // requested. Firebase notifications remain the delivery mechanism.
             val status = mapOf("displayOverApps" to true, "batteryOptimization" to true, "notifications" to isNotificationPermissionGranted(), "fullScreenIntent" to isFullScreenIntentGranted())
             return org.json.JSONObject(status).toString()
+        }
+
+        // Customers' "Turn on notifications" popup: asks Android for the notification permission,
+        // or opens this app's notification settings when Android won't ask again.
+        @android.webkit.JavascriptInterface
+        fun requestNotificationPermission() {
+            runOnUiThread {
+                if (isNotificationPermissionGranted()) return@runOnUiThread
+                val canAsk = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) &&
+                    !getSharedPreferences("app_prefs", Context.MODE_PRIVATE).getBoolean("notif_asked", false)
+                if (canAsk) {
+                    getSharedPreferences("app_prefs", Context.MODE_PRIVATE).edit().putBoolean("notif_asked", true).apply()
+                    permissionLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+                } else {
+                    startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+                }
+            }
         }
 
         @android.webkit.JavascriptInterface

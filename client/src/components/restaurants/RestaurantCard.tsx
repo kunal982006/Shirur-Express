@@ -22,7 +22,7 @@ export function RestaurantCard({ restaurant, onClick }: RestaurantCardProps) {
             onClick={onClick}
         >
             <div className="relative h-28 sm:h-48 w-full overflow-hidden rounded-t-xl">
-                <img
+                <img loading="lazy" decoding="async"
                     src={image}
                     alt={restaurant.businessName}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
@@ -48,7 +48,7 @@ export function RestaurantCard({ restaurant, onClick }: RestaurantCardProps) {
 
                 <div className="flex items-center justify-between text-[10px] sm:text-sm text-muted-foreground">
                     <p className="truncate w-2/3">{specializations.slice(0, 2).join(", ")}</p>
-                    <p>₹200/2</p>
+                    {(restaurant as any).costForTwo ? <p className="shrink-0">₹{(restaurant as any).costForTwo} for two</p> : null}
                 </div>
                 {estimate && (
                     <p className="mt-1 flex items-center gap-1 text-[10px] sm:text-xs font-medium text-muted-foreground">

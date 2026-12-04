@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { badgeText, orderCountText } from "@/components/restaurants/dish-highlights";
 import { Link, useLocation, useParams } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ChevronRight, Search } from "lucide-react";
@@ -9,7 +10,7 @@ import { useCartStore } from "@/hooks/use-cart-store";
 import { useDeliveryAddress } from "@/hooks/use-delivery-address";
 import { estimateDelivery, formatDistance } from "@/lib/location";
 import { DishQuantityControl, VegMark, DISH_FALLBACK_IMAGE } from "@/components/restaurants/CollectionDishCard";
-import { useCollectionCart, type CollectionDish } from "@/components/restaurants/use-collection-cart";
+import { dishProviderPath, useCollectionCart, type CollectionDish } from "@/components/restaurants/use-collection-cart";
 import type { FoodCollection as FoodCollectionInfo } from "@shared/food-collections";
 
 type SortOption = "recommended" | "price-asc" | "price-desc" | "nearest";
@@ -59,7 +60,7 @@ export default function FoodCollection() {
             if (query && !`${dish.name} ${dish.provider.businessName} ${dish.category || ""}`.toLowerCase().includes(query)) return false;
             return true;
         });
-        // "recommended" keeps the server order (open restaurants and popular dishes first).
+        // "recommended" keeps the server order (prioritized dishes on top, then the mixed feed).
         if (sort === "recommended") return filtered;
         const isOpen = (dish: CollectionDish) => Number(dish.provider.isAvailable !== false);
         return [...filtered].sort((a, b) => {
@@ -84,7 +85,7 @@ export default function FoodCollection() {
 
     return (
         <div className="min-h-screen bg-background pb-28">
-            <div className="sticky top-0 z-40 border-b bg-background shadow-sm">
+            <div className="sticky top-0 z-40 border-b bg-background shadow-sm pt-[env(safe-area-inset-top)]">
                 <div className="mx-auto flex h-16 max-w-4xl items-center gap-3 px-4">
                     <Link href="/restaurants">
                         <Button variant="ghost" size="icon" aria-label="Back to food">
@@ -158,11 +159,14 @@ export default function FoodCollection() {
                                             <h3 className="truncate text-sm font-bold sm:text-base">{dish.name}</h3>
                                         </div>
                                         <p className="text-sm font-semibold">₹{Number(dish.price)}</p>
+                                        <p className="text-[11px] font-semibold text-orange-600">
+                                            {[badgeText(dish) || "Trending in Shirur", orderCountText(dish.orderCount)].filter(Boolean).join(" · ")}
+                                        </p>
                                         {dish.description && <p className="line-clamp-2 text-xs text-muted-foreground">{dish.description}</p>}
                                         <button
                                             type="button"
                                             className="flex max-w-full items-center gap-0.5 text-xs font-semibold text-primary"
-                                            onClick={() => setLocation(`/restaurants/${dish.providerId}`)}
+                                            onClick={() => setLocation(dishProviderPath(dish))}
                                         >
                                             <span className="truncate">{dish.provider.businessName}</span>
                                             {dish.estimate && <span className="shrink-0 font-normal text-muted-foreground">· {formatDistance(dish.estimate.distanceKm)} · {dish.estimate.minutes} mins</span>}

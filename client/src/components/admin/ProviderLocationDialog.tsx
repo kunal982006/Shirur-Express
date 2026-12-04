@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Loader2, MapPin } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { LocationPicker } from "@/components/location-picker";
 import { useToast } from "@/hooks/use-toast";
 import { getProviderCoordinates } from "@/lib/location";
@@ -16,6 +17,9 @@ interface ProviderLocationDialogProps {
 export function ProviderLocationDialog({ provider }: ProviderLocationDialogProps) {
     const [open, setOpen] = useState(false);
     const [pin, setPin] = useState<{ lat: number; lng: number } | null>(null);
+    const [link, setLink] = useState("");
+    // Bumped when a pasted link moves the pin, so the map re-centres on it.
+    const [mapKey, setMapKey] = useState(0);
     const queryClient = useQueryClient();
     const { toast } = useToast();
     const current = getProviderCoordinates(provider);
@@ -33,8 +37,21 @@ export function ProviderLocationDialog({ provider }: ProviderLocationDialogProps
         },
     });
 
+    // Paste a Google Maps "Share" link: the server reads the exact place position from it.
+    const readLink = useMutation({
+        mutationFn: (value: string) => api.post("/admin/maps-link-location", { link: value }).then((r) => r.data as { lat: number; lng: number }),
+        onSuccess: (coords) => {
+            setPin(coords);
+            setMapKey((k) => k + 1);
+            toast({ title: "Location found", description: "Check the pin on the map, then tap Save." });
+        },
+        onError: (error: any) => {
+            toast({ title: "Couldn't read the link", description: error.response?.data?.message || error.message, variant: "destructive" });
+        },
+    });
+
     return (
-        <Dialog open={open} onOpenChange={(next) => { setOpen(next); if (next) setPin(null); }}>
+        <Dialog open={open} onOpenChange={(next) => { setOpen(next); if (next) { setPin(null); setLink(""); } }}>
             <DialogTrigger asChild>
                 <button
                     type="button"
@@ -47,8 +64,30 @@ export function ProviderLocationDialog({ provider }: ProviderLocationDialogProps
                 <DialogHeader>
                     <DialogTitle>Pin location · {provider.businessName}</DialogTitle>
                 </DialogHeader>
+                <div className="space-y-1.5">
+                    <p className="text-xs text-muted-foreground">
+                        Google Maps → open the shop → Share → Copy link, and paste it here:
+                    </p>
+                    <div className="flex gap-2">
+                        <Input
+                            value={link}
+                            onChange={(e) => setLink(e.target.value)}
+                            placeholder="https://maps.app.goo.gl/…"
+                            className="text-sm"
+                        />
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            disabled={!link.trim() || readLink.isPending}
+                            onClick={() => readLink.mutate(link.trim())}
+                        >
+                            {readLink.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Use link"}
+                        </Button>
+                    </div>
+                </div>
                 <LocationPicker
-                    initialPosition={current || undefined}
+                    key={mapKey}
+                    initialPosition={pin || current || undefined}
                     mapHeight={280}
                     onAddressSelect={(_address, coords) => setPin(coords)}
                 />

@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { isCallRequest } from "@shared/call-request";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
 import { useAuth } from "@/hooks/use-auth";
@@ -43,6 +44,7 @@ import {
     Clock,
     Truck,
     LogOut,
+    ReceiptText,
     Smartphone,
     ChevronRight,
     ChevronDown,
@@ -66,9 +68,12 @@ import {
     UserPlus,
     Eye,
     EyeOff,
+    Bike,
+    Wallet,
 } from "lucide-react";
 
 import { AdminPromotions } from "@/components/admin-promotions";
+import { PrintOrderBillButton } from "@/components/print-order-bill-button";
 import {
     Dialog,
     DialogContent,
@@ -92,6 +97,7 @@ import AdminProperties from "@/components/admin/admin-properties";
 import AdminPhoneListings from "@/components/admin/admin-phone-listings";
 import AdminUserAnalytics from "@/components/admin/admin-user-analytics";
 import AdminRestaurantPricing from "@/components/admin/admin-restaurant-pricing";
+import AdminRiderSettlements from "@/components/admin/admin-rider-settlements";
 import { ProviderLocationDialog } from "@/components/admin/ProviderLocationDialog";
 import { ProviderPhoneDialog } from "@/components/admin/ProviderPhoneDialog";
 import { deliveryMapsUrl, displayDeliveryAddress } from "@shared/delivery-address";
@@ -118,10 +124,27 @@ interface Order {
     createdAt: string | null;
     user?: { username: string; phone: string | null };
     provider?: { businessName: string; phone?: string | null };
-    items?: Array<{ name: string; quantity: number; price: number; imageUrl?: string }>;
+    // acceptedAt is empty while the assigned partner hasn't tapped Accept yet.
+    rider?: { id: string; username: string; phone: string | null; acceptedAt?: string | null } | null;
+    // restaurantPrice: what we pay the restaurant per piece (menu card price); null = not entered yet.
+    items?: Array<{ name: string; quantity: number; price: number; imageUrl?: string; restaurantPrice?: number | null }>;
+    settlement?: { restaurantBill: number; missingPrices: number };
     paymentMethod?: string | null;
     deliveryMode?: string | null;
     scheduledDeliveryTime?: string | null;
+}
+
+/** The assigned delivery partner's progress on an order, for the admin's order list. */
+function riderAcceptanceBadge(o: Order): { label: string; className: string } {
+    const status = o.status || "";
+    if (status === "delivered" || status === "completed") return { label: "Delivered", className: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30" };
+    if (status === "out_for_delivery") return { label: "Picked up, on the way", className: "bg-sky-500/20 text-sky-300 border-sky-500/30" };
+    if (status === "arrived_at_pickup") return { label: "At the shop", className: "bg-sky-500/20 text-sky-300 border-sky-500/30" };
+    if (o.rider?.acceptedAt) {
+        const at = new Date(o.rider.acceptedAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+        return { label: `Accepted ${at}`, className: "bg-green-500/15 text-green-300 border-green-500/30" };
+    }
+    return { label: "⏳ Not accepted yet", className: "bg-amber-500/15 text-amber-300 border-amber-500/40" };
 }
 
 interface Booking {
@@ -134,6 +157,7 @@ interface Booking {
     estimatedCost: string | null;
     createdAt: string | null;
     notes?: string | null;
+    preferredTimeSlots?: string[] | null;
     paymentMethod?: string | null;
     user?: { username: string; phone: string | null };
     provider?: { businessName: string; address: string };
@@ -268,11 +292,11 @@ function DonutChart({ segments, size = 120 }: {
 // ─── Main Component ─────────────────────────────────────────────────
 
 export default function AdminDashboard() {
-    const { user, logout } = useAuth();
+    const { user, isLoading: authLoading, logout } = useAuth();
     const [, setLocation] = useLocation();
     const { toast } = useToast();
     const queryClient = useQueryClient(); // ADDED
-    const [activeTab, setActiveTab] = useState<"overview" | "analytics" | "orders" | "bookings" | "providers" | "users" | "broadcast" | "featured" | "street_food" | "promotions" | "display_order" | "properties" | "phone_listings" | "restaurant_pricing">(
+    const [activeTab, setActiveTab] = useState<"overview" | "analytics" | "orders" | "bookings" | "providers" | "users" | "broadcast" | "featured" | "street_food" | "promotions" | "display_order" | "properties" | "phone_listings" | "restaurant_pricing" | "rider_settlements">(
         user?.username === "streetfood_admin" ? "street_food" : "overview"
     );
 
@@ -288,6 +312,7 @@ export default function AdminDashboard() {
     const [broadcastAudience, setBroadcastAudience] = useState("everyone");
     const [broadcastTitle, setBroadcastTitle] = useState("");
     const [broadcastMessage, setBroadcastMessage] = useState("");
+    const [broadcastOpens, setBroadcastOpens] = useState("/");
     const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
 
     // Create Provider Form State
@@ -304,12 +329,18 @@ export default function AdminDashboard() {
     const [assignBookingId, setAssignBookingId] = useState<string | null>(null);
     const [assignServiceType, setAssignServiceType] = useState<string>("");
 
+    // Rider Assignment State (order whose rider is being picked)
+    const [assignRiderOrder, setAssignRiderOrder] = useState<Order | null>(null);
+
     // Auth guard
     useEffect(() => {
         if (user && user.role !== 'admin') {
             setLocation("/");
+        } else if (!user && !authLoading) {
+            // Session ended (e.g. logged out elsewhere): sign in again.
+            setLocation("/login");
         }
-    }, [user, setLocation]);
+    }, [user, authLoading, setLocation]);
 
     // Force Dark Mode for Admin Panel
     useEffect(() => {
@@ -345,17 +376,42 @@ export default function AdminDashboard() {
     const { data: stats, isLoading: statsLoading } = useQuery<Stats>({
         queryKey: ["/api/admin/stats"],
         queryFn: () => api.get("/admin/stats").then(r => r.data),
-        refetchInterval: 30000,
+        refetchInterval: 20000,
+        refetchOnWindowFocus: true,
     });
 
     const { data: orders } = useQuery<Order[]>({
         queryKey: ["/api/admin/orders"],
         queryFn: () => api.get("/admin/orders").then(r => r.data),
+        // Backup for the live stream: new orders show up within 20s even if it drops.
+        refetchInterval: 20000,
+        refetchOnWindowFocus: true,
+        refetchOnReconnect: true,
     });
+
+    // Toast when a delivery partner accepts or turns down an order (their phone pushes too).
+    useEffect(() => {
+        const onRiderResponse = (e: Event) => {
+            const { orderId, accepted } = (e as CustomEvent).detail || {};
+            if (!orderId) return;
+            const order = queryClient.getQueryData<Order[]>(["/api/admin/orders"])?.find(o => o.id === orderId);
+            const who = order?.rider?.username || "The delivery partner";
+            const shop = order?.provider?.businessName ? ` from ${order.provider.businessName}` : "";
+            toast(accepted
+                ? { title: `✅ ${who} accepted the order`, description: `Order #${String(orderId).slice(0, 10)}${shop}.` }
+                : { title: `❌ ${who} can't take the order`, description: `Order #${String(orderId).slice(0, 10)}${shop} needs another rider.`, variant: "destructive" });
+        };
+        window.addEventListener("shirur:rider-response", onRiderResponse);
+        return () => window.removeEventListener("shirur:rider-response", onRiderResponse);
+    }, [queryClient, toast]);
 
     const { data: allBookings } = useQuery<Booking[]>({
         queryKey: ["/api/admin/bookings"],
         queryFn: () => api.get("/admin/bookings").then(r => r.data),
+        // Backup for the live stream: new bookings show up within 20s even if it drops.
+        refetchInterval: 20000,
+        refetchOnWindowFocus: true,
+        refetchOnReconnect: true,
     });
 
     const { data: providers } = useQuery<Provider[]>({
@@ -366,6 +422,8 @@ export default function AdminDashboard() {
     const { data: allUsers } = useQuery<AppUser[]>({
         queryKey: ["/api/admin/users"],
         queryFn: () => api.get("/admin/users").then(r => r.data),
+        // The full user list is large: load it only when the Users tab is opened.
+        enabled: activeTab === "users",
     });
 
     // Service categories for provider creation
@@ -543,8 +601,37 @@ export default function AdminDashboard() {
         },
     });
 
+    // --- RIDER ASSIGNMENT: Riders list for the picker dialog ---
+    const { data: riders, isLoading: isLoadingRiders } = useQuery<any[]>({
+        queryKey: ["/api/admin/riders"],
+        queryFn: () => api.get("/admin/riders").then(r => r.data),
+        enabled: !!assignRiderOrder,
+        refetchInterval: assignRiderOrder ? 15000 : false,
+    });
+
+    // --- RIDER ASSIGNMENT: Assign / reassign / remove rider on an order ---
+    const assignRiderMutation = useMutation({
+        mutationFn: async ({ type, id, riderId }: { type: string; id: string; riderId: string | null }) => {
+            const res = await api.patch(`/admin/orders/${type}/${id}/assign-rider`, { riderId });
+            return res.data;
+        },
+        onSuccess: (data: any) => {
+            toast({ title: "🛵 Rider Updated", description: data.message || "Rider assignment saved." });
+            queryClient.invalidateQueries({ queryKey: ["/api/admin/orders"] });
+            queryClient.invalidateQueries({ queryKey: ["/api/admin/riders"] });
+            setAssignRiderOrder(null);
+        },
+        onError: (error: any) => {
+            toast({
+                title: "Error",
+                description: error.response?.data?.message || "Failed to assign rider.",
+                variant: "destructive",
+            });
+        },
+    });
+
     const broadcastMutation = useMutation({
-        mutationFn: (data: { audience: string; title: string; message: string }) =>
+        mutationFn: (data: { audience: string; title: string; message: string; navigateTo?: string }) =>
             api.post("/admin/broadcast", data).then(r => r.data),
         onSuccess: (data: any) => {
             toast({
@@ -573,6 +660,12 @@ export default function AdminDashboard() {
         queryKey: ["/api/admin/platform-status"],
         queryFn: () => api.get("/admin/platform-status").then(r => r.data),
         refetchInterval: 15000,
+    });
+
+    const { data: foodPause } = useQuery<{ active: boolean; until: string; attempts: { at: string; orderType: string; name: string; phone: string; amount: string; items: string }[] }>({
+        queryKey: ["/api/admin/food-pause-attempts"],
+        queryFn: () => api.get("/admin/food-pause-attempts").then(r => r.data),
+        refetchInterval: 10000,
     });
 
     const togglePlatformMutation = useMutation({
@@ -675,6 +768,7 @@ export default function AdminDashboard() {
         { id: "broadcast", label: "Broadcast", icon: Send },
         { id: "featured", label: "Featured", icon: Star },
         { id: "restaurant_pricing", label: "⚡ Restaurant Pricing", icon: UtensilsCrossed },
+        { id: "rider_settlements", label: "Rider Settlements", icon: Wallet },
         { id: "properties", label: "Properties", icon: Home },
         { id: "phone_listings", label: "Phone Listings", icon: Smartphone },
         { id: "street_food", label: "Street Food", icon: Sandwich },
@@ -702,22 +796,28 @@ export default function AdminDashboard() {
         <div className="min-h-screen bg-[#0a0e1a] text-white">
 
             {/* ─── Top Nav ─────────────────────────────────────── */}
-            <header className="sticky top-0 z-50 bg-[#0d1220]/90 backdrop-blur-xl border-b border-white/5">
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center">
+            {/* Header and tabs stick together, below the iPhone status bar / notch. */}
+            <div className="sticky top-0 z-50 bg-[#0d1220]/90 backdrop-blur-xl pt-[env(safe-area-inset-top)]">
+            <header className="border-b border-white/5">
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-3">
+                        <div className="w-9 h-9 shrink-0 rounded-lg bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center">
                             <Crown className="h-5 w-5 text-white" />
                         </div>
-                        <div>
-                            <h1 className="text-lg font-bold tracking-tight">Shirur Express</h1>
-                            <p className="text-[10px] text-gray-500 uppercase tracking-widest">{user?.username === "streetfood_admin" ? "Street Food Vendor Manager" : "Admin Console"}</p>
+                        <div className="min-w-0">
+                            <h1 className="truncate text-lg font-bold tracking-tight">Shirur Express</h1>
+                            <p className="truncate text-[10px] text-gray-500 uppercase tracking-widest">{user?.username === "streetfood_admin" ? "Street Food Vendor Manager" : "Admin Console"}</p>
                         </div>
                     </div>
-                    <div className="flex items-center gap-3">
+                    <div className="flex shrink-0 items-center gap-2 sm:gap-3">
                         <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20">
                             <Signal className="h-3 w-3 text-emerald-400" />
                             <span className="text-xs text-emerald-400 font-medium">Live</span>
                         </div>
+                        <button onClick={() => setLocation("/billing")} className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-blue-500/10 border border-blue-500/20 hover:bg-blue-500/20 text-blue-300 hover:text-white transition-colors text-sm">
+                            <ReceiptText className="h-4 w-4" />
+                            <span>Print Bill</span>
+                        </button>
                         <button onClick={handleLogout} className="flex items-center gap-2 px-3 py-1.5 rounded-lg hover:bg-white/5 text-gray-400 hover:text-white transition-colors text-sm">
                             <LogOut className="h-4 w-4" />
                             <span className="hidden sm:inline">Logout</span>
@@ -727,7 +827,7 @@ export default function AdminDashboard() {
             </header>
 
             {/* ─── Tab Nav ─────────────────────────────────────── */}
-            <nav className="sticky top-[57px] z-40 bg-[#0d1220]/90 backdrop-blur-xl border-b border-white/5 overflow-x-auto">
+            <nav className="border-b border-white/5 overflow-x-auto">
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 flex gap-1">
                     {tabs.map((t) => (
                         <button
@@ -744,8 +844,42 @@ export default function AdminDashboard() {
                     ))}
                 </div>
             </nav>
+            </div>
 
             <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+                {/* ═══ FOOD PAUSE: order attempts while food is paused ═══ */}
+                {foodPause && (foodPause.active || foodPause.attempts.length > 0) && (
+                    <div className="rounded-2xl border border-amber-500/40 bg-amber-900/20 p-5">
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                            <h3 className="text-base font-bold text-amber-300">
+                                {foodPause.active ? "⏸️ Food ordering paused till 3:00 PM (technical update)" : "✅ Food pause is over: orders are open again"}
+                            </h3>
+                            <span className="text-sm font-semibold text-amber-200">
+                                {foodPause.attempts.length} order attempt{foodPause.attempts.length === 1 ? "" : "s"} blocked
+                            </span>
+                        </div>
+                        {foodPause.attempts.length === 0 ? (
+                            <p className="text-sm text-gray-400">No one has tried to order yet.</p>
+                        ) : (
+                            <div className="space-y-2 max-h-72 overflow-y-auto">
+                                {foodPause.attempts.map((a, i) => (
+                                    <div key={i} className="rounded-xl bg-black/30 px-3 py-2 text-sm text-gray-200">
+                                        <div className="flex flex-wrap justify-between gap-2">
+                                            <span className="font-semibold">{a.name} • <a href={`tel:${a.phone}`} className="text-blue-400">{a.phone}</a></span>
+                                            <span className="text-gray-400">
+                                                {new Date(a.at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" })}
+                                                {" • "}{a.orderType === "restaurant" ? "Restaurant" : "Street food"}
+                                                {a.amount ? ` • ₹${a.amount}` : ""}
+                                            </span>
+                                        </div>
+                                        {a.items && <div className="text-gray-400 mt-0.5">{a.items}</div>}
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                )}
 
                 {/* ═══ OVERVIEW TAB ═══ */}
                 {activeTab === "overview" && (
@@ -1012,7 +1146,7 @@ export default function AdminDashboard() {
                 )}
 
                 {/* ═══ NON-OVERVIEW TABS: Search Bar (Exclude Broadcast and Featured) ═══ */}
-                {activeTab !== "overview" && activeTab !== "broadcast" && activeTab !== "featured" && activeTab !== "street_food" && activeTab !== "display_order" && activeTab !== "promotions" && activeTab !== "analytics" && (
+                {activeTab !== "overview" && activeTab !== "broadcast" && activeTab !== "featured" && activeTab !== "street_food" && activeTab !== "display_order" && activeTab !== "promotions" && activeTab !== "analytics" && activeTab !== "rider_settlements" && activeTab !== "restaurant_pricing" && (
                     <div className="relative max-w-5xl mx-auto mb-6">
                         <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
                         <input
@@ -1108,6 +1242,16 @@ export default function AdminDashboard() {
                                                         PAID Online
                                                     </span>
                                                 )}
+                                                {/* Rider Badge */}
+                                                {o.rider ? (
+                                                    <span className={`text-[10px] px-2 py-0.5 rounded border font-bold inline-flex items-center gap-1 ${riderAcceptanceBadge(o).className}`}>
+                                                        <Bike className="h-3 w-3" /> {o.rider.username} · {riderAcceptanceBadge(o).label}
+                                                    </span>
+                                                ) : o.status && !['cancelled', 'delivered', 'completed', 'declined'].includes(o.status) ? (
+                                                    <span className="text-[10px] px-2 py-0.5 rounded bg-red-500/15 text-red-300 border border-red-500/30 font-bold inline-flex items-center gap-1">
+                                                        <Bike className="h-3 w-3" /> No rider
+                                                    </span>
+                                                ) : null}
                                                 {/* Delivery Time Slot Badge */}
                                                 {o.deliveryMode === 'scheduled' && o.scheduledDeliveryTime ? (
                                                     <span className="text-[10px] px-2 py-0.5 rounded bg-amber-500/20 text-amber-400 border border-amber-500/30 font-bold">
@@ -1186,7 +1330,17 @@ export default function AdminDashboard() {
                                         </div>
                                         <div className="text-right shrink-0 flex items-center gap-3">
                                             <div>
-                                                {o.amount && <p className="text-lg font-bold text-gray-100">₹{parseFloat(o.amount).toFixed(0)}</p>}
+                                                {o.amount && (
+                                                    <p className="text-lg font-bold">
+                                                        <span className="text-green-400">₹{parseFloat(o.amount).toFixed(0)}</span>
+                                                        {o.settlement && (
+                                                            <>
+                                                                <span className="text-gray-500"> / </span>
+                                                                <span className="text-amber-300">₹{o.settlement.restaurantBill.toFixed(0)}{o.settlement.missingPrices > 0 ? "+" : ""}</span>
+                                                            </>
+                                                        )}
+                                                    </p>
+                                                )}
                                                 <p className="text-[11px] text-gray-500 mt-0.5">{timeAgo(o.createdAt)}</p>
                                             </div>
                                             <div className="text-gray-500 group-hover:text-gray-300 transition-colors">
@@ -1301,6 +1455,74 @@ export default function AdminDashboard() {
                                                 ) : null;
                                             })()}
 
+                                            {/* ─── Delivery Rider (admin assigns) ─── */}
+                                            {o.status && !['cancelled', 'delivered', 'completed', 'declined'].includes(o.status) && (
+                                                <div className="mb-4 p-3 rounded-xl bg-white/[0.02] border border-white/5 flex items-center justify-between gap-3 flex-wrap">
+                                                    <div className="flex items-center gap-2 text-xs min-w-0">
+                                                        <Bike className="h-4 w-4 text-sky-400 shrink-0" />
+                                                        {o.rider ? (
+                                                            <span className="text-gray-300 flex items-center gap-2 flex-wrap">
+                                                                Rider: <span className="font-semibold text-gray-100">{o.rider.username}</span>
+                                                                <span className={`text-[10px] px-2 py-0.5 rounded-full border font-bold ${riderAcceptanceBadge(o).className}`}>
+                                                                    {riderAcceptanceBadge(o).label}
+                                                                </span>
+                                                                {o.rider.phone && (
+                                                                    <a
+                                                                        href={`tel:${o.rider.phone}`}
+                                                                        onClick={(e) => e.stopPropagation()}
+                                                                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-green-500/15 text-green-400 border border-green-500/30 hover:bg-green-500/25"
+                                                                    >
+                                                                        <Phone className="h-3 w-3" />{o.rider.phone}
+                                                                    </a>
+                                                                )}
+                                                            </span>
+                                                        ) : (
+                                                            <span className="text-gray-400">No rider yet: pick one, or let online riders claim it when it's ready.</span>
+                                                        )}
+                                                    </div>
+                                                    <div className="flex items-center gap-2">
+                                                        {o.rider && o.status !== 'out_for_delivery' && (
+                                                            <Button
+                                                                variant="ghost"
+                                                                size="sm"
+                                                                className="text-red-400 hover:text-red-300 hover:bg-red-500/15 border border-red-500/30 rounded-lg px-3 py-1.5 h-auto text-xs font-semibold"
+                                                                disabled={assignRiderMutation.isPending}
+                                                                onClick={() => assignRiderMutation.mutate({ type: o.orderType, id: o.id, riderId: null })}
+                                                            >
+                                                                Remove
+                                                            </Button>
+                                                        )}
+                                                        <Button
+                                                            size="sm"
+                                                            className="bg-sky-600 hover:bg-sky-700 text-white rounded-lg h-8 text-xs font-semibold gap-1.5"
+                                                            onClick={() => setAssignRiderOrder(o)}
+                                                        >
+                                                            <UserPlus className="h-3.5 w-3.5" />
+                                                            {o.rider ? 'Change Rider' : 'Assign Rider'}
+                                                        </Button>
+                                                    </div>
+                                                </div>
+                                            )}
+
+                                            {/* ─── Print Bill (Bluetooth printer) ─── */}
+                                            {o.status !== 'cancelled' && (
+                                                <div className="mb-4 p-3 rounded-xl bg-white/[0.02] border border-white/5 flex items-center justify-between gap-3 flex-wrap">
+                                                    <div className="flex items-center gap-2 text-xs text-gray-400">
+                                                        <ReceiptText className="h-4 w-4 text-blue-400" />
+                                                        {o.status === 'delivered'
+                                                            ? 'Delivered: print the customer bill'
+                                                            : 'Print Bill turns on once the order is delivered'}
+                                                    </div>
+                                                    <PrintOrderBillButton
+                                                        orderType={o.orderType}
+                                                        orderId={o.id}
+                                                        disabled={o.status !== 'delivered'}
+                                                        size="sm"
+                                                        className="bg-blue-600 hover:bg-blue-700 text-white rounded-lg h-8 text-xs font-semibold"
+                                                    />
+                                                </div>
+                                            )}
+
                                             {!o.items || o.items.length === 0 ? (
                                                 <p className="text-sm text-gray-500 italic">No items details available.</p>
                                             ) : (
@@ -1309,7 +1531,7 @@ export default function AdminDashboard() {
                                                         <div key={idx} className="flex items-center gap-3 p-3 rounded-lg bg-white/[0.03] border border-white/5">
                                                             <div className="w-12 h-12 rounded-md bg-gray-800 overflow-hidden shrink-0 flex items-center justify-center border border-white/10">
                                                                 {item.imageUrl ? (
-                                                                    <img src={item.imageUrl} alt={item.name} className="w-full h-full object-cover" />
+                                                                    <img loading="lazy" decoding="async" src={item.imageUrl} alt={item.name} className="w-full h-full object-cover" />
                                                                 ) : (
                                                                     <ImageIcon className="h-5 w-5 text-gray-600" />
                                                                 )}
@@ -1318,7 +1540,18 @@ export default function AdminDashboard() {
                                                                 <h5 className="text-sm font-medium text-gray-200 truncate">{item.name}</h5>
                                                                 <div className="flex items-center justify-between mt-1">
                                                                     <span className="text-xs text-gray-400">Qty: {item.quantity}</span>
-                                                                    <span className="text-xs font-semibold text-gray-300">₹{parseFloat(item.price as unknown as string).toFixed(2)}</span>
+                                                                    {/* green = our app price / yellow = restaurant's original price */}
+                                                                    <span className="text-xs font-semibold">
+                                                                        <span className="text-green-400">₹{parseFloat(item.price as unknown as string).toFixed(2)}</span>
+                                                                        {item.restaurantPrice !== undefined && (
+                                                                            <>
+                                                                                <span className="text-gray-500"> / </span>
+                                                                                {item.restaurantPrice === null
+                                                                                    ? <span className="text-red-400">—</span>
+                                                                                    : <span className="text-amber-300">₹{Number(item.restaurantPrice).toFixed(2)}</span>}
+                                                                            </>
+                                                                        )}
+                                                                    </span>
                                                                 </div>
                                                             </div>
                                                         </div>
@@ -1330,6 +1563,88 @@ export default function AdminDashboard() {
                                 </div>
                             ))}
                         </div>
+
+                        {/* ═══ ASSIGN RIDER DIALOG ═══ */}
+                        <Dialog open={!!assignRiderOrder} onOpenChange={(open) => { if (!open) setAssignRiderOrder(null); }}>
+                            <DialogContent className="bg-[#111827] border-white/10 text-white sm:max-w-lg max-h-[80vh] overflow-y-auto">
+                                <DialogHeader>
+                                    <DialogTitle className="flex items-center gap-2">
+                                        <Bike className="h-5 w-5 text-sky-400" />
+                                        {assignRiderOrder?.rider ? 'Change Delivery Rider' : 'Assign Delivery Rider'}
+                                    </DialogTitle>
+                                    <p className="text-sm text-gray-400 mt-1">
+                                        Order #{assignRiderOrder?.id.slice(0, 10)} · {assignRiderOrder?.orderType.replace('_', ' ')}
+                                        {assignRiderOrder?.provider?.businessName && assignRiderOrder.provider.businessName !== 'Unknown' ? ` from ${assignRiderOrder.provider.businessName}` : ''}.
+                                        {' '}The rider's phone will ring.
+                                    </p>
+                                </DialogHeader>
+                                <div className="space-y-3 mt-4">
+                                    {isLoadingRiders ? (
+                                        <div className="flex justify-center py-8">
+                                            <Loader2 className="h-6 w-6 animate-spin text-gray-400" />
+                                        </div>
+                                    ) : !Array.isArray(riders) || riders.length === 0 ? (
+                                        <div className="text-center py-8">
+                                            <p className="text-gray-500">No delivery riders registered yet.</p>
+                                            <p className="text-xs text-gray-600 mt-1">Riders sign up through delivery partner onboarding.</p>
+                                        </div>
+                                    ) : (
+                                        riders.map((r: any) => {
+                                            const isCurrent = assignRiderOrder?.rider?.id === r.userId;
+                                            return (
+                                                <div
+                                                    key={r.userId}
+                                                    className={`flex items-center justify-between gap-3 p-3 rounded-xl border transition-colors ${
+                                                        isCurrent ? 'border-sky-500/40 bg-sky-500/10' : 'border-white/5 bg-white/[0.02] hover:bg-white/[0.05]'
+                                                    } ${!r.isActive ? 'opacity-50' : ''}`}
+                                                >
+                                                    <div className="flex-1 min-w-0">
+                                                        <div className="flex items-center gap-2 flex-wrap">
+                                                            <span className="font-medium text-sm text-gray-100">{r.username}</span>
+                                                            {r.isOnline ? (
+                                                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-bold">ONLINE</span>
+                                                            ) : (
+                                                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-gray-500/20 text-gray-400 border border-gray-500/30 font-bold">OFFLINE</span>
+                                                            )}
+                                                            {!r.isActive && (
+                                                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-red-500/20 text-red-400 border border-red-500/30 font-bold">DEACTIVATED</span>
+                                                            )}
+                                                            <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold border ${
+                                                                r.activeOrders > 0 ? 'bg-amber-500/20 text-amber-400 border-amber-500/30' : 'bg-white/5 text-gray-400 border-white/10'
+                                                            }`}>
+                                                                {r.activeOrders > 0 ? `${r.activeOrders} active` : 'Free'}
+                                                            </span>
+                                                        </div>
+                                                        <div className="flex items-center gap-3 mt-0.5 text-xs text-gray-500 flex-wrap">
+                                                            {r.vehicleType && <span className="capitalize">{r.vehicleType}{r.vehicleNumber ? ` · ${r.vehicleNumber}` : ''}</span>}
+                                                            <span>{r.totalDeliveries} deliveries</span>
+                                                            {r.phone && (
+                                                                <a href={`tel:${r.phone}`} className="text-green-400 hover:text-green-300">
+                                                                    <Phone className="h-3 w-3 inline mr-0.5" />{r.phone}
+                                                                </a>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                    <Button
+                                                        onClick={() => {
+                                                            if (assignRiderOrder) {
+                                                                assignRiderMutation.mutate({ type: assignRiderOrder.orderType, id: assignRiderOrder.id, riderId: r.userId });
+                                                            }
+                                                        }}
+                                                        disabled={assignRiderMutation.isPending || isCurrent || !r.isActive}
+                                                        className="bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 rounded-xl px-4 py-2 h-auto text-xs font-bold shadow-lg shadow-sky-500/20 shrink-0"
+                                                    >
+                                                        {assignRiderMutation.isPending ? (
+                                                            <Loader2 className="h-4 w-4 animate-spin" />
+                                                        ) : isCurrent ? 'Assigned' : 'Assign'}
+                                                    </Button>
+                                                </div>
+                                            );
+                                        })
+                                    )}
+                                </div>
+                            </DialogContent>
+                        </Dialog>
                     </div>
                 )}
 
@@ -1390,15 +1705,20 @@ export default function AdminDashboard() {
                                                                     <span className="text-[11px] px-2.5 py-0.5 rounded-full border font-bold bg-red-500/20 text-red-400 border-red-500/30">
                                                                         ⚠️ UNASSIGNED
                                                                     </span>
+                                                                    {isCallRequest(b.preferredTimeSlots) && (
+                                                                        <span className="text-[11px] px-2.5 py-0.5 rounded-full border font-bold bg-sky-500/20 text-sky-300 border-sky-500/30">
+                                                                            📞 CALL REQUEST: call customer first
+                                                                        </span>
+                                                                    )}
                                                                 </div>
                                                                 {b.user && (
                                                                     <div className="flex items-center gap-2 mt-1 flex-wrap">
                                                                         <span className="text-sm text-gray-300 font-medium">{b.user.username}</span>
-                                                                        {(b.user.phone || b.userPhone) && (
-                                                                            <a href={`tel:${b.user.phone || b.userPhone}`}
+                                                                        {(b.userPhone || b.user.phone) && (
+                                                                            <a href={`tel:${b.userPhone || b.user.phone}`}
                                                                                 className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-green-500/15 text-green-400 border border-green-500/30">
                                                                                 <Phone className="h-3 w-3" />
-                                                                                {b.user.phone || b.userPhone}
+                                                                                {b.userPhone || b.user.phone}
                                                                             </a>
                                                                         )}
                                                                     </div>
@@ -1634,6 +1954,22 @@ export default function AdminDashboard() {
                                                             </div>
                                                         );
                                                     })()}
+
+                                                    {/* ─── Print Bill (after the job is billed / completed) ─── */}
+                                                    {(b.status === 'pending_payment' || b.status === 'completed') && (
+                                                        <div className="mt-3 pt-3 border-t border-white/5 flex items-center justify-between gap-3 flex-wrap">
+                                                            <span className="text-xs text-gray-400 flex items-center gap-2">
+                                                                <ReceiptText className="h-4 w-4 text-blue-400" />
+                                                                {b.status === 'completed' ? 'Job completed: print the customer bill' : 'Final bill created: print it for the customer'}
+                                                            </span>
+                                                            <PrintOrderBillButton
+                                                                orderType="booking"
+                                                                orderId={b.id}
+                                                                size="sm"
+                                                                className="bg-blue-600 hover:bg-blue-700 text-white rounded-lg h-8 text-xs font-semibold"
+                                                            />
+                                                        </div>
+                                                    )}
 
                                                     {/* ─── Admin Confirm Payment Button (for QR payments) ─── */}
                                                     {b.status === 'pending_payment' && b.invoice && b.invoice.paymentStatus === 'awaiting_confirmation' && (
@@ -2108,6 +2444,29 @@ export default function AdminDashboard() {
                                     />
                                 </div>
 
+                                {/* Page opened on tap */}
+                                <div>
+                                    <label className="text-sm font-medium text-gray-300 mb-2 block">When tapped, open</label>
+                                    <div className="flex flex-wrap gap-2">
+                                        {[
+                                            { path: "/", label: "Home" },
+                                            { path: "/?open=shirur-ordering", label: "What Shirur is Ordering 🔥" },
+                                        ].map((option) => (
+                                            <button
+                                                key={option.path}
+                                                type="button"
+                                                onClick={() => setBroadcastOpens(option.path)}
+                                                className={`px-4 py-3 rounded-xl border text-sm transition-all ${broadcastOpens === option.path
+                                                    ? 'bg-blue-500/10 border-blue-500/30 text-blue-400'
+                                                    : 'bg-white/[0.02] border-white/5 text-gray-400 hover:bg-white/[0.04]'
+                                                    }`}
+                                            >
+                                                {option.label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+
                                 {/* Preview */}
                                 {broadcastTitle && (
                                     <div className="rounded-xl bg-black/30 border border-white/5 p-4">
@@ -2131,6 +2490,7 @@ export default function AdminDashboard() {
                                         audience: broadcastAudience,
                                         title: broadcastTitle,
                                         message: broadcastMessage,
+                                        navigateTo: broadcastOpens,
                                     })}
                                     disabled={!broadcastTitle || !broadcastMessage || broadcastMutation.isPending}
                                     className={`w-full py-3.5 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-all ${!broadcastTitle || !broadcastMessage
@@ -2222,6 +2582,8 @@ export default function AdminDashboard() {
                 {activeTab === "restaurant_pricing" && (
                      <AdminRestaurantPricing />
                 )}
+
+                {activeTab === "rider_settlements" && <AdminRiderSettlements />}
 
                 {/* ═══ STREET FOOD TAB ═══ */}
                 {activeTab === "street_food" && (
@@ -2345,7 +2707,7 @@ function ProviderFeaturedAccordion({ provider, type }: { provider: Provider, typ
                 <div className="flex items-center gap-4 flex-1">
                     <div className="w-10 h-10 rounded-lg bg-gray-800 overflow-hidden shrink-0 flex items-center justify-center border border-white/10">
                         {provider.profileImageUrl ? (
-                            <img src={provider.profileImageUrl} alt="" className="w-full h-full object-cover" />
+                            <img loading="lazy" decoding="async" src={provider.profileImageUrl} alt="" className="w-full h-full object-cover" />
                         ) : (
                             <Store className="h-5 w-5 text-gray-500" />
                         )}
@@ -2397,7 +2759,7 @@ function ProviderFeaturedAccordion({ provider, type }: { provider: Provider, typ
                                     <div className="flex items-center gap-3 w-full pr-4">
                                         <div className="w-10 h-10 rounded-md bg-gray-800 overflow-hidden shrink-0">
                                             {(item.imageUrl || item.images?.[0]) ? (
-                                                <img src={item.imageUrl || item.images?.[0]} alt="" className="w-full h-full object-cover" />
+                                                <img loading="lazy" decoding="async" src={item.imageUrl || item.images?.[0]} alt="" className="w-full h-full object-cover" />
                                             ) : (
                                                 <div className="w-full h-full flex items-center justify-center"><ImageIcon className="h-4 w-4 text-gray-600" /></div>
                                             )}
@@ -2641,7 +3003,7 @@ function DisplayOrderTab({
                                 {/* Provider Image */}
                                 <div className="w-10 h-10 rounded-lg overflow-hidden bg-white/5 shrink-0">
                                     {provider.profileImageUrl ? (
-                                        <img
+                                        <img loading="lazy" decoding="async"
                                             src={provider.profileImageUrl}
                                             alt={provider.businessName}
                                             className="w-full h-full object-cover"

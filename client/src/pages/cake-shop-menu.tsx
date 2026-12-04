@@ -11,7 +11,7 @@ function CakeCard({ cake, onAdd, quantity, onUpdateQuantity }: { cake: CakeProdu
   return (
     <Card className="overflow-hidden group hover:shadow-lg transition-all duration-300 border-none shadow-sm bg-card">
       <div className="relative h-48 w-full bg-muted">
-        <img 
+        <img loading="lazy" decoding="async" 
           src={cake.imageUrl || "https://images.unsplash.com/photo-1578985545062-69928b1d9587"} 
           alt={cake.name} 
           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" 
@@ -125,7 +125,7 @@ export default function CakeShopMenu() {
     <div className="min-h-screen bg-gray-50 pb-24">
       {/* Header Image & Info */}
       <div className="relative h-48 md:h-64 bg-slate-800">
-        <img 
+        <img loading="lazy" decoding="async" 
           src={provider.profileImageUrl || provider.galleryImages?.[0] || "https://images.unsplash.com/photo-1555939594-58d7cb561ad1"} 
           alt={provider.businessName}
           className="w-full h-full object-cover opacity-60"
@@ -180,12 +180,12 @@ export default function CakeShopMenu() {
 
       {/* Floating Cart Button */}
       {items.length > 0 && (
-        <div className="fixed bottom-4 left-4 right-4 z-50 md:left-auto md:right-8 md:bottom-8 md:w-96">
+        <div className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] left-4 right-4 z-40 md:left-auto md:right-8 md:bottom-8 md:w-96">
             <Link href="/checkout">
                 <Button className="w-full h-14 rounded-xl shadow-2xl bg-green-600 hover:bg-green-700 text-white flex justify-between items-center px-4 animate-in slide-in-from-bottom-5">
                     <div className="flex flex-col items-start">
-                        <span className="text-xs font-medium uppercase tracking-wider">{items.length} ITEMS</span>
-                        <span className="font-bold text-lg">₹{items.reduce((a, b) => a + b.price * b.quantity, 0)} plus taxes</span>
+                        <span className="text-xs font-medium uppercase tracking-wider">{items.reduce((a, b) => a + b.quantity, 0)} {items.reduce((a, b) => a + b.quantity, 0) === 1 ? "ITEM" : "ITEMS"}</span>
+                        <span className="font-bold text-lg">₹{items.reduce((a, b) => a + b.price * b.quantity, 0)}</span>
                     </div>
                     <span className="font-bold flex items-center gap-2">
                         View Cart <ArrowLeft className="h-4 w-4 rotate-180" />

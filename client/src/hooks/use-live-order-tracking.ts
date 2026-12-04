@@ -13,6 +13,15 @@ export function useLiveOrderTracking(activeOrderId?: string) {
     let reconnectTimeout: any = null;
     let isMounted = true;
 
+    // Only queries that are on screen refetch; for everyone else this is a no-op.
+    const refreshAdminLists = () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/orders"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/bookings"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/stats"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/food-pause-attempts"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/rider-settlements"] });
+    };
+
     const connect = () => {
       if (!isMounted) return;
       try {
@@ -36,17 +45,32 @@ export function useLiveOrderTracking(activeOrderId?: string) {
             queryClient.invalidateQueries({ queryKey: ["/api/customer/restaurant-orders"] });
             queryClient.invalidateQueries({ queryKey: ["/api/customer/grocery-orders"] });
             queryClient.invalidateQueries({ queryKey: ["/api/customer/my-bookings"] });
+            queryClient.invalidateQueries({ queryKey: ["/api/customer/active-orders"] });
 
             // Invalidate rider orders lists
             queryClient.invalidateQueries({ queryKey: ["riderMyOrders"] });
             queryClient.invalidateQueries({ queryKey: ["riderAvailableOrders"] });
+            queryClient.invalidateQueries({ queryKey: ["riderSettlement"] });
 
             // Invalidate provider orders lists
             queryClient.invalidateQueries({ queryKey: ["providerRestaurantOrders"] });
             queryClient.invalidateQueries({ queryKey: ["providerGroceryOrders"] });
+
+            refreshAdminLists();
           } catch (err) {
             console.error("[LiveOrder SSE] Parse error:", err);
           }
+        });
+
+        // A new order or booking was placed: refresh the admin panel's lists.
+        eventSource.addEventListener("admin_refresh", refreshAdminLists);
+
+        // A delivery partner accepted or turned down an assigned order: the admin panel shows a toast.
+        eventSource.addEventListener("rider_response", (event: MessageEvent) => {
+          refreshAdminLists();
+          try {
+            window.dispatchEvent(new CustomEvent("shirur:rider-response", { detail: JSON.parse(event.data) }));
+          } catch { /* ignore */ }
         });
 
         eventSource.onerror = () => {

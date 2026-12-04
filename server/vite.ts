@@ -82,13 +82,24 @@ export function serveStatic(app: Express) {
     immutable: true,
   }));
 
+  // A hashed asset that is not there belongs to an older deploy. Answer 404 so
+  // the app notices and reloads onto the new version, instead of handing it the
+  // HTML page below in place of a script.
+  app.use("/assets", (_req, res) => {
+    res.status(404).end();
+  });
+
   // Other static files — short cache with revalidation
   app.use(express.static(distPath, {
     maxAge: "1h",
     setHeaders: (res, filePath) => {
-      // HTML files should always revalidate to pick up new deploys
-      if (filePath.endsWith(".html")) {
+      // HTML, the service worker and the manifest should always revalidate to pick up new deploys
+      if (/\.html$|[\\/]sw\.js$|manifest\.json$/.test(filePath)) {
         res.setHeader("Cache-Control", "no-cache");
+      } else if (/\.(jpe?g|png|webp|gif|svg|ico)$/i.test(filePath)) {
+        // Photos rarely change: let phones keep them for a week instead of
+        // downloading them again every hour (saves Render bandwidth).
+        res.setHeader("Cache-Control", "public, max-age=604800, stale-while-revalidate=86400");
       }
     },
   }));

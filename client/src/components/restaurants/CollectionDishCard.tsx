@@ -1,6 +1,7 @@
 import { Minus, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { CollectionDish } from "./use-collection-cart";
+import { badgeText, orderCountText } from "./dish-highlights";
 
 const FALLBACK_IMAGE = "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=500&auto=format&fit=crop&q=60";
 
@@ -40,24 +41,72 @@ export function DishQuantityControl({ dish, quantity, onAdd, onUpdate }: DishQua
 }
 
 // Compact card for the horizontal category rows on the food home screen.
-export function CollectionDishCard({ dish, onOpen, ...control }: DishQuantityProps & { onOpen: () => void }) {
+// `priceLabel` and `control` replace the price and the Add button (e.g. "from ₹290" and a Half / Full picker).
+// `detailed` (Local favourites) shows the full name, the order count on its own line and a
+// one-line description, with the price right under them instead of pinned to the card bottom.
+export function CollectionDishCard({ dish, onOpen, priceLabel, control: customControl, detailed, ...control }: DishQuantityProps & { onOpen: () => void; priceLabel?: string; control?: React.ReactNode; detailed?: boolean }) {
+    if (detailed) {
+        const ordered = dish.orderCount && dish.orderCount > 0 ? dish.orderCount : 0;
+        return (
+            <article className="app-product-card" onClick={onOpen}>
+                <div className="relative">
+                    <img
+                        src={dish.imageUrl || FALLBACK_IMAGE}
+                        alt={dish.name}
+                        loading="lazy"
+                        onError={(event) => { event.currentTarget.src = FALLBACK_IMAGE; }}
+                    />
+                    <span className="app-card-badge">{badgeText(dish) || "Trending in Shirur"}</span>
+                </div>
+                <div className="flex min-w-0 flex-1 flex-col gap-1 p-2.5">
+                    <div className="flex min-w-0 items-start gap-1.5">
+                        <span className="mt-[3px]"><VegMark isVeg={dish.isVeg} /></span>
+                        <p className="min-w-0 flex-1 break-words text-xs sm:text-sm font-bold leading-snug text-slate-900">{dish.name}</p>
+                    </div>
+                    <p className="truncate text-[10.5px] text-slate-500">{dish.provider.businessName}</p>
+                    {ordered > 0 && (
+                        <p className="text-[10.5px] leading-snug text-orange-600">
+                            <span className="whitespace-nowrap font-bold">🔥 {ordered} ordered</span>{" "}
+                            <span className="whitespace-nowrap font-medium">in last 24 hrs</span>
+                        </p>
+                    )}
+                    {dish.showDescription && dish.description && (
+                        <p className="line-clamp-2 text-[10.5px] leading-snug text-slate-500">{dish.description}</p>
+                    )}
+                    <div className="mt-auto flex items-center justify-between gap-1.5 pt-1.5">
+                        <span className="truncate text-xs sm:text-sm font-extrabold text-slate-900">{priceLabel || `₹${Number(dish.price)}`}</span>
+                        {customControl ?? <DishQuantityControl dish={dish} {...control} />}
+                    </div>
+                </div>
+            </article>
+        );
+    }
     return (
         <article className="app-product-card" onClick={onOpen}>
-            <img
-                src={dish.imageUrl || FALLBACK_IMAGE}
-                alt={dish.name}
-                loading="lazy"
-                onError={(event) => { event.currentTarget.src = FALLBACK_IMAGE; }}
-            />
-            <div className="min-w-0 p-2">
-                <div className="flex items-center gap-1">
-                    <VegMark isVeg={dish.isVeg} />
-                    <p className="truncate text-xs sm:text-sm font-bold text-slate-900">{dish.name}</p>
+            <div className="relative">
+                <img
+                    src={dish.imageUrl || FALLBACK_IMAGE}
+                    alt={dish.name}
+                    loading="lazy"
+                    onError={(event) => { event.currentTarget.src = FALLBACK_IMAGE; }}
+                />
+                <span className="app-card-badge">{badgeText(dish) || "Trending in Shirur"}</span>
+            </div>
+            <div className="app-product-card__body">
+                <div className="flex min-w-0 items-start gap-1.5">
+                    <span className="mt-[3px]"><VegMark isVeg={dish.isVeg} /></span>
+                    <p className="line-clamp-2 min-h-[2.6em] min-w-0 flex-1 break-words text-xs sm:text-sm font-bold leading-snug text-slate-900">{dish.name}</p>
                 </div>
-                <p className="truncate text-[10.5px] text-slate-500">{dish.provider.businessName}</p>
-                <div className="mt-1.5 flex items-center justify-between gap-1">
-                    <span className="text-xs sm:text-sm font-extrabold text-slate-900">₹{Number(dish.price)}</span>
-                    <DishQuantityControl dish={dish} {...control} />
+                <p className="truncate text-[10.5px] text-slate-500">
+                    {dish.provider.businessName}
+                    {orderCountText(dish.orderCount) && <span className="font-semibold text-orange-600"> · {orderCountText(dish.orderCount)}</span>}
+                </p>
+                {dish.showDescription && dish.description && (
+                    <p className="mt-0.5 line-clamp-3 text-[10px] leading-snug text-slate-500">{dish.description}</p>
+                )}
+                <div className="app-product-card__footer">
+                    <span className="truncate text-xs sm:text-sm font-extrabold text-slate-900">{priceLabel || `₹${Number(dish.price)}`}</span>
+                    {customControl ?? <DishQuantityControl dish={dish} {...control} />}
                 </div>
             </div>
         </article>

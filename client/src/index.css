@@ -145,14 +145,28 @@
     @apply flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-xl border border-border bg-card px-1 py-1.5 text-center text-[10.5px] font-semibold text-slate-800 shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary hover:shadow-md sm:min-h-[72px] sm:text-xs;
   }
 
+  /* Home-screen food and place cards: every card in a row has the same image ratio,
+     the same body padding, and the price/button row pinned to the bottom. */
   .app-product-card,
   .app-place-card {
-    @apply cursor-pointer overflow-hidden rounded-xl border border-border bg-card shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md;
+    @apply flex h-full cursor-pointer flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md;
   }
 
   .app-product-card img,
   .app-place-card img {
-    @apply h-20 w-full object-cover sm:h-24;
+    @apply aspect-[4/3] w-full shrink-0 object-cover;
+  }
+
+  .app-product-card__body {
+    @apply flex min-w-0 flex-1 flex-col p-2.5;
+  }
+
+  .app-product-card__footer {
+    @apply mt-auto flex items-center justify-between gap-1.5 pt-2;
+  }
+
+  .app-card-badge {
+    @apply absolute left-1.5 top-1.5 max-w-[calc(100%-0.75rem)] truncate rounded-md bg-black/65 px-1.5 py-0.5 text-[9.5px] font-bold leading-tight text-white backdrop-blur-sm;
   }
 }
 
@@ -333,3 +347,74 @@ body {
   height: calc(100% - env(safe-area-inset-top, 0px)) !important;
 }
 
+
+/* ---------- App feel ---------- */
+
+/* No grey flash on tap and no 300ms tap delay: taps answer immediately. */
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+
+a,
+button,
+[role="button"],
+input,
+select,
+textarea,
+label {
+  touch-action: manipulation;
+}
+
+/* The page-code spinner stays hidden for the first 200ms, so pages that load
+   quickly never flash it. */
+.page-loader {
+  animation: page-loader-in 0.2s ease-out 0.2s both;
+}
+
+@keyframes page-loader-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Opening a page (see lib/page-transitions.ts): the old page drifts left and
+   fades while the new one slides in from the right. */
+@keyframes page-out {
+  to {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+}
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateX(36px);
+  }
+}
+
+html[data-nav="forward"]::view-transition-old(root) {
+  animation: page-out 160ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+html[data-nav="forward"]::view-transition-new(root) {
+  animation: page-in 240ms cubic-bezier(0, 0, 0.2, 1) both;
+}
+
+/* The website's own bottom bar stays put while pages slide behind it. */
+.app-bottom-nav {
+  view-transition-name: app-bottom-nav;
+}
+
+::view-transition-group(app-bottom-nav) {
+  animation: none;
+  z-index: 1;
+}
+
+::view-transition-old(app-bottom-nav) {
+  display: none;
+}
+
+::view-transition-new(app-bottom-nav) {
+  animation: none;
+}

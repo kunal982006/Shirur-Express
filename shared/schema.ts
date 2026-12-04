@@ -1,4 +1,4 @@
-import { pgTable, text, varchar, integer, decimal, boolean, timestamp, jsonb } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, integer, serial, decimal, boolean, timestamp, jsonb } from "drizzle-orm/pg-core";
 import { createId } from "@paralleldrive/cuid2";
 import { relations } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
@@ -65,6 +65,7 @@ export const serviceProviders = pgTable("service_providers", {
   isPopular: boolean("is_popular").default(false), // New field for Popular Restaurants
   displayOrder: integer("display_order").default(0), // Admin-controlled display position (lower = shown first)
   specializations: jsonb("specializations").$type<string[]>(),
+  avgCostPerPerson: integer("avg_cost_per_person"), // Street food: average cost for one person (₹)
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -818,4 +819,55 @@ export const userSessionsRelations = relations(userSessions, ({ one }) => ({
     fields: [userSessions.userId],
     references: [users.id],
   }),
-}));
+}));
+// =========================================
+// DELIVERY BILLS (printed on the Bluetooth thermal printer)
+// =========================================
+
+export type BillItem = { name: string; quantity: number; price: number };
+
+// Extra receipt info for bills made from an app order or service booking.
+export type BillDetails = {
+  orderLabel?: string; // "Food Delivery", "Electrician Service", ...
+  storeName?: string; // restaurant / shop / technician
+  orderedAt?: string;
+  completedAt?: string;
+  chargesLabel?: string; // what the extra charge line is called
+};
+
+export const deliveryBills = pgTable("delivery_bills", {
+  id: text("id").$defaultFn(() => createId()).primaryKey(),
+  billNumber: serial("bill_number").notNull().unique(), // Running number printed as SE-000123
+  orderRef: text("order_ref"), // Optional link to an app order
+  customerName: text("customer_name"),
+  customerPhone: text("customer_phone"),
+  customerAddress: text("customer_address"),
+  items: jsonb("items").$type<BillItem[]>().notNull(),
+  subtotal: decimal("subtotal", { precision: 10, scale: 2 }).notNull(),
+  deliveryCharge: decimal("delivery_charge", { precision: 10, scale: 2 }).notNull().default("0"),
+  discount: decimal("discount", { precision: 10, scale: 2 }).notNull().default("0"),
+  total: decimal("total", { precision: 10, scale: 2 }).notNull(),
+  paymentMode: text("payment_mode").notNull().default("cash"), // cash, upi, online, pending
+  note: text("note"),
+  createdByUserId: varchar("created_by_user_id").notNull(),
+  createdByName: text("created_by_name"),
+  createdByRole: text("created_by_role").notNull(), // admin, delivery_partner
+  printCount: integer("print_count").notNull().default(0),
+  // Set when the bill was generated from an app order: one bill per order.
+  sourceType: text("source_type"), // grocery, restaurant, street_food, booking
+  sourceId: text("source_id"),
+  details: jsonb("details").$type<BillDetails>(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export type DeliveryBill = typeof deliveryBills.$inferSelect;
+
+// What Shirur Express pays the restaurant / vendor for one of a dish, from their
+// own menu card. Kept apart from the menu and orders so customers never receive
+// it. Each change adds a row, so past orders keep the price that applied then.
+export const menuItemRestaurantPrices = pgTable("menu_item_restaurant_prices", {
+  id: serial("id").primaryKey(),
+  itemId: text("item_id").notNull(), // restaurant_menu_items.id or street_food_items.id
+  restaurantPrice: decimal("restaurant_price", { precision: 10, scale: 2 }).notNull(),
+  effectiveFrom: timestamp("effective_from").defaultNow().notNull(),
+});

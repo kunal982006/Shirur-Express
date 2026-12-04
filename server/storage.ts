@@ -70,6 +70,7 @@ import { eq, ne, and, sql, desc, asc, gt, lt, gte, lte, or, ilike } from "drizzl
 // NAYE IMPORTS
 import { sendPushNotification } from "./firebase";
 import { razorpayInstance } from "./razorpay-client";
+import { defaultFoodImage } from "./default-food-image";
 
 export interface IStorage {
   // User operations
@@ -243,6 +244,8 @@ export interface IStorage {
     comment?: string;
   }): Promise<Review>;
   getProviderReviews(providerId: string): Promise<(Review & { user: User })[]>;
+  getUserReview(userId: string, providerId: string): Promise<Review | undefined>;
+  saveReview(review: { userId: string; providerId: string; rating: number; comment: string | null }): Promise<Review>;
   // Menu items
   getStreetFoodItems(
     providerId?: string,
@@ -360,6 +363,7 @@ export interface IStorage {
   searchSuggestions(query: string): Promise<{ suggestions: string[]; didYouMean: string | null }>;
   getPopularRestaurantMenuItems(): Promise<(RestaurantMenuItem & { provider: ServiceProvider })[]>;
   getAvailableRestaurantMenuItems(): Promise<(RestaurantMenuItem & { provider: ServiceProvider })[]>;
+  getAvailableStreetFoodItems(): Promise<(StreetFoodItem & { provider: ServiceProvider })[]>;
 
   // DISPLAY ORDER MANAGEMENT
   getProviderDisplayOrder(categorySlug: string): Promise<ServiceProvider[]>;
@@ -1502,6 +1506,36 @@ export class DatabaseStorage implements IStorage {
     }) as any;
   }
 
+  async getUserReview(userId: string, providerId: string): Promise<Review | undefined> {
+    const [review] = await db
+      .select()
+      .from(reviews)
+      .where(and(eq(reviews.userId, userId), eq(reviews.providerId, providerId)))
+      .orderBy(desc(reviews.createdAt))
+      .limit(1);
+    return review;
+  }
+
+  // One review per customer per provider: a second submission replaces the first. The
+  // provider's rating and review count are recalculated from its reviews.
+  async saveReview(review: { userId: string; providerId: string; rating: number; comment: string | null }): Promise<Review> {
+    const existing = await this.getUserReview(review.userId, review.providerId);
+    let saved: Review;
+    if (existing) {
+      [saved] = await db
+        .update(reviews)
+        .set({ rating: review.rating, comment: review.comment, createdAt: new Date() })
+        .where(eq(reviews.id, existing.id))
+        .returning();
+    } else {
+      [saved] = await db.insert(reviews).values(review).returning();
+    }
+    const providerReviews = await db.select({ rating: reviews.rating }).from(reviews).where(eq(reviews.providerId, review.providerId));
+    const average = providerReviews.reduce((sum, r) => sum + r.rating, 0) / providerReviews.length;
+    await this.updateProviderRating(review.providerId, average, providerReviews.length);
+    return saved;
+  }
+
   private getMenuTableInfo(categorySlug: string) {
     switch (categorySlug) {
 
@@ -1539,6 +1573,10 @@ export class DatabaseStorage implements IStorage {
     categorySlug: string,
   ): Promise<any> {
     const { table } = this.getMenuTableInfo(categorySlug);
+    // Restaurant items added without a photo get a matching default food image.
+    if (categorySlug === "restaurants" && !itemData?.imageUrl?.trim?.() && itemData?.name) {
+      itemData = { ...itemData, imageUrl: defaultFoodImage(itemData.name, itemData.category) };
+    }
     const [newItem] = await db
       .insert(table)
       .values({ ...itemData, providerId })
@@ -1813,12 +1851,12 @@ export class DatabaseStorage implements IStorage {
   async getRestaurantOrdersByUserId(userId: string): Promise<any[]> {
     const rOrders = await db.query.restaurantOrders.findMany({
       where: eq(restaurantOrders.userId, userId),
-      with: { provider: true },
+      with: { provider: true, rider: { columns: { id: true, username: true, phone: true } } },
     });
 
     const sOrders = await db.query.streetFoodOrders.findMany({
       where: eq(streetFoodOrders.userId, userId),
-      with: { provider: true },
+      with: { provider: true, rider: { columns: { id: true, username: true, phone: true } } },
     });
 
     const combined = [
@@ -2215,6 +2253,16 @@ export class DatabaseStorage implements IStorage {
     }) as any;
   }
 
+  // What a rider may see about the people on an order: name + phone only, never the full user row.
+  // Restaurant: name, address, map pin and the owner's phone (for "Call restaurant").
+  private riderOrderRelations = {
+    user: { columns: { id: true, username: true, phone: true } },
+    provider: {
+      columns: { id: true, businessName: true, address: true, latitude: true, longitude: true },
+      with: { user: { columns: { phone: true } } },
+    },
+  } as const;
+
   async getAllAvailableOrdersForRider(): Promise<any[]> {
     // Get available restaurant orders
     const restaurantOrdersList = await db.query.restaurantOrders.findMany({
@@ -2222,7 +2270,7 @@ export class DatabaseStorage implements IStorage {
         eq(restaurantOrders.status, 'ready_for_pickup'),
         sql`${restaurantOrders.riderId} IS NULL`
       ),
-      with: { user: true, provider: true },
+      with: this.riderOrderRelations,
       orderBy: [desc(restaurantOrders.createdAt)],
     });
 
@@ -2232,6 +2280,7 @@ export class DatabaseStorage implements IStorage {
         eq(groceryOrders.status, 'ready_for_pickup'),
         sql`${groceryOrders.riderId} IS NULL`
       ),
+      with: this.riderOrderRelations,
       orderBy: [desc(groceryOrders.createdAt)],
     });
 
@@ -2241,6 +2290,7 @@ export class DatabaseStorage implements IStorage {
         eq(streetFoodOrders.status, 'ready_for_pickup'),
         sql`${streetFoodOrders.riderId} IS NULL`
       ),
+      with: this.riderOrderRelations,
       orderBy: [desc(streetFoodOrders.createdAt)],
     });
 
@@ -2264,17 +2314,19 @@ export class DatabaseStorage implements IStorage {
   async getAllRiderOrders(riderId: string): Promise<any[]> {
     const restaurantOrdersList = await db.query.restaurantOrders.findMany({
       where: eq(restaurantOrders.riderId, riderId),
-      with: { user: true, provider: true },
+      with: this.riderOrderRelations,
       orderBy: [desc(restaurantOrders.createdAt)],
     });
 
     const groceryOrdersList = await db.query.groceryOrders.findMany({
       where: eq(groceryOrders.riderId, riderId),
+      with: this.riderOrderRelations,
       orderBy: [desc(groceryOrders.createdAt)],
     });
 
     const streetFoodOrdersList = await db.query.streetFoodOrders.findMany({
       where: eq(streetFoodOrders.riderId, riderId),
+      with: this.riderOrderRelations,
       orderBy: [desc(streetFoodOrders.createdAt)],
     });
 
@@ -3103,6 +3155,15 @@ export class DatabaseStorage implements IStorage {
           eq(serviceProviders.categoryId, category.id)
         )
       );
+
+    return records.map(({ item, provider }) => ({ ...item, provider }));
+  }
+
+  async getAvailableStreetFoodItems(): Promise<(StreetFoodItem & { provider: ServiceProvider })[]> {
+    const records = await db.select({ item: streetFoodItems, provider: serviceProviders })
+      .from(streetFoodItems)
+      .innerJoin(serviceProviders, eq(streetFoodItems.providerId, serviceProviders.id))
+      .where(eq(streetFoodItems.isAvailable, true));
 
     return records.map(({ item, provider }) => ({ ...item, provider }));
   }

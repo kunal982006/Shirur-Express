@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useLocation } from "wouter";
+import { SALON_MENU_IMAGES } from "@/data/salonMenuImages";
 
 // ─── Static Menu Data (matches salon menu with our price & market price) ─────
 interface Variant { label: string; marketPrice: number | null; ourPrice: number; }
@@ -14,6 +15,7 @@ interface MenuItem {
   tag?: string;
   startsFrom?: boolean;
   perStrip?: boolean;
+  priceOnCall?: boolean; // no price listed yet: show "Price on call" and a Call button instead of ADD
   note?: string;
   variants?: Variant[];
   selectedVariantIdx?: number;
@@ -86,7 +88,31 @@ const INITIAL_MENU: MenuSection[] = [
     subtitle: "SKIN • Glow, cleanup & facial treatments",
     icon: "🧖‍♀️",
     badgeColor: "bg-emerald-100 text-emerald-800",
-    items: [],
+    items: [
+      { id: "fc-1", name: "Acne Facial", marketPrice: null, ourPrice: 699, time: "30 mins", desc: "पिंपल्स व तेलकटपणा कमी करणारा फेशियल." },
+      { id: "fc-2", name: "Silver Facial", marketPrice: null, ourPrice: 799, time: "30 mins", desc: "चेहऱ्याला फ्रेश, उजळ लूक देणारा फेशियल." },
+      { id: "fc-3", name: "Potali Facial", marketPrice: null, ourPrice: 899, time: "30 mins", desc: "गरम हर्बल पोटली मसाजचा आयुर्वेदिक फेशियल." },
+      { id: "fc-4", name: "Gold Facial", marketPrice: null, ourPrice: 899, time: "30 mins", desc: "चेहऱ्यावर सोनेरी चमक आणणारा फेशियल." },
+      { id: "fc-5", name: "Platinum Facial", marketPrice: null, ourPrice: 899, time: "30 mins", desc: "सणासुदीसाठी प्रीमियम ग्लो देणारा फेशियल." },
+      { id: "fc-6", name: "Pearl Facial", marketPrice: null, ourPrice: 599, time: "30 mins", desc: "मोत्यासारखी नितळ चमक देणारा फेशियल." },
+      { id: "fc-7", name: "Papaya Facial", marketPrice: null, ourPrice: 399, time: "30 mins", desc: "मृत त्वचा काढून चेहरा ताजातवाना करतो." },
+      { id: "fc-8", name: "Aryan Veda Facial", marketPrice: null, priceOnCall: true, time: "30 mins", desc: "आयुर्वेदिक वनस्पतींचा हर्बल फेशियल.", note: "टीप: दरासाठी ब्युटिशियनला कॉल करा." },
+      { id: "fc-9", name: "Face Cleanup", marketPrice: null, ourPrice: 349, time: "30 mins", desc: "चेहऱ्याची स्वच्छता व ब्लॅकहेड्स काढणे." },
+      { id: "fc-10", name: "Face D-Tan", marketPrice: null, ourPrice: 199, time: "30 mins", desc: "उन्हामुळे आलेले टॅनिंग कमी करते." },
+      { id: "fc-11", name: "Fruit Facial Regular", marketPrice: null, ourPrice: 499, time: "30 mins", desc: "फळांच्या अर्काने नैसर्गिक चमक." },
+      { id: "fc-12", name: "Acne / Scar Treatment", marketPrice: null, ourPrice: 1499, time: "30 mins", desc: "मुरुम व त्यांचे डाग कमी करणारी ट्रीटमेंट.", tag: "Advanced" },
+      { id: "fc-13", name: "Pigmentation Treatment", marketPrice: null, ourPrice: 1499, time: "30 mins", desc: "काळे डाग व वांग कमी करणारी ट्रीटमेंट.", tag: "Advanced" },
+      { id: "fc-14", name: "Anti-Aging Facial", marketPrice: null, ourPrice: 1999, time: "30 mins", desc: "सुरकुत्या कमी करून तरुण लूक देतो.", tag: "Advanced" },
+      { id: "fc-15", name: "CC Glow Facial Kit", marketPrice: null, ourPrice: 2499, time: "30 mins", desc: "डाग झाकून नैसर्गिक ग्लो देणारा फेशियल.", tag: "Advanced" },
+      { id: "fc-16", name: "Glass Glow / BB Glow", marketPrice: null, ourPrice: 2499, time: "30 mins", desc: "काचेसारखी नितळ, चमकदार त्वचा (कोरियन ग्लो).", tag: "Advanced" },
+      { id: "fc-17", name: "Fire and Ice Facial", marketPrice: null, ourPrice: 1499, time: "30 mins", desc: "गरम-थंड मास्कने पोर्स लहान करून झटपट ग्लो.", tag: "Advanced" },
+      { id: "fc-18", name: "Hydra Facial", marketPrice: null, ourPrice: 1499, time: "30 mins", desc: "मशीनने खोलवर स्वच्छता व भरपूर ओलावा.", tag: "Advanced" },
+      { id: "fc-19", name: "Medi Facial", marketPrice: null, ourPrice: 999, time: "30 mins", desc: "त्वचेच्या समस्येनुसार मेडिकेटेड फेशियल." },
+      { id: "fc-20", name: "Diamond Facial", marketPrice: null, ourPrice: 799, time: "30 mins", desc: "हिऱ्यासारखी चमक देणारा फेशियल." },
+      { id: "fc-21", name: "Bridal Facial", marketPrice: null, ourPrice: 1499, time: "30 mins", desc: "लग्नासाठी खास, दिवसभर टिकणारा ग्लो.", tag: "Advanced" },
+      { id: "fc-22", name: "O3+ Facial", marketPrice: null, ourPrice: 1499, time: "30 mins", desc: "टॅनिंग कमी करून उजळ, फ्रेश लूक.", tag: "Advanced" },
+      { id: "fc-23", name: "Whitening Facial", marketPrice: null, ourPrice: 799, time: "30 mins", desc: "काळपटपणा कमी करून रंग उजळवतो." },
+    ],
   },
   {
     id: "sec-wax",
@@ -157,6 +183,12 @@ const INITIAL_MENU: MenuSection[] = [
   },
 ];
 
+// ─── Price used for ordering the menu (cheapest first) ─────────────────────────
+function sortPrice(item: MenuItem): number {
+  if (item.priceOnCall) return Infinity;
+  return item.variants ? item.variants[0].ourPrice : (item.ourPrice ?? 0);
+}
+
 // ─── Cart key helper ───────────────────────────────────────────────────────────
 function getCartKey(item: MenuItem, variantIdx?: number): string {
   if (item.variants) {
@@ -195,6 +227,109 @@ function Toast({ message, visible }: { message: string; visible: boolean }) {
 // ─── Makeup artist contact ─────────────────────────────────────────────────────
 const ARTIST = { name: "Sujata Kale", phone: "9665763204", altPhone: "9130113956" };
 const formatPhone = (p: string) => p.slice(0, 5) + " " + p.slice(5);
+
+// ─── Lead artist's awards, recognitions and training (photos of the real trophies) ──
+type AwardKind = "Award" | "Recognition" | "Training";
+const ARTIST_AWARDS: { img: string; title: string; by: string; kind: AwardKind }[] = [
+  { img: "dsr-best-beautician", title: "Best Beautician Award 2025", by: "DSR · Brand Ambassador", kind: "Award" },
+  { img: "bhee-gem-of-beauty", title: "Gem of Beauty Award", by: "BHEE India", kind: "Award" },
+  { img: "district-bridal-3rd", title: "3rd Winner, District Level Bridal Makeup", by: "Competition · 2019", kind: "Award" },
+  { img: "asian-bridal-show", title: "Asian Biggest Bridal Show 2023", by: "Nirankar Exhibition", kind: "Recognition" },
+  { img: "miracal-fest-vip", title: "Fest 2023 VIP", by: "Miracal Events", kind: "Recognition" },
+  { img: "district-bridal-participation", title: "District Bridal Makeup Competition", by: "Shrirampur · Participation", kind: "Recognition" },
+  { img: "beauty-olympiad-2022", title: "Biggest Beauty Olympiad & Expo 2022", by: "Pune · Participation", kind: "Recognition" },
+  { img: "mirror-academy-diploma", title: "Advance Cosmetology Diploma", by: "Mirror Academy, Nashik", kind: "Training" },
+  { img: "krystal-airbrush", title: "International & Airbrush Makeup", by: "Krystal Academy, Mumbai", kind: "Training" },
+  { img: "parag-best-student", title: "Best Student Award 2023", by: "Parag Makeover · Makeup & Hair", kind: "Training" },
+];
+const AWARD_KIND_STYLE: Record<AwardKind, string> = {
+  Award: "bg-amber-50 text-amber-700 border-amber-200",
+  Recognition: "bg-rose-50 text-rose-700 border-rose-100",
+  Training: "bg-sky-50 text-sky-700 border-sky-100",
+};
+
+// Compact card on the menu (services stay the focus); "View Profile" opens a sheet
+// with her full profile and every award / certificate.
+function ArtistCard() {
+  const [open, setOpen] = useState(false);
+  const [zoom, setZoom] = useState<string | null>(null);
+  return (
+    <>
+      <div className="bg-white border border-rose-100 rounded-2xl px-3 py-2.5 shadow-sm flex items-center gap-3">
+        <img src="/images/beauty/sujata-kale.jpg" alt={ARTIST.name} loading="lazy"
+          className="w-12 h-12 rounded-full object-cover object-top shrink-0 bg-rose-50 border-2 border-rose-100" />
+        <div className="min-w-0 flex-1">
+          <p className="text-[10px] font-bold text-slate-400 leading-tight">Our team is led by</p>
+          <p className="font-extrabold text-sm text-slate-800 leading-tight truncate">{ARTIST.name}</p>
+          <p className="text-[10px] font-bold text-amber-600 leading-tight truncate">Beauty Expert · Since 2008 · {ARTIST_AWARDS.length} awards</p>
+        </div>
+        <button onClick={() => setOpen(true)}
+          className="shrink-0 bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold px-3 py-2 rounded-xl shadow-sm">
+          View Profile
+        </button>
+      </div>
+
+      <AnimatePresence>
+        {open && (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            onClick={() => setOpen(false)}
+            className="fixed inset-0 z-[60] bg-slate-900/50 flex items-end justify-center">
+            <motion.div initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }} transition={{ type: "spring", damping: 28, stiffness: 260 }}
+              onClick={e => e.stopPropagation()}
+              className="bg-[#FFF8FA] w-full max-w-md rounded-t-3xl max-h-[88vh] overflow-y-auto pb-8">
+              <div className="sticky top-0 bg-[#FFF8FA] pt-2.5 pb-2 px-4 flex items-center justify-between z-10">
+                <span className="w-10 h-1 rounded-full bg-slate-300 absolute left-1/2 -translate-x-1/2 top-2" />
+                <span />
+                <button onClick={() => setOpen(false)} className="mt-2 w-8 h-8 rounded-full bg-white border border-slate-200 text-slate-600 font-bold">✕</button>
+              </div>
+              <div className="px-4 space-y-4">
+                <div className="bg-white border border-rose-100 rounded-2xl p-3 shadow-sm flex gap-3 items-center">
+                  <img src="/images/beauty/sujata-kale.jpg" alt={ARTIST.name}
+                    className="w-24 h-28 rounded-xl object-cover object-top shrink-0 bg-rose-50" />
+                  <div className="min-w-0 space-y-1">
+                    <h3 className="font-extrabold text-base text-slate-800 leading-tight">{ARTIST.name}</h3>
+                    <p className="text-[11px] font-extrabold text-amber-600">Beauty Expert · Since 2008</p>
+                    <p className="text-[11px] text-slate-500 font-medium">Makeup Artist · Beautician · Nail Artist</p>
+                    <p className="text-[11px] text-slate-600 leading-snug">Every beautician in our team is trained under her guidance.</p>
+                  </div>
+                </div>
+                <div className="flex items-baseline justify-between px-0.5">
+                  <h3 className="font-extrabold text-sm text-slate-800">🏆 Awards &amp; Training</h3>
+                  <span className="text-[10px] text-slate-400 font-medium">Tap a photo to zoom</span>
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  {ARTIST_AWARDS.map(a => (
+                    <button key={a.img} onClick={() => setZoom(a.img)}
+                      className="bg-white border border-slate-100 rounded-2xl shadow-sm overflow-hidden text-left">
+                      <img src={`/images/beauty/awards/thumb/${a.img}.jpg`} alt={a.title} loading="lazy"
+                        className="w-full aspect-square object-contain bg-white" />
+                      <div className="p-2 space-y-1">
+                        <span className={"inline-block text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded-full border " + AWARD_KIND_STYLE[a.kind]}>{a.kind}</span>
+                        <p className="text-[11px] font-bold text-slate-800 leading-tight">{a.title}</p>
+                        <p className="text-[10px] text-slate-500 leading-tight">{a.by}</p>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {zoom && (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            onClick={() => setZoom(null)}
+            className="fixed inset-0 z-[70] bg-black/85 flex items-center justify-center p-5">
+            <img src={`/images/beauty/awards/${zoom}.jpg`} alt="" className="w-full max-h-[85vh] object-contain rounded-2xl bg-white" />
+            <button className="absolute top-5 right-5 w-9 h-9 rounded-full bg-white/90 text-slate-800 font-bold">✕</button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </>
+  );
+}
 
 // ─── Call Modal ────────────────────────────────────────────────────────────────
 function CallModal({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -350,6 +485,59 @@ function CartDrawer({ open, onClose, cart, onModify, onConfirm }: {
   );
 }
 
+// ─── Categories Sheet (opened from the floating button) ──────────────────────
+function CategorySheet({ open, onClose, sections, selected, onPick }: {
+  open: boolean; onClose: () => void; sections: MenuSection[];
+  selected: string; onPick: (id: string) => void;
+}) {
+  const total = sections.reduce((s, sec) => s + sec.items.length, 0);
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+          className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[60] flex flex-col justify-end"
+          onClick={onClose}
+        >
+          <motion.div
+            initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }}
+            transition={{ type: "spring", damping: 30, stiffness: 300 }}
+            onClick={e => e.stopPropagation()}
+            className="bg-white w-full max-w-md mx-auto rounded-t-3xl px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-2xl border-t border-rose-100 max-h-[75vh] flex flex-col"
+          >
+            <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="font-extrabold text-base text-slate-800">💇‍♀️ Salon Categories</h3>
+                <p className="text-[11px] text-slate-500">{total} services • Tap a category to jump to it</p>
+              </div>
+              <button onClick={onClose} className="w-8 h-8 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center hover:bg-rose-100 hover:text-rose-600 text-sm">✕</button>
+            </div>
+            <div className="overflow-y-auto py-2 space-y-1">
+              {sections.map(sec => {
+                const isSelected = selected === sec.id;
+                return (
+                  <button
+                    key={sec.id}
+                    onClick={() => onPick(sec.id)}
+                    className={"w-full flex items-center gap-3 p-3 rounded-2xl text-left transition " + (isSelected ? "bg-rose-50 border border-rose-200" : "hover:bg-rose-50/60 border border-transparent")}
+                  >
+                    <span className="w-10 h-10 rounded-xl bg-rose-100 flex items-center justify-center text-lg shrink-0">{sec.icon}</span>
+                    <span className="flex-1 min-w-0">
+                      <span className={"block text-sm " + (isSelected ? "font-extrabold text-rose-700" : "font-bold text-slate-800")}>{sec.title}</span>
+                      <span className="block text-[11px] text-slate-500 truncate">{sec.subtitle}</span>
+                    </span>
+                    <span className="text-xs font-extrabold text-rose-600 bg-rose-50 border border-rose-100 rounded-full px-2 py-0.5 shrink-0">{sec.items.length}</span>
+                    {isSelected && <span className="text-rose-600 font-extrabold text-sm shrink-0">✓</span>}
+                  </button>
+                );
+              })}
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
 // ─── Service Card ──────────────────────────────────────────────────────────────
 function ServiceCard({ section, item, cart, onModify, onVariantChange, onCallModal }: {
   section: MenuSection;
@@ -373,6 +561,15 @@ function ServiceCard({ section, item, cart, onModify, onVariantChange, onCallMod
   return (
     <div className={"bg-white border rounded-2xl p-3.5 shadow-sm transition relative overflow-hidden " + (qtyInCart > 0 ? "border-rose-300" : "border-rose-100/90 hover:border-rose-300")}>
       <div className="flex justify-between items-start gap-3">
+        {/* Thumbnail */}
+        {SALON_MENU_IMAGES[item.id] && (
+          <img
+            src={SALON_MENU_IMAGES[item.id]}
+            alt={item.name}
+            loading="lazy"
+            className="w-20 h-20 rounded-xl object-cover shrink-0 bg-rose-50"
+          />
+        )}
         {/* Left */}
         <div className="space-y-1 flex-1 min-w-0">
           {/* Badges row */}
@@ -407,12 +604,19 @@ function ServiceCard({ section, item, cart, onModify, onVariantChange, onCallMod
             {activeMarket && activeMarket > activeOur && (
               <span className="text-xs text-slate-400 line-through font-semibold">₹{activeMarket}</span>
             )}
-            <span className="text-base font-extrabold text-slate-900">₹{activeOur}</span>
+            <span className="text-base font-extrabold text-slate-900">{item.priceOnCall ? "Price on call" : "₹" + activeOur}</span>
           </div>
-          <span className="text-[9px] uppercase tracking-wider font-extrabold text-rose-600 mb-2">Our Price</span>
+          <span className="text-[9px] uppercase tracking-wider font-extrabold text-rose-600 mb-2">{item.priceOnCall ? "Ask beautician" : "Our Price"}</span>
 
-          {/* ADD / Counter */}
-          {qtyInCart === 0 ? (
+          {/* ADD / Counter (or Call for price-on-call items) */}
+          {item.priceOnCall ? (
+            <button
+              onClick={onCallModal}
+              className="bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border-2 border-rose-500 font-extrabold text-xs px-4 py-1.5 rounded-xl active:scale-95 transition"
+            >
+              📞 CALL
+            </button>
+          ) : qtyInCart === 0 ? (
             <button
               onClick={() => onModify(section.id, item.id, 1)}
               className="bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border-2 border-rose-500 font-extrabold text-xs px-4 py-1.5 rounded-xl active:scale-95 transition"
@@ -479,10 +683,14 @@ export default function BeautyDetail() {
   const [, setLocation] = useLocation();
 
   // State
+  // Each section is listed cheapest first. Items with options (Hands/Legs) sort by their
+  // first option's price; price-on-call items go last. Equal prices keep their listed order.
   const [menuData, setMenuData] = useState<MenuSection[]>(() =>
     INITIAL_MENU.map(sec => ({
       ...sec,
-      items: sec.items.map(item => ({ ...item, selectedVariantIdx: item.variants ? 0 : undefined })),
+      items: [...sec.items]
+        .sort((a, b) => sortPrice(a) - sortPrice(b))
+        .map(item => ({ ...item, selectedVariantIdx: item.variants ? 0 : undefined })),
     }))
   );
   const [activeTab, setActiveTab] = useState<MainTab>("home");
@@ -491,6 +699,8 @@ export default function BeautyDetail() {
   const [cart, setCart] = useState<CartMap>({});
   const [cartOpen, setCartOpen] = useState(false);
   const [callOpen, setCallOpen] = useState(false);
+  const [categoriesOpen, setCategoriesOpen] = useState(false);
+  const headerRef = useRef<HTMLElement | null>(null);
   const [toast, setToast] = useState({ visible: false, msg: "" });
   const [bookings, setBookings] = useState<BookingRecord[]>([]);
   const toastRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -608,7 +818,12 @@ export default function BeautyDetail() {
     setSelectedCategory(id);
     if (id === "all") { window.scrollTo({ top: 0, behavior: "smooth" }); return; }
     const el = document.getElementById(id);
-    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (!el) return;
+    // Land the section title just below the sticky header (its height varies with the
+    // iPhone status bar and the pills row), instead of underneath it.
+    const headerH = headerRef.current?.getBoundingClientRect().height ?? 0;
+    const top = el.getBoundingClientRect().top + window.scrollY - headerH - 8;
+    window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
   }
 
   // Search filter
@@ -637,7 +852,7 @@ export default function BeautyDetail() {
     <div className="bg-[#FFF8FA] text-[#1E293B] min-h-screen font-sans antialiased flex flex-col">
 
       {/* ── STICKY HEADER ── */}
-      <header className="bg-white/95 backdrop-blur-md border-b border-rose-100 sticky top-0 z-40 shadow-sm">
+      <header ref={headerRef} className="bg-white/95 backdrop-blur-md border-b border-rose-100 sticky top-0 z-40 shadow-sm">
         <div className="max-w-md mx-auto px-4 pt-3 pb-2.5">
           {/* Top Row */}
           <div className="flex justify-between items-center">
@@ -751,6 +966,9 @@ export default function BeautyDetail() {
                 </div>
               </div>
             </div>
+
+            {/* Lead artist: compact so the services stay the focus */}
+            {!searchQuery && <ArtistCard />}
 
             {/* Trust Bar */}
             <div className="grid grid-cols-3 gap-2 text-center">
@@ -914,6 +1132,20 @@ export default function BeautyDetail() {
         </div>
       )}
 
+      {/* ── FLOATING CATEGORIES BUTTON (home only), sits just above the cart bar ── */}
+      {activeTab === "home" && (
+        <div className="fixed bottom-[calc(10rem+env(safe-area-inset-bottom))] md:bottom-28 right-4 z-40">
+          <button
+            onClick={() => setCategoriesOpen(true)}
+            className="rounded-full bg-slate-950/90 text-white hover:bg-slate-900 active:scale-95 shadow-2xl backdrop-blur-md border border-white/20 px-4 h-11 flex items-center gap-2 font-bold text-xs transition"
+          >
+            <span className="text-base leading-none">💇‍♀️</span>
+            <span>Categories</span>
+            <span className="bg-rose-600 text-white text-[10px] font-extrabold h-4 px-1.5 rounded-full flex items-center">{menuData.length}</span>
+          </button>
+        </div>
+      )}
+
       {/* ── MODALS & TOAST ── */}
       <CartDrawer
         open={cartOpen}
@@ -921,6 +1153,18 @@ export default function BeautyDetail() {
         cart={cart}
         onModify={modifyCartByKey}
         onConfirm={confirmBooking}
+      />
+      <CategorySheet
+        open={categoriesOpen}
+        onClose={() => setCategoriesOpen(false)}
+        sections={menuData}
+        selected={selectedCategory}
+        onPick={id => {
+          setCategoriesOpen(false);
+          setSearchQuery(""); // a search could be hiding the section
+          // wait one frame so the section is back on the page before scrolling to it
+          requestAnimationFrame(() => scrollToSection(id));
+        }}
       />
       <CallModal open={callOpen} onClose={() => setCallOpen(false)} />
       <Toast visible={toast.visible} message={toast.msg} />

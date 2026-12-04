@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { OffersManager } from "@/components/offers/OffersManager";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Plus, Store, Utensils, ChevronRight, Image as ImageIcon, Loader2, ArrowLeft, Edit2, Trash2, Check, X } from "lucide-react";
+import { Plus, Store, Utensils, ChevronRight, Image as ImageIcon, Loader2, ArrowLeft, Edit2, Trash2, Check, X, MapPin, LocateFixed, Star, IndianRupee } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -13,12 +13,20 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
 import api from "@/lib/api";
+import { useAuth } from "@/hooks/use-auth";
+import { getAccuratePosition, reverseGeocode } from "@/lib/google-maps";
 
 type Vendor = {
     id: string;
     businessName: string;
     profileImageUrl?: string;
     galleryImages?: string[];
+    description?: string | null;
+    address?: string;
+    latitude?: string | null;
+    longitude?: string | null;
+    rating?: string | null;
+    avgCostPerPerson?: number | null;
     createdAt: string;
 };
 
@@ -141,17 +149,23 @@ export default function AdminStreetFood() {
                             className="bg-[#111827] border border-white/5 rounded-2xl p-5 hover:bg-white/[0.02] hover:border-orange-500/30 transition-all cursor-pointer group shadow-sm"
                         >
                             <div className="flex items-start justify-between">
-                                <div className="flex items-center gap-4">
+                                <div className="flex items-center gap-4 min-w-0">
                                     <div className="w-12 h-12 rounded-xl bg-orange-500/10 border border-orange-500/20 flex items-center justify-center shrink-0 overflow-hidden">
                                         {vendor.profileImageUrl ? (
-                                            <img src={vendor.profileImageUrl} alt="Logo" className="w-full h-full object-cover" />
+                                            <img loading="lazy" decoding="async" src={vendor.profileImageUrl} alt="Logo" className="w-full h-full object-cover" />
                                         ) : (
                                             <Store className="h-6 w-6 text-orange-500" />
                                         )}
                                     </div>
-                                    <div>
-                                        <h3 className="font-semibold text-lg max-w-[180px] truncate">{vendor.businessName}</h3>
-                                        <p className="text-xs text-gray-500">Created {new Date(vendor.createdAt).toLocaleDateString()}</p>
+                                    <div className="min-w-0">
+                                        <h3 className="font-semibold text-lg leading-snug break-words">{vendor.businessName}</h3>
+                                        <p className="text-xs text-gray-400 flex items-start gap-1 mt-1">
+                                            <MapPin className="h-3 w-3 mt-0.5 shrink-0 text-orange-500" />
+                                            <span className="break-words">{vendor.address || "No location set"}</span>
+                                        </p>
+                                        <p className="text-xs text-gray-500 mt-0.5">
+                                            ★ {vendor.rating ? parseFloat(vendor.rating).toFixed(1) : "–"} · {vendor.avgCostPerPerson ? `₹${vendor.avgCostPerPerson} for one` : "Cost not set"}
+                                        </p>
                                     </div>
                                 </div>
                                 <ChevronRight className="h-5 w-5 text-gray-500 group-hover:text-orange-500 transition-colors mt-2" />
@@ -174,6 +188,49 @@ function VendorMenuManager({ vendor, onBack }: { vendor: Vendor | undefined, onB
     const [isVendorEditOpen, setIsVendorEditOpen] = useState(false);
     const [vendorNameEdit, setVendorNameEdit] = useState(vendor?.businessName || "");
     const [vendorLogoEdit, setVendorLogoEdit] = useState<File | null>(null);
+
+    // Extra profile fields (streetfood_admin only)
+    const { user } = useAuth();
+    const isStreetFoodAdmin = user?.username === "streetfood_admin";
+    const [addressEdit, setAddressEdit] = useState(vendor?.address || "");
+    const [latEdit, setLatEdit] = useState(vendor?.latitude ?? "");
+    const [lngEdit, setLngEdit] = useState(vendor?.longitude ?? "");
+    const [ratingEdit, setRatingEdit] = useState(vendor?.rating ? parseFloat(vendor.rating).toFixed(1) : "");
+    const [avgCostEdit, setAvgCostEdit] = useState(vendor?.avgCostPerPerson != null ? String(vendor.avgCostPerPerson) : "");
+    const [descriptionEdit, setDescriptionEdit] = useState(vendor?.description || "");
+    const [isLocating, setIsLocating] = useState(false);
+
+    // Refill the form from the latest saved values each time the dialog opens
+    useEffect(() => {
+        if (!isVendorEditOpen || !vendor) return;
+        setVendorNameEdit(vendor.businessName);
+        setAddressEdit(vendor.address || "");
+        setLatEdit(vendor.latitude ?? "");
+        setLngEdit(vendor.longitude ?? "");
+        setRatingEdit(vendor.rating ? parseFloat(vendor.rating).toFixed(1) : "");
+        setAvgCostEdit(vendor.avgCostPerPerson != null ? String(vendor.avgCostPerPerson) : "");
+        setDescriptionEdit(vendor.description || "");
+    }, [isVendorEditOpen]);
+
+    const useCurrentLocation = async () => {
+        setIsLocating(true);
+        try {
+            const pos = await getAccuratePosition();
+            const { latitude, longitude } = pos.coords;
+            setLatEdit(latitude.toFixed(6));
+            setLngEdit(longitude.toFixed(6));
+            try {
+                const addr = await reverseGeocode(latitude, longitude);
+                if (addr) setAddressEdit(addr);
+            } catch {
+                toast({ title: "Location found", description: "Couldn't look up the address. Type it in manually." });
+            }
+        } catch (err: any) {
+            toast({ title: "Location unavailable", description: err?.message || "Allow location access and try again.", variant: "destructive" });
+        } finally {
+            setIsLocating(false);
+        }
+    };
 
     const [isGalleryOpen, setIsGalleryOpen] = useState(false);
     const [galleryUploadFile, setGalleryUploadFile] = useState<File | null>(null);
@@ -200,6 +257,14 @@ function VendorMenuManager({ vendor, onBack }: { vendor: Vendor | undefined, onB
         mutationFn: async () => {
             const formData = new FormData();
             formData.append("businessName", vendorNameEdit);
+            if (isStreetFoodAdmin) {
+                formData.append("address", addressEdit);
+                formData.append("latitude", String(latEdit));
+                formData.append("longitude", String(lngEdit));
+                formData.append("rating", ratingEdit);
+                formData.append("avgCostPerPerson", avgCostEdit);
+                formData.append("description", descriptionEdit);
+            }
             if (vendorLogoEdit) {
                 formData.append("image", vendorLogoEdit);
             }
@@ -383,7 +448,7 @@ function VendorMenuManager({ vendor, onBack }: { vendor: Vendor | undefined, onB
                                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
                                     {vendor.galleryImages?.map((url, idx) => (
                                         <div key={idx} className="relative group rounded-xl overflow-hidden aspect-video bg-gray-800 border border-white/10">
-                                            <img src={url} alt={`Gallery ${idx}`} className="w-full h-full object-cover" />
+                                            <img loading="lazy" decoding="async" src={url} alt={`Gallery ${idx}`} className="w-full h-full object-cover" />
                                             <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
                                                 <Button
                                                     variant="destructive"
@@ -409,10 +474,10 @@ function VendorMenuManager({ vendor, onBack }: { vendor: Vendor | undefined, onB
                     <Dialog open={isVendorEditOpen} onOpenChange={setIsVendorEditOpen}>
                         <DialogTrigger asChild>
                             <Button variant="outline" className="border-white/10 hover:bg-white/5 gap-2">
-                                <Edit2 className="h-4 w-4" /> Edit Profile
+                                <Edit2 className="h-4 w-4" /> {isStreetFoodAdmin ? "Edit Profile & Location" : "Edit Profile"}
                             </Button>
                         </DialogTrigger>
-                        <DialogContent className="bg-[#111827] border-white/10 text-white sm:max-w-md">
+                        <DialogContent className="bg-[#111827] border-white/10 text-white sm:max-w-md max-h-[85vh] overflow-y-auto">
                             <DialogHeader>
                                 <DialogTitle>Edit Vendor Profile</DialogTitle>
                             </DialogHeader>
@@ -421,7 +486,7 @@ function VendorMenuManager({ vendor, onBack }: { vendor: Vendor | undefined, onB
                                     <Label>Vendor Logo (Profile Image)</Label>
                                     <div className="flex items-center gap-4">
                                         {vendor.profileImageUrl && !vendorLogoEdit && (
-                                            <img src={vendor.profileImageUrl} alt="Logo" className="w-12 h-12 rounded-full object-cover border border-white/10" />
+                                            <img loading="lazy" decoding="async" src={vendor.profileImageUrl} alt="Logo" className="w-12 h-12 rounded-full object-cover border border-white/10" />
                                         )}
                                         <Input
                                             type="file"
@@ -435,10 +500,39 @@ function VendorMenuManager({ vendor, onBack }: { vendor: Vendor | undefined, onB
                                     <Label>Business Name</Label>
                                     <Input value={vendorNameEdit} onChange={e => setVendorNameEdit(e.target.value)} className="bg-white/5 border-white/10" autoFocus />
                                 </div>
+                                {isStreetFoodAdmin && (
+                                    <>
+                                        <div className="space-y-2">
+                                            <Label>Description</Label>
+                                            <Textarea value={descriptionEdit} onChange={e => setDescriptionEdit(e.target.value)} placeholder="e.g. Momos, loaded fries and burgers" className="bg-white/5 border-white/10 resize-none h-20" />
+                                        </div>
+                                        <div className="space-y-2">
+                                            <Label className="flex items-center gap-1.5"><MapPin className="h-3.5 w-3.5 text-orange-500" /> Location</Label>
+                                            <Textarea value={addressEdit} onChange={e => setAddressEdit(e.target.value)} placeholder="e.g. Near Bus Stand, Shirur" className="bg-white/5 border-white/10 resize-none h-16" />
+                                            <Button type="button" variant="outline" onClick={useCurrentLocation} disabled={isLocating} className="w-full border-white/10 hover:bg-white/5 gap-2">
+                                                {isLocating ? <Loader2 className="h-4 w-4 animate-spin" /> : <LocateFixed className="h-4 w-4" />}
+                                                {isLocating ? "Getting location..." : "Use Current Location"}
+                                            </Button>
+                                            {latEdit && lngEdit && (
+                                                <p className="text-[11px] text-gray-500">Pinned at {latEdit}, {lngEdit}</p>
+                                            )}
+                                        </div>
+                                        <div className="grid grid-cols-2 gap-3">
+                                            <div className="space-y-2">
+                                                <Label className="flex items-center gap-1.5"><Star className="h-3.5 w-3.5 text-orange-500" /> Rating (0-5)</Label>
+                                                <Input type="number" min="0" max="5" step="0.1" value={ratingEdit} onChange={e => setRatingEdit(e.target.value)} placeholder="4.5" className="bg-white/5 border-white/10" />
+                                            </div>
+                                            <div className="space-y-2">
+                                                <Label className="flex items-center gap-1.5"><IndianRupee className="h-3.5 w-3.5 text-orange-500" /> Avg cost / person</Label>
+                                                <Input type="number" min="0" step="1" value={avgCostEdit} onChange={e => setAvgCostEdit(e.target.value)} placeholder="100" className="bg-white/5 border-white/10" />
+                                            </div>
+                                        </div>
+                                    </>
+                                )}
                                 <Button
                                     onClick={() => editVendorM.mutate()}
                                     className="w-full bg-orange-500 hover:bg-orange-600"
-                                    disabled={!vendorNameEdit.trim() || editVendorM.isPending}
+                                    disabled={!vendorNameEdit.trim() || editVendorM.isPending || (isStreetFoodAdmin && (!addressEdit.trim() || (ratingEdit !== "" && (Number(ratingEdit) < 0 || Number(ratingEdit) > 5))))}
                                 >
                                     {editVendorM.isPending ? "Saving..." : "Save Changes"}
                                 </Button>
@@ -467,6 +561,27 @@ function VendorMenuManager({ vendor, onBack }: { vendor: Vendor | undefined, onB
                     </Dialog>
                 </div>
             </div>
+
+            {isStreetFoodAdmin && (
+                <div className="bg-[#111827] border border-orange-500/30 rounded-xl p-4 space-y-3">
+                    <div className="flex items-center justify-between gap-3">
+                        <h3 className="font-semibold">Location, Rating & Price</h3>
+                        <Button size="sm" onClick={() => setIsVendorEditOpen(true)} className="bg-orange-500 hover:bg-orange-600 gap-1.5 shrink-0">
+                            <Edit2 className="h-3.5 w-3.5" /> Edit
+                        </Button>
+                    </div>
+                    <div className="space-y-2 text-sm">
+                        <p className="flex items-start gap-2">
+                            <MapPin className="h-4 w-4 mt-0.5 shrink-0 text-orange-500" />
+                            <span className="break-words">{vendor.address || "No location set"}</span>
+                        </p>
+                        <div className="flex flex-wrap gap-x-5 gap-y-1 text-gray-300">
+                            <span className="flex items-center gap-1.5"><Star className="h-4 w-4 text-orange-500" /> {vendor.rating ? parseFloat(vendor.rating).toFixed(1) : "Not set"}</span>
+                            <span className="flex items-center gap-1.5"><IndianRupee className="h-4 w-4 text-orange-500" /> {vendor.avgCostPerPerson ? `${vendor.avgCostPerPerson} for one` : "Not set"}</span>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
                 <TabsList className="bg-white/5 border border-white/10 p-1 mb-6">
@@ -583,7 +698,7 @@ function VendorMenuManager({ vendor, onBack }: { vendor: Vendor | undefined, onB
                         <div key={item.id} className="bg-[#111827] rounded-xl overflow-hidden border border-white/5 relative group hover:border-white/20 transition-all shadow-sm">
                             <div className="h-40 bg-gray-800 relative">
                                 {item.imageUrl ? (
-                                    <img src={item.imageUrl} alt={item.name} className="w-full h-full object-cover" />
+                                    <img loading="lazy" decoding="async" src={item.imageUrl} alt={item.name} className="w-full h-full object-cover" />
                                 ) : (
                                     <div className="w-full h-full flex items-center justify-center">
                                         <ImageIcon className="h-8 w-8 text-gray-600" />

@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
+import { RateOrderButton } from "@/components/restaurants/ProviderReviews";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -21,7 +22,8 @@ import {
   Wrench,
   ShoppingBag,
   Navigation,
-  UtensilsCrossed
+  UtensilsCrossed,
+  Phone
 } from "lucide-react";
 import { useLiveOrderTracking } from "@/hooks/use-live-order-tracking";
 import { apiRequest } from "@/lib/queryClient";
@@ -358,7 +360,7 @@ export default function MyBookings() {
                             {booking.provider && (
                               <div className="flex items-center gap-3 p-3 bg-slate-50 dark:bg-slate-900 rounded-lg mb-4 border border-slate-100 dark:border-slate-800">
                                 {booking.provider.profileImageUrl ? (
-                                  <img 
+                                  <img loading="lazy" decoding="async" 
                                     src={booking.provider.profileImageUrl} 
                                     alt={booking.provider.businessName}
                                     className="h-12 w-12 rounded-full object-cover border-2 border-white shadow-sm"
@@ -632,6 +634,26 @@ export default function MyBookings() {
                           </div>
                         </div>
 
+                        {/* Delivery partner (rider) — shown once one is assigned */}
+                        {(order as any).rider && !['delivered', 'cancelled', 'declined'].includes(order.status || '') && (
+                          <div className="flex items-center justify-between gap-3 rounded-lg border border-blue-200 bg-blue-50 p-3">
+                            <div className="min-w-0">
+                              <p className="text-xs text-muted-foreground">Your delivery partner</p>
+                              <p className="font-semibold">{(order as any).rider.username || "Delivery partner"}</p>
+                              {(order as any).rider.phone && (
+                                <p className="text-sm text-blue-700">{(order as any).rider.phone}</p>
+                              )}
+                            </div>
+                            {(order as any).rider.phone && (
+                              <Button size="sm" className="bg-green-600 hover:bg-green-700 shrink-0" asChild>
+                                <a href={`tel:${(order as any).rider.phone}`}>
+                                  <Phone className="mr-1.5 h-4 w-4" /> Call Rider
+                                </a>
+                              </Button>
+                            )}
+                          </div>
+                        )}
+
                         {/* Track Order Button */}
                         {!['delivered', 'cancelled', 'declined'].includes(order.status || '') && (
                           <Button
@@ -643,6 +665,7 @@ export default function MyBookings() {
                             Track Order
                           </Button>
                         )}
+                        {order.status === 'delivered' && <RateOrderButton providerId={order.providerId} />}
                       </div>
                     </CardContent>
                   </Card>

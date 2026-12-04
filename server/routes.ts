@@ -1,4 +1,9 @@
 import { registerAnalyticsRoutes } from "./analytics-routes";
+import { registerBillRoutes } from "./bill-routes";
+import { isAddOnCategory, ADD_ON_ONLY_MESSAGE } from "@shared/add-ons";
+import { isCallRequest } from "@shared/call-request";
+import { registerReviewPromptRoutes } from "./review-prompt";
+import { attachSettlements, registerSettlementRoutes } from "./rider-settlement";
 // server/routes.ts (FIXED FOR DATE BUG)
 
 import type { Express, Request, Response, NextFunction } from "express";
@@ -11,9 +16,14 @@ import multer from 'multer';
 const upload = multer({ storage: multer.memoryStorage() });
 
 import { storage } from "./storage";
-import { FOOD_COLLECTIONS, classifyMenuItem, getFoodCollection } from "@shared/food-collections";
+import { locationFromMapsLink } from "./maps-link";
+import { arrivalMinutesForOrder, markLiveStatusCapable, pushOrderStatusToCustomer, refreshArrivalTimesForRider } from "./order-status-push";
+import { FOOD_COLLECTIONS, getFoodCollection, getFoodCollectionSlugs, getIstMinutes, isNonVegDish, orderFoodCollectionFeed } from "@shared/food-collections";
+import { PINNED_DISHES, PINNED_ROW_SLUGS, findPinnedIndex, findSpecialtyTag, isExtraFor, rotationRank } from "./food-highlights";
+import { CHOICE_TITLES, displayName, matchShirurOrdering, pickExtras, type OrderingCard, type OrderingEntry, type OrderingTab } from "./shirur-ordering";
+import { LOCAL_FAVOURITES, LOCAL_FAVOURITE_FIGURES, liveFigure, withoutPortion } from "./local-favourites";
 import { db } from "./db";
-import { eq, ne, and, or, inArray, ilike, gt, desc, asc, count, gte, sql, aliasedTable } from "drizzle-orm";
+import { eq, ne, and, or, inArray, ilike, gt, desc, asc, count, gte, sql, aliasedTable, isNull, isNotNull } from "drizzle-orm";
 import {
   insertBookingSchema,
   insertGroceryOrderSchema,
@@ -51,12 +61,13 @@ import {
 } from "@shared/schema";
 import { displayDeliveryAddress } from "@shared/delivery-address";
 
-import { razorpayInstance, verifyPaymentSignature } from "./razorpay-client";
+import { razorpayInstance, verifyPaymentSignature, verifyWebhookSignature } from "./razorpay-client";
 
 // NAYA IMPORT: z for validation
 import { z } from "zod";
 
 import { sendPushNotification, verifyPhoneIdToken } from "./firebase";
+import { setOrderStateResolver, stopRingsForToken } from "./ring-repeat";
 import { importGmartProducts } from "./import-gmart-products";
 import { trackLead, trackPurchase, isConversionsApiConfigured } from "./facebook-conversions";
 
@@ -81,7 +92,11 @@ async function notifyAdmin(payload: {
   title: string;
   body: string;
   data?: Record<string, string>;
+  /** ORDER_REQUEST rings like a new order (default); ORDER_UPDATE is a normal notification. */
+  pushType?: 'ORDER_REQUEST' | 'ORDER_UPDATE';
 }) {
+  // Open admin panels refresh their order and booking lists right away.
+  broadcastAdminRefresh();
   try {
     const adminUser = await storage.getUserByUsername('main_branch');
     if (!adminUser) return;
@@ -98,7 +113,7 @@ async function notifyAdmin(payload: {
     console.log(`[FCM Admin] Sending notification to main_branch (${uniqueTokens.length} device(s))`);
     for (const deviceToken of uniqueTokens) {
       await sendPushNotification(deviceToken, {
-        type: 'ORDER_REQUEST',
+        type: payload.pushType || 'ORDER_REQUEST',
         title: `👑 ${payload.title}`,
         body: payload.body,
         data: { ...payload.data, navigateTo: '/admin' },
@@ -127,9 +142,36 @@ export function broadcastOrderUpdate(payload: {
   });
   console.log(`[SSE Broadcast] Order ${payload.orderId} status changed to '${payload.status}' — notifying ${orderSseClients.size} live client(s)`);
 
+  // Update the customer's live order-status notification (fire and forget).
+  void pushOrderStatusToCustomer(payload);
+
   orderSseClients.forEach((client) => {
     try {
       client.res.write(`event: order_update\ndata: ${data}\n\n`);
+    } catch (err) {
+      orderSseClients.delete(client);
+    }
+  });
+}
+
+/** Tells open admin panels that a delivery partner accepted or turned down an order. Only the order id. */
+function broadcastRiderResponse(payload: { orderId: string; accepted: boolean }) {
+  const data = JSON.stringify({ ...payload, timestamp: Date.now() });
+  orderSseClients.forEach((client) => {
+    try {
+      client.res.write(`event: rider_response\ndata: ${data}\n\n`);
+    } catch (err) {
+      orderSseClients.delete(client);
+    }
+  });
+}
+
+/** Tells open admin panels that a new order or booking arrived. Carries no order details. */
+function broadcastAdminRefresh() {
+  const data = JSON.stringify({ timestamp: Date.now() });
+  orderSseClients.forEach((client) => {
+    try {
+      client.res.write(`event: admin_refresh\ndata: ${data}\n\n`);
     } catch (err) {
       orderSseClients.delete(client);
     }
@@ -218,15 +260,102 @@ function isCommerceOrderType(value: unknown): value is CommerceOrderType {
   return typeof value === "string" && commerceOrderTypes.includes(value as CommerceOrderType);
 }
 
+const commerceOrderTables = {
+  grocery: groceryOrders,
+  restaurant: restaurantOrders,
+  street_food: streetFoodOrders,
+} as const;
+
+// An online order that has not been matched to a payment yet is either still waiting
+// ("payment_pending") or was cancelled because the customer's app reported the payment as
+// dismissed/failed. Both can still turn out to be paid (a UPI payment that completes late,
+// an app that was closed before it could report back), so both stay eligible for confirmation.
+const UNSETTLED_PAYMENT_STATUSES = ["payment_pending", "cancelled"];
+
 async function getCommerceOrder(orderType: CommerceOrderType, orderId: string) {
   if (orderType === "street_food") return storage.getStreetFoodOrder(orderId);
   if (orderType === "restaurant") return storage.getRestaurantOrder(orderId);
   return storage.getGroceryOrder(orderId);
 }
 
+// Lets ring-repeat.ts tell whether an order is still waiting: the iPhone keeps ringing while
+// this fingerprint (status + assigned rider) stays the same as when the first ring went out.
+setOrderStateResolver(async (orderType, orderId) => {
+  let order: any;
+  if (isCommerceOrderType(orderType)) order = await getCommerceOrder(orderType, orderId);
+  else if (orderType === "service") order = await storage.getBooking(orderId);
+  else if (orderType === "qr_walkin") order = await storage.getQrOrder(orderId);
+  else return null;
+  if (!order) return null;
+  return `${order.status ?? ""}|${order.riderId ?? ""}`;
+});
+
 // ===== PLATFORM SERVICES TOGGLE (in-memory for fast checks) =====
 let servicesEnabled = true;
 let groceryEnabled = false; // Grocery service temporarily closed
+
+// ===== FOOD PAUSE (technical update) =====
+// Food orders (street food + restaurants) are paused until this time and reopen on their own.
+// Every order attempt during the pause is logged here and sent to the admin as a push alert.
+const FOOD_PAUSE_UNTIL = new Date("2026-11-21T15:00:00+05:30");
+const FOOD_PAUSE_MESSAGE =
+  "Food ordering is paused until 3:00 PM today for a technical update. Please order again after 3 PM. Sorry for the inconvenience!";
+const isFoodPaused = () => Date.now() < FOOD_PAUSE_UNTIL.getTime();
+
+type FoodPauseAttempt = {
+  at: string;
+  orderType: string;
+  userId: string;
+  name: string;
+  phone: string;
+  amount: string;
+  items: string;
+};
+const foodPauseAttempts: FoodPauseAttempt[] = [];
+
+async function recordFoodPauseAttempt(userId: string, orderType: string, body: any) {
+  const user = await storage.getUser(userId).catch(() => undefined);
+  const items = Array.isArray(body?.items)
+    ? body.items.map((i: any) => `${i.quantity}x ${i.name}`).join(", ")
+    : "";
+  const attempt: FoodPauseAttempt = {
+    at: new Date().toISOString(),
+    orderType,
+    userId,
+    name: (user as any)?.fullName || (user as any)?.name || user?.username || "Unknown",
+    phone: (user as any)?.phone || "N/A",
+    amount: String(body?.totalAmount ?? body?.total ?? ""),
+    items,
+  };
+  foodPauseAttempts.unshift(attempt);
+  if (foodPauseAttempts.length > 500) foodPauseAttempts.length = 500;
+  console.log(`[Food Pause] Blocked ${orderType} order attempt by ${attempt.name} (${attempt.phone}) ₹${attempt.amount}`);
+  void notifyAdmin({
+    title: "Order attempt while food is paused",
+    body: `${attempt.name} • 📞 ${attempt.phone} • ₹${attempt.amount || "?"} • ${items || orderType}`,
+    data: { orderType, type: "food_pause_attempt" },
+  });
+}
+
+// Technicians (electricians, plumbers, parlours) never get a customer's phone number: they call
+// Shirur Express, and the call is forwarded to the customer. That keeps customers from being
+// asked to book directly next time.
+const SHIRUR_EXPRESS_CALL_NUMBER = "7840940113";
+const PHONE_IN_TEXT = /(?:\+?91[\s-]*)?(?:\d[\s-]*){9}\d/g;
+const hidePhoneNumbers = (text: string | null | undefined) => (text ? text.replace(PHONE_IN_TEXT, "[number hidden]") : text);
+// Many usernames are the customer's phone number or email.
+const customerDisplayName = (name: string | null | undefined) =>
+  !name || /\d{6,}|@/.test(name) ? "Customer" : name;
+function bookingForTechnician<T extends Record<string, any>>(booking: T) {
+  const { userPhone, user, ...rest } = booking as any;
+  return {
+    ...rest,
+    userAddress: hidePhoneNumbers(rest.userAddress),
+    notes: hidePhoneNumbers(rest.notes),
+    user: user ? { id: user.id, username: customerDisplayName(user.username) } : user,
+    callNumber: SHIRUR_EXPRESS_CALL_NUMBER,
+  };
+}
 
 export async function registerRoutes(app: Express): Promise<Server> {
   const httpServer = createServer(app);
@@ -268,9 +397,35 @@ export async function registerRoutes(app: Express): Promise<Server> {
     res.status(200).json({ status: "OK", timestamp: new Date() });
   });
 
-  // --- DIGITAL ASSET LINKS FOR ANDROID TWA ---
+  // --- ANDROID APP UPDATE POPUP ---
+  // Set these on Render only AFTER that version is live on the Play Store (0 = popup off).
+  // latest: older apps see a dismissible popup; min: older apps get a popup without "Later".
+  app.get("/api/app-version", (_req, res) => {
+    res.json({
+      latestVersionCode: Number(process.env.ANDROID_LATEST_VERSION_CODE) || 0,
+      minVersionCode: Number(process.env.ANDROID_MIN_VERSION_CODE) || 0,
+    });
+  });
+
+  // --- DIGITAL ASSET LINKS (Android App Links) ---
+  // ANDROID_SHA256_FINGERPRINTS: comma-separated SHA-256 certs for com.shirurexpress.app
+  // (Play Console → App integrity → App signing key certificate).
   app.get("/.well-known/assetlinks.json", (_req: Request, res: Response) => {
+    const appFingerprints = (process.env.ANDROID_SHA256_FINGERPRINTS || "")
+      .split(",")
+      .map((f) => f.trim().toUpperCase())
+      .filter(Boolean);
     const assetlinks = [
+      ...(appFingerprints.length
+        ? [{
+            relation: ["delegate_permission/common.handle_all_urls"],
+            target: {
+              namespace: "android_app",
+              package_name: "com.shirurexpress.app",
+              sha256_cert_fingerprints: appFingerprints
+            }
+          }]
+        : []),
       {
         relation: ["delegate_permission/common.handle_all_urls"],
         target: {
@@ -335,8 +490,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(503).json({ message: "Services are currently closed. Please try again during business hours." });
       }
       const userId = req.userId!;
+      if (isFoodPaused()) {
+        await recordFoodPauseAttempt(userId, "street_food", req.body);
+        return res.status(503).json({ code: "FOOD_PAUSED", message: FOOD_PAUSE_MESSAGE, until: FOOD_PAUSE_UNTIL.toISOString() });
+      }
       // Validate body
       const orderData = insertStreetFoodOrderSchema.parse(req.body);
+
+      // Dishes with a daily cut-off (e.g. Idli Wada Mix until 1 PM) cannot be ordered after it.
+      await getFoodCollectionItems();
+      const expired = ((orderData.items as any[]) || [])
+        .map((item) => timeLimitedDishes.get(item.productId))
+        .find((dish) => dish && getIstMinutes() >= dish.untilMinute);
+      if (expired) {
+        const hour = Math.floor(expired.untilMinute / 60);
+        const label = `${hour % 12 || 12}:${String(expired.untilMinute % 60).padStart(2, "0")} ${hour >= 12 ? "PM" : "AM"}`;
+        return res.status(400).json({ message: `${expired.name} is available only until ${label}.` });
+      }
+
+      // Add-on dishes (single idli, single wada…) need a main dish in the same order.
+      const orderedIds = ((orderData.items as any[]) || []).map((item) => item?.productId).filter((id): id is string => typeof id === "string");
+      if (orderedIds.length > 0) {
+        const ordered = await db.select({ category: streetFoodItems.category }).from(streetFoodItems).where(inArray(streetFoodItems.id, orderedIds));
+        if (ordered.length > 0 && ordered.every((row) => isAddOnCategory(row.category))) {
+          return res.status(400).json({ message: ADD_ON_ONLY_MESSAGE });
+        }
+      }
 
       // Assign a static runner ID for MVP (e.g., "runner-1")
       const orderWithRunner = { ...orderData, runnerId: "runner-1" };
@@ -345,6 +524,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const initialStatus = orderData.paymentMethod === 'online' ? 'payment_pending' : 'pending';
       const order = await storage.createStreetFoodOrder({ ...orderWithRunner, userId, status: initialStatus } as any);
       console.log("Created Street Food Order:", order); // DEBUG LOG
+      apiCache.delete('food_collections'); // counters pick up the new order on the next fetch
 
       // Ringing system for Street Food Admin and Main Admin
       if (orderData.paymentMethod === 'cod') {
@@ -700,14 +880,31 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/users/fcm-token", isLoggedIn, async (req: AuthRequest, res: Response) => {
     try {
       const userId = req.userId!;
-      const { token } = req.body;
+      const { token, liveStatus } = req.body;
       if (!token) return res.status(400).json({ message: "Token is required" });
 
       await storage.updateUserFcmToken(userId, token);
+      // The Android app can show the pinned live order-status notification.
+      if (liveStatus === true) markLiveStatusCapable(token);
       res.json({ message: "FCM token updated" });
     } catch (error: any) {
       console.error("FCM Token save error:", error);
       res.status(500).json({ message: "Error saving FCM token" });
+    }
+  });
+
+  // iOS app was opened on this device: stop re-ringing it (see server/ring-repeat.ts).
+  app.post("/api/users/push-ack", isLoggedIn, async (req: AuthRequest, res: Response) => {
+    try {
+      const { token } = req.body;
+      if (typeof token !== "string" || !token) return res.status(400).json({ message: "Token is required" });
+      const user = await storage.getUser(req.userId!);
+      const owned = user?.fcmToken === token || (Array.isArray(user?.fcmTokens) && user!.fcmTokens!.includes(token));
+      if (!owned) return res.status(403).json({ message: "Token does not belong to this user" });
+      res.json({ stopped: stopRingsForToken(token) });
+    } catch (error: any) {
+      console.error("Push ack error:", error);
+      res.status(500).json({ message: "Error acknowledging push" });
     }
   });
 
@@ -885,9 +1082,34 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.patch("/api/provider/profile", isProvider, async (req: CustomRequest, res: Response) => {
     try {
       const providerId = req.provider!.id;
-      const { profileImageUrl, galleryImages, ...updates } = req.body;
+      // A shop may change only its own listing details here; rating, verification, display
+      // order, category and owner stay with the admin.
+      const body = req.body || {};
+      const updates: Record<string, any> = {};
+      if (Array.isArray(body.specializations)) {
+        updates.specializations = body.specializations.filter((s: unknown) => typeof s === "string").map((s: string) => s.trim()).filter(Boolean).slice(0, 30);
+      }
+      if (body.description !== undefined) {
+        if (body.description !== null && typeof body.description !== "string") return res.status(400).json({ message: "Description must be text." });
+        const text = (body.description || "").trim();
+        if (text.length > 500) return res.status(400).json({ message: "Keep the description under 500 characters." });
+        updates.description = text || null;
+      }
+      if (body.latitude !== undefined || body.longitude !== undefined) {
+        const lat = Number(body.latitude);
+        const lng = Number(body.longitude);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return res.status(400).json({ message: "Pick a location on the map." });
+        // Shirur and nearby villages: a pin far away is almost always a mistake (e.g. set from home).
+        if (lat < 18.4 || lat > 19.3 || lng < 73.9 || lng > 74.9) {
+          return res.status(400).json({ message: "That location is outside Shirur. Set the pin exactly on your shop." });
+        }
+        updates.latitude = lat.toFixed(8);
+        updates.longitude = lng.toFixed(8);
+      }
+      if (Object.keys(updates).length === 0) return res.status(400).json({ message: "Nothing to update." });
 
-      const updatedProfile = await storage.updateServiceProvider(providerId, updates);
+      const updatedProfile = await storage.updateServiceProvider(providerId, updates as any);
+      if (updates.latitude) apiCache.delete('homepage_popular');
       if (!updatedProfile) {
         return res.status(404).json({ message: "Profile not found." });
       }
@@ -1117,7 +1339,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const providerId = req.provider!.id;
       const bookings = await storage.getProviderBookings(providerId);
-      res.json(bookings);
+      // No customer phone numbers (or full account details) for the technician.
+      res.json(bookings.map(bookingForTechnician));
     } catch (error: any) {
       console.error("Get provider bookings error:", error);
       res.status(500).json({ message: error.message || "Error fetching provider bookings" });
@@ -1796,6 +2019,52 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // "₹300 for two" on restaurant cards and pages, worked out from each restaurant's own menu:
+  // the middle (median) customer price of its main dishes, times two, rounded to the nearest ₹50.
+  // Breads, rice, drinks, desserts and add-ons are left out, so they don't pull the figure down.
+  // An average cost per person set by the admin wins over the menu figure.
+  const COST_SIDE_ITEMS = /\b(roti|naan|chapati|bhakri|kulcha|paratha|phulka|papad|salad|raita|curd|dahi|buttermilk|chaas|water|tea|chai|coffee|juice|shake|lassi|soda|cold ?drink|mojito|mocktail|beverages?|drinks?|ice ?cream|desserts?|sweets?|gulab jamun|extra|add[- ]?ons?|cheese slice|sauce|chutney|plain rice|steam(ed)? rice|jeera rice)\b/i;
+  const getMenuCostForTwo = () => getCachedOrFetch('menu_cost_for_two', 10 * 60 * 1000, async () => {
+    const rows = await db.select({
+      providerId: restaurantMenuItems.providerId,
+      name: restaurantMenuItems.name,
+      category: restaurantMenuItems.category,
+      price: restaurantMenuItems.price,
+    }).from(restaurantMenuItems).where(eq(restaurantMenuItems.isAvailable, true));
+    const byProvider = new Map<string, { all: number[]; mains: number[] }>();
+    for (const row of rows) {
+      const price = Number(row.price);
+      if (!Number.isFinite(price) || price <= 0) continue;
+      if (!byProvider.has(row.providerId)) byProvider.set(row.providerId, { all: [], mains: [] });
+      const entry = byProvider.get(row.providerId)!;
+      entry.all.push(price);
+      if (!COST_SIDE_ITEMS.test(`${row.category || ""} ${row.name}`)) entry.mains.push(price);
+    }
+    const median = (list: number[]) => {
+      const sorted = [...list].sort((a, b) => a - b);
+      const mid = Math.floor(sorted.length / 2);
+      return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+    };
+    const result: Record<string, number> = {};
+    for (const [providerId, { all, mains }] of Array.from(byProvider.entries())) {
+      const prices = mains.length >= 3 ? mains : all;
+      result[providerId] = Math.max(100, Math.round((median(prices) * 2) / 50) * 50);
+    }
+    return result;
+  });
+  // Provider pages are public: send only the owner's id, name and phone, never the password
+  // hash, email, notification tokens or payment ids of their account.
+  const publicOwner = (user: any) => (user ? { id: user.id, username: user.username, phone: user.phone } : user);
+  const withPublicOwner = <T extends { user?: any }>(provider: T): T => ({ ...provider, user: publicOwner(provider.user) });
+
+  const withCostForTwo = async <T extends { id: string; avgCostPerPerson?: number | null }>(providers: T[]) => {
+    const fromMenu = await getMenuCostForTwo().catch(() => ({} as Record<string, number>));
+    return providers.map((p) => ({
+      ...p,
+      costForTwo: p.avgCostPerPerson ? p.avgCostPerPerson * 2 : (fromMenu[p.id] ?? null),
+    }));
+  };
+
   app.get("/api/service-providers", async (req: Request, res: Response) => {
     try {
       const { category, lat, lng, radius } = req.query;
@@ -1803,7 +2072,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const longitude = lng ? parseFloat(lng as string) : undefined;
       const searchRadius = radius ? parseInt(radius as string) : 10;
       const providers = await storage.getServiceProviders(category as string, latitude, longitude, searchRadius);
-      res.json(providers);
+      const safe = (providers as any[]).map(withPublicOwner);
+      res.json(category === "restaurants" ? await withCostForTwo(safe) : safe);
     } catch (error: any) {
       console.error("Get service providers error:", error);
       res.status(500).json({ message: error.message || "Error fetching service providers" });
@@ -1829,8 +2099,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       // Handle case where beautyServices might be undefined/null
+      const [withCost] = await withCostForTwo([provider as any]);
       const response = {
-        ...provider,
+        ...withPublicOwner(provider as any),
+        costForTwo: withCost.costForTwo,
         beautyServices: provider.beautyServices || []
       };
 
@@ -1895,14 +2167,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
             // Fetch customer details for richer notification
             const bookingCustomer = await storage.getUser(userId);
-            const customerPhone = booking.userPhone || bookingCustomer?.phone || 'N/A';
-            const customerName = bookingCustomer?.username || 'Customer';
+            // The technician calls Shirur Express, never the customer directly.
+            const customerPhone = SHIRUR_EXPRESS_CALL_NUMBER;
+            const customerName = customerDisplayName(bookingCustomer?.username);
 
             for (const deviceToken of uniqueTokens) {
               const fcmResult = await sendPushNotification(deviceToken, {
                 type: 'ORDER_REQUEST',
                 title: `🔔 New ${booking.serviceType?.charAt(0).toUpperCase()}${booking.serviceType?.slice(1)} Booking!`,
-                body: `📞 ${customerPhone} • 📍 ${booking.userAddress || 'Check App'}`,
+                body: `📍 ${hidePhoneNumbers(booking.userAddress) || 'Check App'} • Call Shirur Express: ${customerPhone}`,
                 data: {
                   orderId: booking.id,
                   orderType: 'service',
@@ -1910,7 +2183,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
                   customerPhone: customerPhone,
                   amount: booking.estimatedCost || 'Check App',
                   itemsSummary: `${booking.serviceType} service booking`,
-                  dropAddress: booking.userAddress || 'Check App',
+                  dropAddress: hidePhoneNumbers(booking.userAddress) || 'Check App',
                   navigateTo: '/provider/dashboard'
                 }
               });
@@ -1942,8 +2215,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const providerName = booking.providerId
           ? (await storage.getServiceProvider(booking.providerId))?.businessName || 'Unknown'
           : 'Unassigned';
+        const callRequest = isCallRequest(booking.preferredTimeSlots);
         await notifyAdmin({
-          title: `New ${booking.serviceType} Booking`,
+          title: callRequest ? `📞 Call request: ${booking.serviceType}` : `New ${booking.serviceType} Booking`,
           body: `Provider: ${providerName} • 📞 ${booking.userPhone || 'N/A'} • 📍 ${booking.userAddress || 'N/A'}`,
           data: {
             orderId: booking.id,
@@ -2054,7 +2328,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         console.error('[FCM] Provider cancel notification failed (non-critical):', notifError);
       }
 
-      res.json(cancelledBooking);
+      res.json(bookingForTechnician(cancelledBooking as any));
 
     } catch (error: any) {
       console.error("Provider cancel booking error:", error);
@@ -2101,7 +2375,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       // -----------------------------
 
-      res.json(acceptedBooking);
+      res.json(bookingForTechnician(acceptedBooking as any));
     } catch (error: any) {
       console.error("Accept booking error:", error);
       res.status(500).json({ message: error.message || "Error accepting booking" });
@@ -2145,7 +2419,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       // -----------------------------
 
-      res.json(declinedBooking);
+      res.json(bookingForTechnician(declinedBooking as any));
     } catch (error: any) {
       console.error("Decline booking error:", error);
       res.status(500).json({ message: error.message || "Error declining booking" });
@@ -2170,7 +2444,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const updatedBooking = await storage.updateBookingStatus(bookingId, 'in_progress');
-      res.json(updatedBooking);
+      res.json(bookingForTechnician(updatedBooking as any));
     } catch (error: any) {
       console.error("Start job error:", error);
       res.status(500).json({ message: error.message || "Error starting job" });
@@ -2189,7 +2463,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         ? "Job marked done! Invoice created automatically. Customer can now pay."
         : "Job marked done successfully! Ab aap bill bana sakte hain.";
 
-      res.json({ message, booking: updatedBooking });
+      res.json({ message, booking: bookingForTechnician(updatedBooking as any) });
     } catch (error: any) {
       console.error("Mark done error:", error);
       res.status(400).json({ message: error.message || "Error marking job done" });
@@ -2359,13 +2633,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // --- HELPER FUNCTION FOR ORDER NOTIFICATIONS ---
-  async function sendOrderNotifications(updatedOrder: any, orderType: string, database_order_id: string) {
+  async function sendOrderNotifications(updatedOrder: any, orderType: string, database_order_id: string, options: { adminOnly?: boolean } = {}) {
     try {
       const orderLabel = orderType === 'restaurant' ? '🍽️ Restaurant'
         : orderType === 'street_food' ? '🌮 Street Food'
           : '🛒 Grocery';
 
-      if (orderType === 'street_food') {
+      if (options.adminOnly) {
+        // Late-confirmed order: the admin decides what to do with it, the shop is not rung.
+      } else if (orderType === 'street_food') {
         const sfAdmin = await storage.getUserByUsername('streetfood_admin');
         if (sfAdmin) {
           console.log(`[FCM] New Order Notification! Sending Ring to streetfood_admin`);
@@ -2486,6 +2762,140 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   }
 
+  // --- PAYMENT CONFIRMATION (shared by the app callback, the Razorpay webhook and the sweep) ---
+
+  // Orders confirmed this long after they were placed only alert the admin: ringing the shop
+  // for an order the customer placed hours ago would be confusing.
+  const LATE_PAYMENT_ADMIN_ONLY_MS = 2 * 60 * 60 * 1000;
+
+  // Marks an order paid exactly once. Returns the order when this call did the transition and
+  // null when it was already settled, so callers racing each other never double-notify.
+  async function markCommerceOrderPaid(
+    orderType: CommerceOrderType,
+    orderId: string,
+    rzpOrderId: string,
+    rzpPaymentId: string,
+    source: string,
+  ): Promise<any | null> {
+    const table: any = commerceOrderTables[orderType];
+    const [order] = await db
+      .update(table)
+      .set({ status: "paid", razorpayPaymentId: rzpPaymentId })
+      .where(and(
+        eq(table.id, orderId),
+        eq(table.razorpayOrderId, rzpOrderId),
+        isNull(table.razorpayPaymentId),
+        inArray(table.status, UNSETTLED_PAYMENT_STATUSES),
+      ))
+      .returning();
+    if (!order) return null;
+
+    console.log(`[Payment] ${orderType} order ${orderId} marked paid via ${source} (payment ${rzpPaymentId})`);
+    const ageMs = order.createdAt ? Date.now() - new Date(order.createdAt).getTime() : 0;
+    void sendOrderNotifications(order, orderType, orderId, { adminOnly: ageMs > LATE_PAYMENT_ADMIN_ONLY_MS });
+    return order;
+  }
+
+  // Asks Razorpay whether an unsettled order has in fact been paid, and confirms it if so.
+  async function reconcileCommerceOrderPayment(
+    orderType: CommerceOrderType,
+    orderId: string,
+    source: string,
+  ): Promise<{ paid: boolean; order: any | null }> {
+    const order: any = await getCommerceOrder(orderType, orderId);
+    if (!order) return { paid: false, order: null };
+    if (order.razorpayPaymentId) return { paid: true, order };
+    if (!order.razorpayOrderId || !UNSETTLED_PAYMENT_STATUSES.includes(order.status)) {
+      return { paid: false, order };
+    }
+
+    const payments: any = await razorpayInstance.orders.fetchPayments(order.razorpayOrderId);
+    const items: any[] = Array.isArray(payments?.items) ? payments.items : [];
+    const successful = items.find((p) => p.status === "captured") || items.find((p) => p.status === "authorized");
+    if (!successful) return { paid: false, order };
+
+    const updated = await markCommerceOrderPaid(orderType, orderId, order.razorpayOrderId, successful.id, source);
+    return { paid: true, order: updated || await getCommerceOrder(orderType, orderId) };
+  }
+
+  // Safety net: periodically re-check every recent online order that never got matched to a
+  // payment, so a paid order shows up for the admin even if the customer's app never reported
+  // back and no webhook arrived.
+  let paymentSweepRunning = false;
+  async function sweepUnsettledPayments(windowMs: number) {
+    if (paymentSweepRunning) return;
+    paymentSweepRunning = true;
+    try {
+      const since = new Date(Date.now() - windowMs);
+      for (const orderType of commerceOrderTypes) {
+        const table: any = commerceOrderTables[orderType];
+        const rows: { id: string }[] = await db
+          .select({ id: table.id })
+          .from(table)
+          .where(and(
+            isNotNull(table.razorpayOrderId),
+            isNull(table.razorpayPaymentId),
+            inArray(table.status, UNSETTLED_PAYMENT_STATUSES),
+            gte(table.createdAt, since),
+          ));
+        for (const row of rows) {
+          try {
+            await reconcileCommerceOrderPayment(orderType, row.id, "sweep");
+          } catch (err: any) {
+            console.error(`[Payment Sweep] Could not check ${orderType} order ${row.id}:`, err?.error?.description || err?.message || err);
+          }
+        }
+      }
+    } catch (err) {
+      console.error("[Payment Sweep] Failed:", err);
+    } finally {
+      paymentSweepRunning = false;
+    }
+  }
+
+  if (process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET) {
+    // On boot look back a full day (recovers orders that got stuck earlier), then keep
+    // watching the last few hours.
+    setTimeout(() => { void sweepUnsettledPayments(24 * 60 * 60 * 1000); }, 15 * 1000);
+    setInterval(() => { void sweepUnsettledPayments(3 * 60 * 60 * 1000); }, 2 * 60 * 1000);
+  }
+
+  // --- RAZORPAY WEBHOOK (server-to-server payment confirmation) ---
+  // Configure in Razorpay Dashboard → Settings → Webhooks with events payment.captured,
+  // payment.authorized and order.paid, using the secret in RAZORPAY_WEBHOOK_SECRET.
+  app.post("/api/webhooks/razorpay", async (req: Request, res: Response) => {
+    try {
+      const signature = req.get("x-razorpay-signature");
+      const rawBody = req.rawBody as Buffer | undefined;
+      if (!signature || !rawBody || !verifyWebhookSignature(rawBody, signature)) {
+        return res.status(400).json({ message: "Invalid webhook signature" });
+      }
+
+      const event = req.body?.event;
+      const payment = req.body?.payload?.payment?.entity;
+      if (["payment.captured", "payment.authorized", "order.paid"].includes(event) && payment?.id && payment?.order_id) {
+        for (const orderType of commerceOrderTypes) {
+          const table: any = commerceOrderTables[orderType];
+          const [match] = await db
+            .select({ id: table.id })
+            .from(table)
+            .where(eq(table.razorpayOrderId, payment.order_id))
+            .limit(1);
+          if (match) {
+            await markCommerceOrderPaid(orderType, match.id, payment.order_id, payment.id, `webhook ${event}`);
+            break;
+          }
+        }
+      }
+
+      res.json({ status: "ok" });
+    } catch (error: any) {
+      // A non-2xx reply makes Razorpay retry the delivery later.
+      console.error("Razorpay webhook error:", error);
+      res.status(500).json({ message: "Webhook processing failed" });
+    }
+  });
+
   // --- PAYMENT VERIFICATION ROUTE (GENERIC) ---
   app.post("/api/payment/verify-signature", isLoggedIn, async (req: AuthRequest, res: Response) => {
     try {
@@ -2499,35 +2909,36 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!dbOrder || dbOrder.userId !== req.userId) {
         return res.status(404).json({ message: "Order not found" });
       }
-      if (dbOrder.status !== "payment_pending") {
-        return res.status(409).json({ message: "This order is no longer awaiting payment." });
-      }
       if (dbOrder.razorpayOrderId !== razorpay_order_id) {
         return res.status(400).json({ message: "Payment does not match this order." });
       }
 
       const isValid = verifyPaymentSignature(razorpay_order_id, razorpay_payment_id, razorpay_signature);
+      if (!isValid) {
+        return res.status(400).json({ status: "failure", message: "Invalid signature" });
+      }
 
-      if (isValid) {
-        // Update order status in DB
-        let updatedOrder;
-        if (orderType === 'street_food') {
-          updatedOrder = await storage.updateStreetFoodOrderStatus(database_order_id, "paid", razorpay_payment_id, razorpay_order_id);
-        } else if (orderType === 'restaurant') {
-          updatedOrder = await storage.updateRestaurantOrderStatus(database_order_id, "paid", null, razorpay_payment_id, razorpay_order_id);
-        } else {
-          updatedOrder = await storage.updateGroceryOrderStatus(database_order_id, "paid", razorpay_payment_id, razorpay_order_id);
+      let updatedOrder: any = await markCommerceOrderPaid(orderType, database_order_id, razorpay_order_id, razorpay_payment_id, "app callback");
+      const newlyPaid = Boolean(updatedOrder);
+      if (!updatedOrder) {
+        // The webhook or the sweep may have confirmed this payment before the app reported it.
+        const current: any = await getCommerceOrder(orderType, database_order_id);
+        if (!current?.razorpayPaymentId) {
+          return res.status(409).json({ message: "This order is no longer awaiting payment." });
         }
+        updatedOrder = current;
+      }
 
-        res.json({ status: "success", order: updatedOrder });
+      res.json({ status: "success", order: updatedOrder });
 
+      if (newlyPaid) {
         // Track Purchase event server-side for Meta Ads (fire and forget)
         try {
           const orderUser = await storage.getUser(req.session?.userId || '');
           const orderItems = Array.isArray(updatedOrder?.items) ? updatedOrder.items : [];
           const itemIds = orderItems.map((i: any) => String(i.productId || i.menuItemId || i.id || ''));
           const totalAmount = parseFloat((updatedOrder as any)?.totalAmount || (updatedOrder as any)?.total || '0');
-          
+
           trackPurchase({
             email: orderUser?.email || undefined,
             phone: orderUser?.phone || undefined,
@@ -2538,136 +2949,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
         } catch (fbErr) {
           console.error('[FacebookConversions] Purchase tracking failed:', fbErr);
         }
-
-        // --- PUSH NOTIFICATION (RINGING) — Only after payment is verified! ---
-        try {
-          const orderLabel = orderType === 'restaurant' ? '🍽️ Restaurant'
-            : orderType === 'street_food' ? '🌮 Street Food'
-              : '🛒 Grocery';
-
-          if (orderType === 'street_food') {
-            const sfAdmin = await storage.getUserByUsername('streetfood_admin');
-            if (sfAdmin) {
-              console.log(`[FCM] Payment verified! Sending Ring to streetfood_admin`);
-              const allTokens: string[] = [];
-              if (sfAdmin.fcmTokens && Array.isArray(sfAdmin.fcmTokens)) {
-                allTokens.push(...sfAdmin.fcmTokens);
-              } else if (sfAdmin.fcmToken) {
-                allTokens.push(sfAdmin.fcmToken);
-              }
-              const uniqueTokens = Array.from(new Set(allTokens));
-              // Build items summary for street food
-              const sfItems = Array.isArray(updatedOrder?.items) ? updatedOrder.items : [];
-              const sfItemsSummary = sfItems.slice(0, 3).map((i: any) => `${i.quantity}x ${i.name}`).join(', ') + (sfItems.length > 3 ? ` +${sfItems.length - 3} more` : '');
-              const sfAmount = (updatedOrder as any)?.totalAmount?.toString() || (updatedOrder as any)?.total?.toString() || 'Check App';
-              const sfCustomer = await storage.getUser(updatedOrder?.userId);
-              const sfPhone = sfCustomer?.phone || 'N/A';
-
-              for (const deviceToken of uniqueTokens) {
-                await sendPushNotification(deviceToken, {
-                  type: 'ORDER_REQUEST',
-                  title: `${orderLabel} Order — ₹${sfAmount}`,
-                  body: `🛒 ${sfItemsSummary || 'New order'} • 📞 ${sfPhone} • 📍 ${displayDeliveryAddress(updatedOrder?.deliveryAddress) || 'Check App'}`,
-                  data: {
-                    orderId: database_order_id,
-                    orderType: orderType || 'street_food',
-                    customerName: sfCustomer?.username || 'Customer',
-                    customerPhone: sfPhone,
-                    amount: sfAmount,
-                    itemsSummary: sfItemsSummary || 'Street food order',
-                    dropAddress: displayDeliveryAddress(updatedOrder?.deliveryAddress) || 'Check App',
-                    navigateTo: '/provider/dashboard'
-                  }
-                });
-              }
-            }
-          } else {
-            const providerId = updatedOrder?.providerId;
-            if (providerId) {
-              const provider = await storage.getServiceProvider(providerId);
-              if (provider && provider.user) {
-                console.log(`[FCM] Payment verified! Sending Ring to ${provider.businessName}`);
-
-                // Multi-device support: send to all tokens
-                const allTokens: string[] = [];
-                if (provider.user.fcmTokens && Array.isArray(provider.user.fcmTokens)) {
-                  allTokens.push(...provider.user.fcmTokens);
-                } else if (provider.user.fcmToken) {
-                  allTokens.push(provider.user.fcmToken);
-                }
-                const uniqueTokens = Array.from(new Set(allTokens));
-                console.log(`[FCM] Sending to ${uniqueTokens.length} device(s)`);
-
-                // Build items summary for restaurant/grocery
-                const orderItems = Array.isArray(updatedOrder?.items) ? updatedOrder.items : [];
-                const itemsSummary = orderItems.slice(0, 3).map((i: any) => `${i.quantity}x ${i.name}`).join(', ') + (orderItems.length > 3 ? ` +${orderItems.length - 3} more` : '');
-                const orderAmount = (updatedOrder as any)?.totalAmount?.toString() || (updatedOrder as any)?.total?.toString() || 'Check App';
-                const orderCustomer = await storage.getUser(updatedOrder?.userId);
-                const orderPhone = orderCustomer?.phone || 'N/A';
-
-                for (const deviceToken of uniqueTokens) {
-                  await sendPushNotification(deviceToken, {
-                    type: 'ORDER_REQUEST',
-                    title: `${orderLabel} Order — ₹${orderAmount}`,
-                    body: `🛒 ${itemsSummary || 'New order'} • 📞 ${orderPhone} • 📍 ${displayDeliveryAddress(updatedOrder?.deliveryAddress) || 'Check App'}`,
-                    data: {
-                      orderId: database_order_id,
-                      orderType: orderType || 'grocery',
-                      customerName: orderCustomer?.username || 'Customer',
-                      customerPhone: orderPhone,
-                      amount: orderAmount,
-                      itemsSummary: itemsSummary || `${orderLabel} order`,
-                      dropAddress: displayDeliveryAddress(updatedOrder?.deliveryAddress) || 'Check App',
-                      navigateTo: '/provider/dashboard'
-                    }
-                  });
-                }
-              }
-            }
-          }
-        } catch (fcmError) {
-          console.error('[FCM Error] Post-payment notification failed (non-critical):', fcmError);
-        }
-        // --- END PUSH NOTIFICATION ---
-
-        // --- ADMIN NOTIFICATION: Also alert admin (main_branch) ---
-        try {
-          const adminOrderLabel = orderType === 'restaurant' ? '🍽️ Restaurant'
-            : orderType === 'street_food' ? '🌮 Street Food'
-              : '🛒 Grocery';
-          let adminProviderName = 'N/A';
-          if (orderType === 'street_food') {
-            adminProviderName = 'Street Food Admin';
-          } else if (updatedOrder?.providerId) {
-            const prov = await storage.getServiceProvider(updatedOrder.providerId);
-            adminProviderName = prov?.businessName || 'Unknown';
-          }
-          const adminAmount = (updatedOrder as any)?.totalAmount?.toString() || (updatedOrder as any)?.total?.toString() || 'Check App';
-          const adminItems = Array.isArray(updatedOrder?.items)
-            ? updatedOrder.items.slice(0, 3).map((i: any) => `${i.quantity}x ${i.name}`).join(', ') + (updatedOrder.items.length > 3 ? ` +${updatedOrder.items.length - 3} more` : '')
-            : '';
-          await notifyAdmin({
-            title: `${adminOrderLabel} Order — ₹${adminAmount}`,
-            body: `Provider: ${adminProviderName} • 🛒 ${adminItems || 'New order'} • 📍 ${displayDeliveryAddress(updatedOrder?.deliveryAddress) || 'N/A'}`,
-            data: {
-              orderId: database_order_id,
-              orderType: orderType || 'grocery',
-              providerName: adminProviderName,
-              amount: adminAmount,
-              itemsSummary: adminItems || `${adminOrderLabel} order`,
-              dropAddress: displayDeliveryAddress(updatedOrder?.deliveryAddress) || 'N/A',
-            }
-          });
-        } catch (adminErr) {
-          console.error('[Admin Notif] Order admin alert failed:', adminErr);
-        }
-      } else {
-        res.status(400).json({ status: "failure", message: "Invalid signature" });
       }
-
     } catch (error: any) {
       console.error("Payment verification error:", error);
-      res.status(500).json({ message: error.message || "Error verifying payment" });
+      if (!res.headersSent) {
+        res.status(500).json({ message: error.message || "Error verifying payment" });
+      }
+    }
+  });
+
+  // --- PAYMENT RECONCILE ROUTE: the app asks "did my payment go through?" ---
+  app.post("/api/payment/reconcile", isLoggedIn, async (req: AuthRequest, res: Response) => {
+    try {
+      const { orderId, orderType } = req.body;
+      if (!orderId || !isCommerceOrderType(orderType)) {
+        return res.status(400).json({ message: "orderId and orderType required" });
+      }
+      const dbOrder = await getCommerceOrder(orderType, orderId);
+      if (!dbOrder || dbOrder.userId !== req.userId) {
+        return res.status(404).json({ message: "Order not found" });
+      }
+
+      const result = await reconcileCommerceOrderPayment(orderType, orderId, "app reconcile");
+      res.json({ status: result.paid ? "paid" : "unpaid", order: result.order });
+    } catch (error: any) {
+      console.error("Payment reconcile error:", error);
+      res.status(500).json({ message: error?.error?.description || error.message || "Error checking payment" });
     }
   });
 
@@ -2752,25 +3059,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ message: "Order not found" });
       }
 
+      // The checkout can report "dismissed"/"failed" even though the money was taken (e.g. the
+      // customer paid in a UPI app and came back the wrong way). Ask Razorpay before cancelling.
+      try {
+        const result = await reconcileCommerceOrderPayment(orderType, orderId, "cancel check");
+        if (result.paid) {
+          return res.json({ status: "paid", order: result.order });
+        }
+      } catch (checkErr: any) {
+        // If Razorpay can't be reached we still cancel; the sweep revives the order if it was paid.
+        console.error("[Payment Cancel] Could not check payment before cancelling:", checkErr?.error?.description || checkErr?.message || checkErr);
+      }
+
       // Only cancel orders that are still in payment_pending status
-      if (orderType === 'street_food') {
-        const order = await storage.getStreetFoodOrder(orderId);
-        if (order && order.status === 'payment_pending') {
-          await storage.updateStreetFoodOrderStatus(orderId, "cancelled");
-          console.log(`[Payment Cancel] Street food order ${orderId} cancelled (payment dismissed)`);
-        }
-      } else if (orderType === 'restaurant') {
-        const order = await storage.getRestaurantOrder(orderId);
-        if (order && order.status === 'payment_pending') {
-          await storage.updateRestaurantOrderStatus(orderId, "cancelled");
-          console.log(`[Payment Cancel] Restaurant order ${orderId} cancelled (payment dismissed)`);
-        }
-      } else {
-        const order = await storage.getGroceryOrder(orderId);
-        if (order && order.status === 'payment_pending') {
-          await storage.updateGroceryOrderStatus(orderId, "cancelled");
-          console.log(`[Payment Cancel] Grocery order ${orderId} cancelled (payment dismissed)`);
-        }
+      const table: any = commerceOrderTables[orderType];
+      const [cancelled] = await db
+        .update(table)
+        .set({ status: "cancelled" })
+        .where(and(eq(table.id, orderId), eq(table.status, "payment_pending")))
+        .returning({ id: table.id });
+      if (cancelled) {
+        console.log(`[Payment Cancel] ${orderType} order ${orderId} cancelled (payment dismissed)`);
       }
 
       res.json({ status: "cancelled" });
@@ -2789,6 +3098,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(503).json({ message: "Services are currently closed. Please try again during business hours." });
       }
       const userId = req.userId!;
+      if (isFoodPaused()) {
+        await recordFoodPauseAttempt(userId, "restaurant", req.body);
+        return res.status(503).json({ code: "FOOD_PAUSED", message: FOOD_PAUSE_MESSAGE, until: FOOD_PAUSE_UNTIL.toISOString() });
+      }
       const orderData = insertRestaurantOrderSchema.parse(req.body);
 
       // Assign a static rider ID for MVP (e.g., "rider-1") if needed, or leave null
@@ -2800,6 +3113,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const initialStatus = orderData.paymentMethod === 'online' ? 'payment_pending' : 'pending';
       const order = await storage.createRestaurantOrder({ ...orderData, userId, status: initialStatus } as any);
       console.log("Created Restaurant Order:", order);
+      apiCache.delete('food_collections'); // counters pick up the new order on the next fetch
 
       if (orderData.paymentMethod === 'cod') {
         await sendOrderNotifications(order, 'restaurant', order.id);
@@ -2882,49 +3196,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const updatedOrder = await storage.updateStreetFoodOrderStatus(id, status);
       broadcastOrderUpdate({ orderId: id, status, orderType: 'street_food', userId: (updatedOrder as any)?.userId });
 
-      // --- RIDER RING: Notify all online riders when provider starts preparing ---
-      if (status === 'preparing') {
-        try {
-          const provider = order.providerId ? await storage.getServiceProvider(order.providerId) : null;
-          const providerName = provider?.businessName || 'Street Food Vendor';
-          const onlineRiders = await storage.getOnlineDeliveryPartnersWithTokens();
-          console.log(`[Rider Ring] Street food order ${id} preparing — notifying ${onlineRiders.length} online rider(s)`);
-
-          for (const rider of onlineRiders) {
-            const allTokens: string[] = [];
-            if (rider.fcmTokens && Array.isArray(rider.fcmTokens)) {
-              allTokens.push(...rider.fcmTokens);
-            } else if (rider.fcmToken) {
-              allTokens.push(rider.fcmToken);
-            }
-            const uniqueTokens = Array.from(new Set(allTokens));
-            for (const token of uniqueTokens) {
-              const result = await sendPushNotification(token, {
-                type: 'ORDER_REQUEST',
-                title: `🌮 ${providerName} is Preparing!`,
-                body: `Street Food Order #${id.slice(0, 8)} • ₹${(updatedOrder as any).totalAmount} • ${displayDeliveryAddress(updatedOrder.deliveryAddress).slice(0, 40) || 'Check App'}`,
-                data: {
-                  orderId: updatedOrder.id,
-                  orderType: 'street_food',
-                  customerName: 'Customer',
-                  amount: String((updatedOrder as any).totalAmount || '0'),
-                  pickupAddress: provider?.address || 'Check App',
-                  dropAddress: displayDeliveryAddress(updatedOrder.deliveryAddress) || 'Check App',
-                  navigateTo: '/delivery-partner/dashboard',
-                }
-              });
-              if (result.success) {
-                console.log(`✅ Rider ring sent to ${token.substring(0, 15)}...`);
-              } else {
-                console.error(`❌ Rider ring failed:`, result.error);
-              }
-            }
-          }
-        } catch (ringErr: any) {
-          console.error('[Rider Ring Error]', ringErr?.message || ringErr);
-        }
-      }
-      // --- END RIDER RING ---
+      // Riders are rung only when the admin assigns them an order (see assign-rider).
 
       res.json(updatedOrder);
     } catch (error: any) {
@@ -3390,6 +3662,38 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // =========================================
 
   // Get Customer's Grocery Orders
+  // Orders on their way to the customer, for the live order bar at the bottom of the app.
+  app.get("/api/customer/active-orders", isLoggedIn, async (req: AuthRequest, res: Response) => {
+    try {
+      const userId = req.userId!;
+      const active = ['accepted', 'preparing', 'ready_for_pickup', 'assigned', 'arrived_at_pickup', 'out_for_delivery'];
+      const since = new Date(Date.now() - 24 * 60 * 60 * 1000); // ignore stale orders that never got closed
+      const result: any[] = [];
+      for (const type of commerceOrderTypes) {
+        const t = commerceOrderTables[type];
+        const rows: any[] = await db.select().from(t)
+          .where(and(eq(t.userId, userId), inArray(t.status, active), gte(t.createdAt, since)))
+          .orderBy(desc(t.createdAt));
+        for (const o of rows) {
+          const provider = o.providerId ? await storage.getServiceProvider(o.providerId) : null;
+          result.push({
+            id: o.id,
+            orderType: type,
+            status: o.status,
+            shopName: provider?.businessName || (type === 'grocery' ? 'Store' : 'Restaurant'),
+            createdAt: o.createdAt,
+            etaMinutes: await arrivalMinutesForOrder(o).catch(() => null),
+          });
+        }
+      }
+      result.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      res.json(result);
+    } catch (error: any) {
+      console.error("Get active orders error:", error);
+      res.status(500).json({ message: error.message || "Error fetching active orders" });
+    }
+  });
+
   app.get("/api/customer/grocery-orders", isLoggedIn, async (req: AuthRequest, res: Response) => {
     try {
       const userId = req.userId!;
@@ -3441,49 +3745,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const order = await storage.updateProviderOrderStatus(orderId, providerId, status);
       broadcastOrderUpdate({ orderId, status, orderType: 'restaurant', userId: (order as any)?.userId });
 
-      // --- RIDER RING: Notify all online riders when provider starts preparing ---
-      if (status === 'preparing') {
-        try {
-          const provider = await storage.getServiceProvider(providerId);
-          const providerName = provider?.businessName || 'Restaurant';
-          const onlineRiders = await storage.getOnlineDeliveryPartnersWithTokens();
-          console.log(`[Rider Ring] Order ${orderId} preparing — notifying ${onlineRiders.length} online rider(s)`);
-
-          for (const rider of onlineRiders) {
-            const allTokens: string[] = [];
-            if (rider.fcmTokens && Array.isArray(rider.fcmTokens)) {
-              allTokens.push(...rider.fcmTokens);
-            } else if (rider.fcmToken) {
-              allTokens.push(rider.fcmToken);
-            }
-            const uniqueTokens = Array.from(new Set(allTokens));
-            for (const token of uniqueTokens) {
-              const result = await sendPushNotification(token, {
-                type: 'ORDER_REQUEST',
-                title: `🍳 ${providerName} is Preparing!`,
-                body: `Order #${orderId.slice(0, 8)} • ₹${(order as any).totalAmount} • ${displayDeliveryAddress(order.deliveryAddress).slice(0, 40) || 'Check App'}`,
-                data: {
-                  orderId: order.id,
-                  orderType: 'restaurant',
-                  customerName: 'Customer',
-                  amount: String((order as any).totalAmount || '0'),
-                  pickupAddress: provider?.address || 'Check App',
-                  dropAddress: displayDeliveryAddress(order.deliveryAddress) || 'Check App',
-                  navigateTo: '/delivery-partner/dashboard',
-                }
-              });
-              if (result.success) {
-                console.log(`✅ Rider ring sent to ${token.substring(0, 15)}...`);
-              } else {
-                console.error(`❌ Rider ring failed:`, result.error);
-              }
-            }
-          }
-        } catch (ringErr: any) {
-          console.error('[Rider Ring Error]', ringErr?.message || ringErr);
-        }
-      }
-      // --- END RIDER RING ---
+      // Riders are rung only when the admin assigns them an order (see assign-rider).
 
       res.json(order);
     } catch (error: any) {
@@ -3519,49 +3781,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const order = await storage.updateGroceryOrderStatusByProvider(orderId, providerId, status);
       broadcastOrderUpdate({ orderId, status, orderType: 'grocery', userId: (order as any)?.userId });
 
-      // --- RIDER RING: Notify all online riders when provider starts preparing ---
-      if (status === 'preparing') {
-        try {
-          const provider = await storage.getServiceProvider(providerId);
-          const providerName = provider?.businessName || 'Store';
-          const onlineRiders = await storage.getOnlineDeliveryPartnersWithTokens();
-          console.log(`[Rider Ring] Grocery order ${orderId} preparing — notifying ${onlineRiders.length} online rider(s)`);
-
-          for (const rider of onlineRiders) {
-            const allTokens: string[] = [];
-            if (rider.fcmTokens && Array.isArray(rider.fcmTokens)) {
-              allTokens.push(...rider.fcmTokens);
-            } else if (rider.fcmToken) {
-              allTokens.push(rider.fcmToken);
-            }
-            const uniqueTokens = Array.from(new Set(allTokens));
-            for (const token of uniqueTokens) {
-              const result = await sendPushNotification(token, {
-                type: 'ORDER_REQUEST',
-                title: `📦 ${providerName} is Preparing!`,
-                body: `Grocery Order #${orderId.slice(0, 8)} • ₹${order.total} • ${displayDeliveryAddress(order.deliveryAddress).slice(0, 40) || 'Check App'}`,
-                data: {
-                  orderId: order.id,
-                  orderType: 'grocery',
-                  customerName: 'Customer',
-                  amount: String(order.total || '0'),
-                  pickupAddress: provider?.address || 'Check App',
-                  dropAddress: displayDeliveryAddress(order.deliveryAddress) || 'Check App',
-                  navigateTo: '/delivery-partner/dashboard',
-                }
-              });
-              if (result.success) {
-                console.log(`✅ Rider ring sent to ${token.substring(0, 15)}...`);
-              } else {
-                console.error(`❌ Rider ring failed:`, result.error);
-              }
-            }
-          }
-        } catch (ringErr: any) {
-          console.error('[Rider Ring Error]', ringErr?.message || ringErr);
-        }
-      }
-      // --- END RIDER RING ---
+      // Riders are rung only when the admin assigns them an order (see assign-rider).
 
       res.json(order);
     } catch (error: any) {
@@ -3631,6 +3851,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const updated = await storage.updateDeliveryPartnerLocation(partnerId, latitude, longitude);
       res.json({ message: "Location updated", partner: updated });
+      // Refresh "Arriving in X min" on the phones of this rider's customers.
+      void refreshArrivalTimesForRider(req.userId!);
     } catch (error: any) {
       console.error("Update delivery partner location error:", error);
       res.status(500).json({ message: error.message || "Error updating location" });
@@ -3641,7 +3863,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/rider/orders/available", isDeliveryPartner, async (req: DeliveryPartnerRequest, res: Response) => {
     try {
       const availableOrders = await storage.getAllAvailableOrdersForRider();
-      res.json(availableOrders);
+      // Each restaurant order carries what to pay at the counter and what the partner earns.
+      res.json(await attachSettlements(availableOrders));
     } catch (error: any) {
       console.error("Get available orders error:", error);
       res.status(500).json({ message: error.message || "Error fetching available orders" });
@@ -3653,10 +3876,110 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const riderId = req.userId!;
       const myOrders = await storage.getAllRiderOrders(riderId);
-      res.json(myOrders);
+      res.json(await attachSettlements(myOrders));
     } catch (error: any) {
       console.error("Get rider orders error:", error);
       res.status(500).json({ message: error.message || "Error fetching orders" });
+    }
+  });
+
+  // ----- Delivery partner accepts / turns down an order the admin assigned -----
+  // riderAcceptedAt is empty from the moment the admin assigns until the partner taps Accept.
+
+  /** Tells the admin (push + open admin panels) how the partner answered. Never throws. */
+  async function notifyAdminOfRiderResponse(orderType: CommerceOrderType, order: any, riderId: string, accepted: boolean) {
+    try {
+      broadcastRiderResponse({ orderId: order.id, accepted });
+      const rider = await storage.getUser(riderId).catch(() => undefined);
+      const provider = order.providerId ? await storage.getServiceProvider(order.providerId).catch(() => undefined) : undefined;
+      const riderName = rider?.username || 'Delivery partner';
+      const shop = provider?.businessName || 'the shop';
+      await notifyAdmin({
+        pushType: 'ORDER_UPDATE',
+        title: accepted ? `✅ ${riderName} accepted the order` : `❌ ${riderName} can't take the order`,
+        body: accepted
+          ? `Order #${String(order.id).slice(0, 8)} from ${shop}. They are on the way to pick it up.`
+          : `Order #${String(order.id).slice(0, 8)} from ${shop} has no rider now. Assign someone else.`,
+        data: { orderId: String(order.id), orderType },
+      });
+    } catch (err: any) {
+      console.error('[Rider Response] Admin notification failed:', err?.message || err);
+    }
+  }
+
+  /** Records that the partner accepted, if not already recorded. Returns true when it was new. */
+  async function markRiderAccepted(orderType: CommerceOrderType, orderId: string, riderId: string): Promise<boolean> {
+    const table: any = commerceOrderTables[orderType];
+    const rows = await db.update(table)
+      .set({ riderAcceptedAt: new Date() } as any)
+      .where(and(eq(table.id, orderId), eq(table.riderId, riderId), isNull(table.riderAcceptedAt)))
+      .returning({ id: table.id });
+    return rows.length > 0;
+  }
+
+  /** For rider actions that also mean "I've taken this order" (arrived, picked up). Never throws. */
+  async function acceptImplicitly(orderType: unknown, orderId: string, riderId: string) {
+    try {
+      const type: CommerceOrderType = isCommerceOrderType(orderType) ? orderType : 'restaurant';
+      if (await markRiderAccepted(type, orderId, riderId)) {
+        const order = await getCommerceOrder(type, orderId);
+        if (order) await notifyAdminOfRiderResponse(type, order, riderId, true);
+      }
+    } catch (err: any) {
+      console.error('[Rider Response] Implicit accept failed:', err?.message || err);
+    }
+  }
+
+  // The partner taps Accept on an order the admin assigned to them.
+  app.post("/api/rider/orders/:id/confirm", isDeliveryPartner, async (req: DeliveryPartnerRequest, res: Response) => {
+    try {
+      const orderId = req.params.id;
+      const riderId = req.userId!;
+      const orderType: CommerceOrderType = isCommerceOrderType(req.body?.orderType) ? req.body.orderType : 'restaurant';
+      const order: any = await getCommerceOrder(orderType, orderId);
+      if (!order || order.riderId !== riderId) {
+        return res.status(404).json({ message: "This order is no longer assigned to you." });
+      }
+      if (['delivered', 'cancelled', 'declined', 'completed'].includes(order.status || '')) {
+        return res.status(400).json({ message: `This order is ${String(order.status).replace(/_/g, ' ')}.` });
+      }
+      if (await markRiderAccepted(orderType, orderId, riderId)) {
+        broadcastOrderUpdate({ orderId, status: order.status, orderType, riderId, userId: order.userId });
+        await notifyAdminOfRiderResponse(orderType, order, riderId, true);
+      }
+      res.json({ message: "Order accepted. Go and pick it up." });
+    } catch (error: any) {
+      console.error("Rider confirm order error:", error);
+      res.status(500).json({ message: error.message || "Could not accept the order" });
+    }
+  });
+
+  // The partner can't take an order the admin assigned: it goes back without a rider.
+  app.post("/api/rider/orders/:id/decline", isDeliveryPartner, async (req: DeliveryPartnerRequest, res: Response) => {
+    try {
+      const orderId = req.params.id;
+      const riderId = req.userId!;
+      const orderType: CommerceOrderType = isCommerceOrderType(req.body?.orderType) ? req.body.orderType : 'restaurant';
+      const order: any = await getCommerceOrder(orderType, orderId);
+      if (!order || order.riderId !== riderId) {
+        return res.status(404).json({ message: "This order is no longer assigned to you." });
+      }
+      if (order.riderAcceptedAt) {
+        return res.status(400).json({ message: "You already accepted this order. Call the admin to hand it over." });
+      }
+      if (!['pending', 'paid', 'accepted', 'preparing', 'ready_for_pickup', 'assigned', 'arrived_at_pickup'].includes(order.status || '')) {
+        return res.status(400).json({ message: "This order can't be handed back now." });
+      }
+      const status = ['assigned', 'arrived_at_pickup'].includes(order.status) ? 'ready_for_pickup' : order.status;
+      const table: any = commerceOrderTables[orderType];
+      await db.update(table).set({ riderId: null, riderAcceptedAt: null, status } as any)
+        .where(and(eq(table.id, orderId), eq(table.riderId, riderId)));
+      broadcastOrderUpdate({ orderId, status, orderType, userId: order.userId });
+      await notifyAdminOfRiderResponse(orderType, order, riderId, false);
+      res.json({ message: "Order handed back. The admin will assign someone else." });
+    } catch (error: any) {
+      console.error("Rider decline order error:", error);
+      res.status(500).json({ message: error.message || "Could not hand back the order" });
     }
   });
 
@@ -3676,6 +3999,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         order = await storage.acceptOrderAsRider(orderId, riderId);
       }
       broadcastOrderUpdate({ orderId, status: 'assigned', orderType: orderType || 'restaurant', riderId, userId: order?.userId });
+      if (order) void notifyAdminOfRiderResponse(isCommerceOrderType(orderType) ? orderType : 'restaurant', order, riderId, true);
       res.json({ message: "Order accepted!", order });
     } catch (error: any) {
       console.error("Accept order error:", error);
@@ -3689,6 +4013,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const orderId = req.params.id;
       const riderId = req.userId!;
       const { orderType } = req.body;
+      await acceptImplicitly(orderType, orderId, riderId);
 
       let order: any;
       if (orderType === 'grocery') {
@@ -3712,6 +4037,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const orderId = req.params.id;
       const riderId = req.userId!;
       const { orderType } = req.body;
+      await acceptImplicitly(orderType, orderId, riderId);
 
       let result: any;
       if (orderType === 'grocery') {
@@ -3789,7 +4115,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const userId = req.userId!;
 
       const trackingInfo = await storage.getOrderTrackingInfo(orderId, userId);
-      res.json(trackingInfo);
+      const etaMinutes = await arrivalMinutesForOrder(trackingInfo.order).catch(() => null);
+      // The rider is a full user row: send the customer only the name and phone, never the rest.
+      const rider = trackingInfo.order?.rider;
+      const order = { ...trackingInfo.order, rider: rider ? { id: rider.id, username: rider.username, phone: rider.phone } : null };
+      // Restaurant / store number for the customer's "Call restaurant" button.
+      const shop = order.providerId ? await storage.getServiceProvider(order.providerId).catch(() => undefined) : undefined;
+      res.json({ ...trackingInfo, order, etaMinutes, shopPhone: shop?.user?.phone || null });
     } catch (error: any) {
       console.error("Track order error:", error);
       res.status(400).json({ message: error.message || "Error tracking order" });
@@ -3866,7 +4198,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // =========================================
   // DEBUG ENDPOINT - FCM Test
   // =========================================
-  app.post("/api/debug/fcm-test", async (req: Request, res: Response) => {
+  // Admin only: it rings any user's phone.
+  app.post("/api/debug/fcm-test", isAdmin, async (req: Request, res: Response) => {
     try {
       const { userId } = req.body;
 
@@ -3938,7 +4271,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // =========================================
   // DIRECT FCM TEST - Bypasses Database Entirely
   // =========================================
-  app.get("/api/test-my-ring", async (req: Request, res: Response) => {
+  // Admin only: it rings any phone token.
+  app.get("/api/test-my-ring", isAdmin, async (req: Request, res: Response) => {
     try {
       const { token } = req.query;
 
@@ -4047,11 +4381,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // GET /api/admin/orders — All orders (merged)
-  // NOTE: We select specific columns to avoid querying columns (like rider_id)
-  // that exist in the Drizzle schema but haven't been migrated to the DB yet.
+  // Selects specific columns (plus joined customer / provider / rider details) to keep the payload small.
   app.get("/api/admin/orders", isAdmin, async (_req: AuthRequest, res: Response) => {
     try {
       const providerUsers = aliasedTable(users, 'provider_users');
+      const riderUsers = aliasedTable(users, 'rider_users');
       const [gOrders, sfOrders, rOrders] = await Promise.all([
         db.select({
           id: groceryOrders.id,
@@ -4068,11 +4402,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
           phone: users.phone,
           businessName: serviceProviders.businessName,
           providerPhone: providerUsers.phone,
+          riderId: groceryOrders.riderId,
+          riderAcceptedAt: groceryOrders.riderAcceptedAt,
+          riderName: riderUsers.username,
+          riderPhone: riderUsers.phone,
         })
         .from(groceryOrders)
         .leftJoin(users, eq(groceryOrders.userId, users.id))
         .leftJoin(serviceProviders, eq(groceryOrders.providerId, serviceProviders.id))
         .leftJoin(providerUsers, eq(serviceProviders.userId, providerUsers.id))
+        .leftJoin(riderUsers, eq(groceryOrders.riderId, riderUsers.id))
         .where(ne(groceryOrders.status, 'payment_pending'))
         .orderBy(desc(groceryOrders.createdAt)).limit(100),
         
@@ -4091,11 +4430,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
           phone: users.phone,
           businessName: serviceProviders.businessName,
           providerPhone: providerUsers.phone,
+          riderId: streetFoodOrders.riderId,
+          riderAcceptedAt: streetFoodOrders.riderAcceptedAt,
+          riderName: riderUsers.username,
+          riderPhone: riderUsers.phone,
         })
         .from(streetFoodOrders)
         .leftJoin(users, eq(streetFoodOrders.userId, users.id))
         .leftJoin(serviceProviders, eq(streetFoodOrders.providerId, serviceProviders.id))
         .leftJoin(providerUsers, eq(serviceProviders.userId, providerUsers.id))
+        .leftJoin(riderUsers, eq(streetFoodOrders.riderId, riderUsers.id))
         .where(ne(streetFoodOrders.status, 'payment_pending'))
         .orderBy(desc(streetFoodOrders.createdAt)).limit(100),
         
@@ -4114,11 +4458,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
           phone: users.phone,
           businessName: serviceProviders.businessName,
           providerPhone: providerUsers.phone,
+          riderId: restaurantOrders.riderId,
+          riderAcceptedAt: restaurantOrders.riderAcceptedAt,
+          riderName: riderUsers.username,
+          riderPhone: riderUsers.phone,
         })
         .from(restaurantOrders)
         .leftJoin(users, eq(restaurantOrders.userId, users.id))
         .leftJoin(serviceProviders, eq(restaurantOrders.providerId, serviceProviders.id))
         .leftJoin(providerUsers, eq(serviceProviders.userId, providerUsers.id))
+        .leftJoin(riderUsers, eq(restaurantOrders.riderId, riderUsers.id))
         .where(ne(restaurantOrders.status, 'payment_pending'))
         .orderBy(desc(restaurantOrders.createdAt)).limit(100),
       ]);
@@ -4166,6 +4515,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             amount: o.total,
             user: { username: o.username || 'Unknown', phone: o.phone },
             provider: { businessName: o.businessName || 'Unknown', phone: o.providerPhone },
+            rider: o.riderId ? { id: o.riderId, username: o.riderName || 'Rider', phone: o.riderPhone, acceptedAt: o.riderAcceptedAt } : null,
             items: Array.isArray(o.items) ? o.items.map((i: any) => ({
                 ...i,
                 name: gProductMap.get(i.productId)?.name || i.name || 'Unknown Item',
@@ -4178,6 +4528,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             amount: o.totalAmount,
             user: { username: o.username || 'Unknown', phone: o.phone },
             provider: { businessName: o.businessName || 'Unknown', phone: o.providerPhone },
+            rider: o.riderId ? { id: o.riderId, username: o.riderName || 'Rider', phone: o.riderPhone, acceptedAt: o.riderAcceptedAt } : null,
             items: Array.isArray(o.items) ? o.items.map((i: any) => ({
                 ...i,
                 name: sfProductMap.get(i.productId || i.itemId)?.name || i.name || 'Unknown Item',
@@ -4190,6 +4541,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             amount: o.totalAmount,
             user: { username: o.username || 'Unknown', phone: o.phone },
             provider: { businessName: o.businessName || 'Unknown', phone: o.providerPhone },
+            rider: o.riderId ? { id: o.riderId, username: o.riderName || 'Rider', phone: o.riderPhone, acceptedAt: o.riderAcceptedAt } : null,
             items: Array.isArray(o.items) ? o.items.map((i: any) => ({
                 ...i,
                 name: rProductMap.get(i.menuItemId)?.name || i.name || 'Unknown Item',
@@ -4202,7 +4554,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return dB - dA;
       });
 
-      res.json(merged);
+      // Restaurant (menu card) price of each dish and the restaurant bill, for the admin.
+      res.json(await attachSettlements(merged));
     } catch (error: any) {
       console.error("Admin orders error:", error);
       res.status(500).json({ message: error.message });
@@ -4330,57 +4683,181 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       console.log(`[Admin Status] Order ${id} (${type}) status updated to '${status}' by admin.`);
+      broadcastOrderUpdate({ orderId: id, status, orderType: type, riderId: (updatedOrder as any).riderId || undefined, userId: (updatedOrder as any).userId });
 
-      // --- RIDER RING: Notify online riders when admin sets status to 'preparing' ---
-      if (status === 'preparing') {
-        try {
-          let providerName = 'Provider';
-          let providerAddress = 'Check App';
-          if (updatedOrder.providerId) {
-            const provider = await storage.getServiceProvider(updatedOrder.providerId);
-            providerName = provider?.businessName || 'Provider';
-            providerAddress = provider?.address || 'Check App';
-          }
-
-          const orderLabel = type === 'restaurant' ? '🍳' : type === 'street_food' ? '🌮' : '📦';
-          const onlineRiders = await storage.getOnlineDeliveryPartnersWithTokens();
-          console.log(`[Admin Rider Ring] Order ${id} preparing — notifying ${onlineRiders.length} online rider(s)`);
-
-          for (const rider of onlineRiders) {
-            const allTokens: string[] = [];
-            if (rider.fcmTokens && Array.isArray(rider.fcmTokens)) {
-              allTokens.push(...rider.fcmTokens);
-            } else if (rider.fcmToken) {
-              allTokens.push(rider.fcmToken);
-            }
-            const uniqueTokens = Array.from(new Set(allTokens));
-            for (const token of uniqueTokens) {
-              await sendPushNotification(token, {
-                type: 'ORDER_REQUEST',
-                title: `${orderLabel} ${providerName} is Preparing!`,
-                body: `Order #${id.slice(0, 8)} • ₹${(updatedOrder as any).totalAmount || (updatedOrder as any).total || '0'} • ${displayDeliveryAddress(updatedOrder.deliveryAddress).slice(0, 40) || 'Check App'}`,
-                data: {
-                  orderId: updatedOrder.id,
-                  orderType: type,
-                  customerName: 'Customer',
-                  amount: String((updatedOrder as any).totalAmount || (updatedOrder as any).total || '0'),
-                  pickupAddress: providerAddress,
-                  dropAddress: displayDeliveryAddress(updatedOrder.deliveryAddress) || 'Check App',
-                  navigateTo: '/delivery-partner/dashboard',
-                }
-              });
-            }
-          }
-        } catch (ringErr: any) {
-          console.error('[Admin Rider Ring Error]', ringErr?.message || ringErr);
-        }
-      }
-      // --- END RIDER RING ---
+      // Riders are rung only when the admin assigns them an order (see assign-rider).
 
       res.json({ message: `Order status updated to '${status}'.`, order: updatedOrder });
     } catch (error: any) {
       console.error("Admin update order status error:", error);
       res.status(500).json({ message: error.message || "Error updating order status" });
+    }
+  });
+
+  // GET /api/admin/riders — All delivery partners, for the admin's "Assign Rider" picker
+  app.get("/api/admin/riders", isAdmin, async (_req: AuthRequest, res: Response) => {
+    try {
+      const partners = await db.query.deliveryPartners.findMany({ with: { user: true } });
+
+      // How many undelivered orders each rider is currently carrying
+      const loads = await Promise.all(
+        [groceryOrders, streetFoodOrders, restaurantOrders].map(t =>
+          db.select({ riderId: t.riderId, n: count() })
+            .from(t)
+            .where(and(isNotNull(t.riderId), sql`coalesce(${t.status}, '') not in ('delivered','cancelled','declined','completed')`))
+            .groupBy(t.riderId)
+        )
+      );
+      const activeCount = new Map<string, number>();
+      for (const rows of loads) {
+        for (const r of rows) if (r.riderId) activeCount.set(r.riderId, (activeCount.get(r.riderId) || 0) + Number(r.n));
+      }
+
+      const result = partners
+        .filter(p => p.user)
+        .map(p => ({
+          userId: p.userId,
+          partnerId: p.id,
+          username: p.user?.username || 'Rider',
+          phone: p.user?.phone || null,
+          vehicleType: p.vehicleType,
+          vehicleNumber: p.vehicleNumber,
+          profileImageUrl: p.profileImageUrl,
+          isOnline: !!p.isOnline,
+          isActive: p.isActive !== false,
+          totalDeliveries: p.totalDeliveries || 0,
+          rating: p.rating,
+          activeOrders: activeCount.get(p.userId) || 0,
+        }))
+        // Online first, then least busy
+        .sort((a, b) => Number(b.isOnline) - Number(a.isOnline) || a.activeOrders - b.activeOrders);
+
+      res.json(result);
+    } catch (error: any) {
+      console.error("Admin riders error:", error);
+      res.status(500).json({ message: error.message || "Error fetching riders" });
+    }
+  });
+
+  // PATCH /api/admin/orders/:type/:id/assign-rider — Admin assigns, reassigns or unassigns a rider.
+  // Body: { riderId: <rider's user id> } to assign, { riderId: null } to unassign.
+  app.patch("/api/admin/orders/:type/:id/assign-rider", isAdmin, async (req: AuthRequest, res: Response) => {
+    try {
+      const { type, id } = req.params;
+      const riderId: string | null = req.body?.riderId || null;
+
+      if (!isCommerceOrderType(type)) {
+        return res.status(400).json({ message: "Invalid order type. Must be grocery, street_food, or restaurant." });
+      }
+      const order: any = await getCommerceOrder(type, id);
+      if (!order) {
+        return res.status(404).json({ message: "Order not found." });
+      }
+      if (['delivered', 'cancelled', 'declined', 'completed', 'payment_pending'].includes(order.status || '')) {
+        return res.status(400).json({ message: `Can't change the rider of a ${String(order.status).replace(/_/g, ' ')} order.` });
+      }
+
+      let rider: any;
+      if (riderId) {
+        rider = await db.query.deliveryPartners.findFirst({
+          where: eq(deliveryPartners.userId, riderId),
+          with: { user: true },
+        });
+        if (!rider) {
+          return res.status(404).json({ message: "Rider not found." });
+        }
+        if (rider.isActive === false) {
+          return res.status(400).json({ message: "This rider account is deactivated." });
+        }
+      } else if (order.status === 'out_for_delivery') {
+        return res.status(400).json({ message: "The order is already picked up. Reassign it to another rider instead of removing the rider." });
+      }
+
+      // Status: assigning before pickup moves the order straight to "assigned" so the rider can go
+      // and collect it. Many restaurants never tap Accept / Preparing / Ready, so we don't wait on them.
+      // out_for_delivery is left as it is. Removing the rider before pickup puts the order back into
+      // the open pool as ready_for_pickup.
+      let status: string = order.status;
+      if (riderId && ['pending', 'paid', 'accepted', 'preparing', 'ready_for_pickup'].includes(status)) status = 'assigned';
+      if (!riderId && ['assigned', 'arrived_at_pickup'].includes(status)) status = 'ready_for_pickup';
+
+      const table = commerceOrderTables[type];
+      const [updatedOrder] = await db
+        .update(table)
+        // A newly assigned rider has not accepted yet: riderAcceptedAt stays empty until they tap Accept.
+        .set({ riderId, status, ...(riderId !== (order.riderId || null) ? { riderAcceptedAt: null } : {}) } as any)
+        .where(eq(table.id, id))
+        .returning();
+
+      const previousRiderId: string | null = order.riderId || null;
+      console.log(`[Admin Rider] Order ${id} (${type}) rider ${previousRiderId || 'none'} -> ${riderId || 'none'} by admin.`);
+
+      broadcastOrderUpdate({ orderId: id, status, orderType: type, riderId: riderId || undefined, userId: (updatedOrder as any)?.userId });
+
+      // Ring the newly assigned rider
+      if (rider && riderId !== previousRiderId) {
+        try {
+          const provider = order.providerId ? await storage.getServiceProvider(order.providerId) : null;
+          const orderLabel = type === 'restaurant' ? '🍳' : type === 'street_food' ? '🌮' : '📦';
+          const amount = String(order.totalAmount || order.total || '0');
+          const dropAddress = displayDeliveryAddress(order.deliveryAddress) || 'Check App';
+          const customer = await storage.getUser(order.userId).catch(() => undefined);
+          const customerPhone = customer?.phone || 'Check App';
+          const tokens: string[] = [];
+          if (Array.isArray(rider.user?.fcmTokens)) tokens.push(...rider.user.fcmTokens);
+          else if (rider.user?.fcmToken) tokens.push(rider.user.fcmToken);
+
+          for (const token of Array.from(new Set(tokens))) {
+            await sendPushNotification(token, {
+              type: 'ORDER_REQUEST',
+              title: `${orderLabel} Delivery assigned to you!`,
+              body: `Pick up: ${provider?.businessName || 'Check App'} • 📞 ${customerPhone} • ₹${amount}`,
+              data: {
+                orderId: id,
+                orderType: type,
+                customerName: customer?.username || 'Customer',
+                customerPhone,
+                amount,
+                itemsSummary: 'Assigned by admin',
+                pickupAddress: provider?.address || provider?.businessName || 'Check App',
+                dropAddress,
+                navigateTo: '/delivery-partner/dashboard',
+              },
+            });
+          }
+          console.log(`[Admin Rider] Rang ${rider.user?.username || riderId} on ${tokens.length} device(s)`);
+        } catch (ringErr: any) {
+          console.error('[Admin Rider Ring Error]', ringErr?.message || ringErr);
+        }
+      }
+
+      // Let the previous rider know the order was taken off them
+      if (previousRiderId && previousRiderId !== riderId) {
+        try {
+          const prev = await storage.getUser(previousRiderId);
+          const tokens: string[] = [];
+          if (Array.isArray(prev?.fcmTokens)) tokens.push(...(prev!.fcmTokens as string[]));
+          else if (prev?.fcmToken) tokens.push(prev.fcmToken);
+          for (const token of Array.from(new Set(tokens))) {
+            await sendPushNotification(token, {
+              type: 'ORDER_UPDATE',
+              title: 'Order reassigned',
+              body: `Order #${id.slice(0, 8)} has been removed from your deliveries by admin.`,
+              data: { orderId: id, orderType: type, navigateTo: '/delivery-partner/dashboard' },
+            });
+          }
+        } catch (e: any) {
+          console.error('[Admin Rider Unassign Notify Error]', e?.message || e);
+        }
+      }
+
+      res.json({
+        message: rider ? `Order assigned to ${rider.user?.username || 'rider'}.` : "Rider removed from order.",
+        order: updatedOrder,
+      });
+    } catch (error: any) {
+      console.error("Admin assign rider error:", error);
+      res.status(500).json({ message: error.message || "Error assigning rider" });
     }
   });
 
@@ -4524,14 +5001,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
           // Fetch customer info for notification
           const bookingCustomer = await storage.getUser(updatedBooking.userId);
-          const customerPhone = updatedBooking.userPhone || bookingCustomer?.phone || 'N/A';
-          const customerName = bookingCustomer?.username || 'Customer';
+          // The technician calls Shirur Express, never the customer directly.
+          const customerPhone = SHIRUR_EXPRESS_CALL_NUMBER;
+          const customerName = customerDisplayName(bookingCustomer?.username);
 
           for (const deviceToken of uniqueTokens) {
             await sendPushNotification(deviceToken, {
               type: 'ORDER_REQUEST',
               title: `🔔 New ${updatedBooking.serviceType} Job Assigned!`,
-              body: `📞 ${customerPhone} • 📍 ${updatedBooking.userAddress || 'Check App'}`,
+              body: `📍 ${hidePhoneNumbers(updatedBooking.userAddress) || 'Check App'} • Call Shirur Express: ${customerPhone}`,
               data: {
                 orderId: updatedBooking.id,
                 orderType: 'service',
@@ -4539,7 +5017,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
                 customerPhone,
                 amount: updatedBooking.estimatedCost || 'Check App',
                 itemsSummary: `${updatedBooking.serviceType} service - assigned by admin`,
-                dropAddress: updatedBooking.userAddress || 'Check App',
+                dropAddress: hidePhoneNumbers(updatedBooking.userAddress) || 'Check App',
                 navigateTo: '/provider/dashboard',
               },
             });
@@ -4649,6 +5127,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Set a provider's map location (used for distance & delivery time estimates)
+  // Reads the exact position from a pasted Google Maps link; the admin then checks it on the map and saves.
+  app.post("/api/admin/maps-link-location", isAdmin, async (req: AuthRequest, res: Response) => {
+    try {
+      res.json(await locationFromMapsLink(String(req.body?.link || "")));
+    } catch (error: any) {
+      res.status(400).json({ message: error.message || "Couldn't read that link" });
+    }
+  });
+
   app.patch("/api/admin/providers/:id/location", isAdmin, async (req: AuthRequest, res: Response) => {
     try {
       const latitude = Number(req.body.latitude);
@@ -4818,6 +5305,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/admin/broadcast", isAdmin, async (req: AuthRequest, res: Response) => {
     try {
       const { audience, title, message } = req.body;
+      // Page the app opens when the notification is tapped: an in-app path such as "/?open=shirur-ordering".
+      const navigateTo = typeof req.body.navigateTo === "string" && /^\/(?!\/)/.test(req.body.navigateTo) ? req.body.navigateTo : "/";
 
       if (!audience || !title || !message) {
         return res.status(400).json({ message: "audience, title, and message are required." });
@@ -4925,7 +5414,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
               type: 'ADMIN_BROADCAST',
               title: title,
               body: message,
-              navigateTo: '/',
+              navigateTo,
             }
           })
         )
@@ -4996,89 +5485,224 @@ export async function registerRoutes(app: Express): Promise<Server> {
         ]);
         return { streetFood, streetFoodProviders, restaurants, cakes, menuItems };
       });
-      res.json(data);
+      // Same order counters and badges as the category rows.
+      await getFoodCollectionItems();
+      const withCounter = (item: any) => ({ ...item, ...(dishCounters.get(item.id) || { orderCount: 0, isMostlySelling: false, badge: null }) });
+      res.json({ ...data, streetFood: data.streetFood.map(withCounter), menuItems: data.menuItems.map(withCounter) });
     } catch (error: any) {
       console.error("Get popular items error:", error);
       res.status(500).json({ message: error.message || "Error fetching popular items" });
     }
   });
 
-  // --- FOOD COLLECTIONS (cross-restaurant category rows on the food home screen) ---
+  // --- FOOD COLLECTIONS (time-of-day category feeds on the food home screen) ---
 
-  const getFoodCollectionItems = () => getCachedOrFetch('food_collections', 2 * 60 * 1000, async () => {
-    const items = await storage.getAvailableRestaurantMenuItems();
-    const grouped = new Map<string, any[]>(FOOD_COLLECTIONS.map((c) => [c.slug, []]));
+  // Real orders per dish in the rolling last 24 hours. A new order moves the number as soon as
+  // it is placed, and it drops off again 24 hours later.
+  const getOrdersToday = async (): Promise<Map<string, number>> => {
+    const counts = new Map<string, number>();
+    try {
+      const midnight = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+      const rows = await db.execute(sql`
+        SELECT item->>'menuItemId' AS item_id, SUM((item->>'quantity')::int) AS total
+        FROM restaurant_orders, jsonb_array_elements(items) AS item
+        WHERE created_at >= ${midnight}::timestamptz AND status NOT IN ('cancelled', 'declined', 'payment_pending')
+        GROUP BY 1
+        UNION ALL
+        SELECT item->>'productId', SUM((item->>'quantity')::int)
+        FROM street_food_orders, jsonb_array_elements(items) AS item
+        WHERE created_at >= ${midnight}::timestamptz AND status NOT IN ('cancelled', 'declined', 'payment_pending')
+        GROUP BY 1
+      `);
+      for (const row of rows.rows as any[]) {
+        if (!row.item_id) continue;
+        counts.set(row.item_id, (counts.get(row.item_id) || 0) + Number(row.total));
+      }
+    } catch (error) {
+      console.error("Last-24h order count error:", error instanceof Error ? error.message : String(error));
+    }
+    return counts;
+  };
 
-    for (const item of items) {
-      const slug = classifyMenuItem(item);
-      if (!slug) continue;
-      const { provider } = item;
-      grouped.get(slug)!.push({
+  // Lookups refreshed with the feed: the counter of every dish, and dishes with a time limit.
+  let dishCounters = new Map<string, { orderCount: number; isMostlySelling: boolean; badge: string | null }>();
+  // Badge, counter, cut-off and extras of every highlighted dish, for menu pages outside the feeds.
+  let dishHighlights: Record<string, any> = {};
+  let dishRotation = new Map<string, number>();
+  let timeLimitedDishes = new Map<string, { name: string; untilMinute: number }>();
+  // Every available dish, including ones in no category row (soups...), for the Local favourites row.
+  let dishById = new Map<string, any>();
+  // "What Shirur is Ordering": the hand-picked cards of the Café, Biryani and Street Food tabs,
+  // and the list lines that matched no dish on the live menus.
+  let orderingCards: OrderingCard[] = [];
+  let orderingUnmatched: OrderingEntry[] = [];
+
+  // Dishes that are past their daily cut-off (e.g. Idli Wada Mix after 1 PM) are hidden.
+  const visibleNow = <T extends { availableUntilMinute?: number | null }>(list: T[]): T[] => {
+    const minute = getIstMinutes();
+    return list.filter((dish) => dish.availableUntilMinute == null || minute < dish.availableUntilMinute);
+  };
+
+  const getFoodCollectionItems = () => getCachedOrFetch('food_collections', 30 * 1000, async () => {
+    const [menuItems, streetItems, ordersToday] = await Promise.all([
+      storage.getAvailableRestaurantMenuItems(),
+      storage.getAvailableStreetFoodItems(),
+      getOrdersToday(),
+    ]);
+    const now = new Date();
+    const ordering = matchShirurOrdering([...menuItems, ...streetItems], isNonVegDish);
+    orderingCards = ordering.cards;
+    orderingUnmatched = ordering.unmatched;
+    const pinIndex = new Map<string, number>();
+    const dishes = [
+      ...menuItems.map((item) => ({ item, itemType: "restaurant" as const })),
+      ...streetItems.map((item) => ({ item, itemType: "street_food" as const })),
+    ].map(({ item, itemType }) => {
+      const index = findPinnedIndex(item);
+      const pinned = index >= 0 ? PINNED_DISHES[index] : undefined;
+      if (pinned) pinIndex.set(item.id, index);
+      const base = {
         id: item.id,
+        itemType,
         name: item.name,
-        description: item.description,
+        description: pinned?.description || item.description,
+        showDescription: Boolean(pinned?.description),
         category: item.category,
         price: item.price,
         imageUrl: item.imageUrl,
-        isVeg: item.isVeg,
+        isVeg: !isNonVegDish(item),
         isPopular: item.isPopular,
         providerId: item.providerId,
         provider: {
-          id: provider.id,
-          businessName: provider.businessName,
-          isAvailable: provider.isAvailable,
-          latitude: provider.latitude,
-          longitude: provider.longitude,
-          rating: provider.rating,
+          id: item.provider.id,
+          businessName: item.provider.businessName,
+          isAvailable: item.provider.isAvailable,
+          latitude: item.provider.latitude,
+          longitude: item.provider.longitude,
+          rating: item.provider.rating,
         },
+      };
+      const slugs = getFoodCollectionSlugs(base);
+      // Featured breakfast dishes belong in the Breakfast row whatever their menu section says.
+      if (pinned?.row === "breakfast" && !slugs.includes("breakfast")) slugs.unshift("breakfast");
+      // Orders in the last 24 hours: the figure set for a featured or Local favourites dish (moving
+      // a little every few minutes) plus real orders placed through the app. Dishes without a
+      // figure show real orders only.
+      const realOrders = ordersToday.get(item.id) || 0;
+      // The "What Shirur is Ordering" list is the newest figure for a dish, so it comes first.
+      const figure = ordering.figures.get(item.id) ?? LOCAL_FAVOURITE_FIGURES.get(item.id) ?? pinned?.figure ?? 0;
+      return {
+        ...base,
+        orderCount: liveFigure(item.id, figure, now) + realOrders,
+        isMostlySelling: false,
+        badge: null as string | null,
+        _realOrders: realOrders,
+        _tag: ordering.badges.get(item.id) ?? findSpecialtyTag(base),
+        _rotation: rotationRank(item.id, now),
+        availableUntilMinute: pinned?.untilMinute ?? null,
+        accompaniments: [] as any[],
+        _slugs: slugs,
+        _extras: (ordering.extras.get(item.id) ?? pinned?.extras) as "pav" | "bread" | RegExp[] | undefined,
         _popularOrder: item.popularOrder || 0,
-        _displayOrder: provider.displayOrder || 0,
-      });
+        _displayOrder: item.provider.displayOrder || 0,
+      };
+    });
+
+    // "Mostly Selling": every featured dish, plus the 10 dishes with the most real orders in
+    // the last 24 hours. Other dishes carry their restaurant's speciality tag, if any.
+    const topSellers = dishes
+      .filter((dish) => dish._realOrders > 0)
+      .sort((a, b) => b._realOrders - a._realOrders)
+      .slice(0, 10);
+    const topIds = new Set(topSellers.map((dish) => dish.id));
+    for (const dish of dishes) {
+      dish.isMostlySelling = pinIndex.has(dish.id) || topIds.has(dish.id);
+      dish.badge = dish.isMostlySelling ? "Mostly Selling" : dish._tag;
     }
 
-    // Open restaurants first, then items marked popular, then the admin-set restaurant order.
+    dishCounters = new Map(dishes.map((dish) => [dish.id, { orderCount: dish.orderCount, isMostlySelling: dish.isMostlySelling, badge: dish.badge }]));
+    dishRotation = new Map(dishes.map((dish) => [dish.id, dish._rotation]));
+    timeLimitedDishes = new Map(dishes
+      .filter((dish) => dish.availableUntilMinute != null)
+      .map((dish) => [dish.id, { name: dish.name, untilMinute: dish.availableUntilMinute! }]));
+
+    // Extras offered in a popup when a featured dish is added: plain pav or breads, or extra cheese, from the same restaurant.
+    const byProvider = new Map<string, typeof dishes>();
+    for (const dish of dishes) {
+      if (!byProvider.has(dish.providerId)) byProvider.set(dish.providerId, []);
+      byProvider.get(dish.providerId)!.push(dish);
+    }
+    for (const dish of dishes) {
+      if (!dish._extras) continue;
+      const menu = (byProvider.get(dish.providerId) || []).filter((other) => other.id !== dish.id && other.itemType === dish.itemType);
+      const kind = dish._extras;
+      // Extra cheese / cheese slice for the "What Shirur is Ordering" dishes; pav or breads otherwise.
+      dish.accompaniments = (Array.isArray(kind) ? pickExtras(kind, menu) : menu.filter((other) => isExtraFor(kind, other.name)))
+        // Breads before rice, cheapest first.
+        .sort((a, b) => Number(/rice/i.test(a.name)) - Number(/rice/i.test(b.name)) || Number(a.price) - Number(b.price))
+        .slice(0, 10)
+        .map(({ id, itemType, name, price, imageUrl, isVeg, providerId, provider }) => ({ id, itemType, name, price, imageUrl, isVeg, providerId, provider }));
+    }
+
+    dishHighlights = Object.fromEntries(dishes
+      .filter((dish) => dish.badge || dish.orderCount > 0 || dish.availableUntilMinute != null)
+      .map((dish) => [dish.id, {
+        orderCount: dish.orderCount,
+        isMostlySelling: dish.isMostlySelling,
+        badge: dish.badge,
+        availableUntilMinute: dish.availableUntilMinute,
+        ...(dish.accompaniments.length ? { accompaniments: dish.accompaniments } : {}),
+      }]));
+
+    // Best-first within each restaurant: items marked popular, then the admin-set restaurant order.
     const rank = (n: number) => (n === 0 ? 9999 : n);
-    for (const list of Array.from(grouped.values())) {
-      list.sort((a, b) =>
-        Number(b.provider.isAvailable !== false) - Number(a.provider.isAvailable !== false) ||
-        Number(!!b.isPopular) - Number(!!a.isPopular) ||
-        rank(a._popularOrder) - rank(b._popularOrder) ||
-        rank(a._displayOrder) - rank(b._displayOrder) ||
-        Number(b.provider.rating || 0) - Number(a.provider.rating || 0)
-      );
-      for (const entry of list) {
-        delete entry._popularOrder;
-        delete entry._displayOrder;
-      }
+    dishes.sort((a, b) =>
+      Number(!!b.isPopular) - Number(!!a.isPopular) ||
+      rank(a._popularOrder) - rank(b._popularOrder) ||
+      rank(a._displayOrder) - rank(b._displayOrder) ||
+      Number(b.provider.rating || 0) - Number(a.provider.rating || 0)
+    );
+
+    const grouped = new Map<string, any[]>(FOOD_COLLECTIONS.map((c) => [c.slug, []]));
+    const byId = new Map<string, any>();
+    for (const { _slugs, _extras, _popularOrder, _displayOrder, _realOrders, _tag, _rotation, ...dish } of dishes) {
+      byId.set(dish.id, dish);
+      for (const slug of _slugs) grouped.get(slug)?.push(dish);
+    }
+    dishById = byId;
+    const isOpen = (dish: any) => dish.provider.isAvailable !== false;
+    for (const [slug, list] of Array.from(grouped.entries())) {
+      // Themed rows (Non-Veg Special, Biryani, cafe sub-categories) lead with each restaurant's
+      // most-ordered dishes, then its speciality dishes in the current rotation.
+      const themed = slug === "non-veg" || slug === "biryani" || slug.startsWith("cafe-");
+      const source = themed ? [...list].sort((a, b) =>
+        b.orderCount - a.orderCount ||
+        Number(Boolean(b.badge)) - Number(Boolean(a.badge)) ||
+        dishRotation.get(a.id)! - dishRotation.get(b.id)!) : list;
+      // Mix restaurants into one feed per category, with the prioritized dishes forced to the top.
+      const feed = orderFoodCollectionFeed(slug, source);
+      // Featured dishes open the row, in the order they are listed.
+      const featured = feed
+        .filter((dish) => pinIndex.has(dish.id) && isOpen(dish) && PINNED_ROW_SLUGS[PINNED_DISHES[pinIndex.get(dish.id)!].row].includes(slug))
+        .sort((a, b) => pinIndex.get(a.id)! - pinIndex.get(b.id)!);
+      const featuredIds = new Set(featured.map((dish) => dish.id));
+      grouped.set(slug, [...featured, ...feed.filter((dish) => !featuredIds.has(dish.id))]);
     }
     return grouped;
   });
 
-  // Home screen rows: a preview of each collection, mixed across restaurants so one menu doesn't fill a row.
+  // Home screen rows: the top of each category feed. The client shows the categories open at the current IST time.
   app.get("/api/food-collections", async (_req: Request, res: Response) => {
     try {
       const grouped = await getFoodCollectionItems();
       const PREVIEW_SIZE = 12;
       const collections = FOOD_COLLECTIONS.map((collection) => {
-        const items = grouped.get(collection.slug) || [];
-        const byProvider = new Map<string, any[]>();
-        for (const item of items) {
-          if (item.provider.isAvailable === false) continue;
-          if (!byProvider.has(item.providerId)) byProvider.set(item.providerId, []);
-          byProvider.get(item.providerId)!.push(item);
-        }
-        const queues = Array.from(byProvider.values());
-        const preview: any[] = [];
-        for (let i = 0; preview.length < PREVIEW_SIZE && queues.some((q) => i < q.length); i++) {
-          for (const queue of queues) {
-            if (i < queue.length && preview.length < PREVIEW_SIZE) preview.push(queue[i]);
-          }
-        }
+        const items = visibleNow(grouped.get(collection.slug) || []);
         return {
           ...collection,
           totalItems: items.length,
           restaurantCount: new Set(items.map((item) => item.providerId)).size,
-          items: preview,
+          items: items.filter((item) => item.provider.isAvailable !== false).slice(0, PREVIEW_SIZE),
         };
       });
       res.json(collections);
@@ -5088,7 +5712,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // "View All" master page: every matching dish from every partner restaurant.
+  // "View All" master page: the full mixed feed for one category.
   app.get("/api/food-collections/:slug", async (req: Request, res: Response) => {
     try {
       const collection = getFoodCollection(req.params.slug);
@@ -5096,10 +5720,255 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ message: "Collection not found" });
       }
       const grouped = await getFoodCollectionItems();
-      res.json({ ...collection, items: grouped.get(collection.slug) || [] });
+      res.json({ ...collection, items: visibleNow(grouped.get(collection.slug) || []) });
     } catch (error: any) {
       console.error("Get food collection error:", error);
       res.status(500).json({ message: error.message || "Error fetching food collection" });
+    }
+  });
+
+  // --- LOCAL FAVOURITES (home screen row with a Veg / Non-Veg switch) ---
+  // Hand-picked dishes in a fixed order. Half / Full dishes come as one card whose `variants`
+  // list both portions, so the app can ask which one to add.
+  app.get("/api/local-favourites", async (_req: Request, res: Response) => {
+    try {
+      await getFoodCollectionItems();
+      const minute = getIstMinutes();
+      const build = (list: typeof LOCAL_FAVOURITES.veg) => list.flatMap((fav) => {
+        if (fav.fromMinute != null && minute < fav.fromMinute) return [];
+        if (fav.untilMinute != null && minute >= fav.untilMinute) return [];
+        const portions = fav.ids.map((id) => dishById.get(id)).filter(Boolean);
+        if (!portions.length || portions[0].provider.isAvailable === false) return [];
+        const [first] = portions.map((dish: any) => fav.description
+          ? { ...dish, description: fav.description, showDescription: true }
+          : dish);
+        if (portions.length === 1) return [first];
+        return [{
+          ...first,
+          name: withoutPortion(first.name),
+          price: Math.min(...portions.map((dish: any) => Number(dish.price))),
+          variants: portions.map((dish: any, index: number) => ({
+            ...dish,
+            label: index === 0 ? "Half" : "Full",
+          })),
+        }];
+      });
+      // Cheapest first; a Half / Full dish counts at its half price. Equal prices keep list order.
+      const cheapestFirst = (list: any[]) => list.sort((a, b) => Number(a.price) - Number(b.price));
+      res.json({
+        veg: cheapestFirst(build(LOCAL_FAVOURITES.veg)),
+        nonVeg: cheapestFirst(build(LOCAL_FAVOURITES["non-veg"])),
+      });
+    } catch (error: any) {
+      console.error("Get local favourites error:", error);
+      res.status(500).json({ message: error.message || "Error fetching local favourites" });
+    }
+  });
+
+  // --- BANNER INSIGHTS ("What Shirur is Ordering") ---
+  // One ranked list per tab: dishes by orders in the last 24 hours, then speciality dishes in
+  // the current rotation. Lunch and dinner share one catalog, so "lunch" covers both.
+  const INSIGHT_TABS: Record<string, (slug: string) => boolean> = {
+    all: () => true,
+    breakfast: (slug) => slug === "breakfast",
+    lunch: (slug) => slug === "lunch",
+    cafe: (slug) => slug === "cafe" || slug.startsWith("cafe-"),
+    biryani: (slug) => slug === "biryani",
+    "street-food": (slug) => slug === "street-food",
+  };
+  const INSIGHT_SIZE = 30;
+
+  // Café, Biryani and Street Food show the hand-picked list (server/shirur-ordering.ts), cheapest
+  // first. A dish with a picker (Half / Full, pizza size, steam / fried) is one card whose
+  // `variants` hold each choice; its price is the cheapest choice.
+  const CURATED_TABS = new Set<OrderingTab>(["cafe", "biryani", "street-food"]);
+
+  const getCuratedInsights = (tab: OrderingTab, diet: string) => {
+    const open = visibleNow(Array.from(dishById.values()));
+    const openById = new Map(open.map((dish) => [dish.id, dish]));
+    const cards = orderingCards.filter((card) => card.tab === tab).flatMap((card) => {
+      const choices = card.variants
+        .map((variant) => ({ variant, dish: openById.get(variant.id) }))
+        .filter((choice): choice is { variant: typeof choice.variant; dish: any } => Boolean(choice.dish));
+      if (!choices.length) return [];
+      const first = choices[0].dish;
+      if (first.provider.isAvailable === false) return [];
+      if (diet === "veg" && !first.isVeg) return [];
+      if (diet === "non-veg" && first.isVeg) return [];
+      if (choices.length === 1) return [first];
+      return [{
+        ...first,
+        name: displayName(first.name),
+        price: Math.min(...choices.map(({ dish }) => Number(dish.price))),
+        choiceTitle: CHOICE_TITLES[card.choice!],
+        variants: choices.map(({ variant, dish }) => ({ ...dish, label: variant.label })),
+      }];
+    });
+    // Cheapest first; equal prices keep the most-ordered first.
+    return cards.sort((a, b) => Number(a.price) - Number(b.price) || b.orderCount - a.orderCount);
+  };
+
+  const getInsights = async (tab: string, diet: string) => {
+    const inTab = INSIGHT_TABS[tab] || INSIGHT_TABS.all;
+    const grouped = await getFoodCollectionItems();
+    if (CURATED_TABS.has(tab as OrderingTab) && orderingCards.some((card) => card.tab === tab)) {
+      return getCuratedInsights(tab as OrderingTab, diet);
+    }
+    const seen = new Map<string, any>();
+    for (const [slug, list] of Array.from(grouped.entries())) {
+      if (!inTab(slug)) continue;
+      for (const dish of visibleNow(list)) {
+        if (dish.provider.isAvailable === false || seen.has(dish.id)) continue;
+        if (diet === "veg" && !dish.isVeg) continue;
+        if (diet === "non-veg" && dish.isVeg) continue;
+        seen.set(dish.id, dish);
+      }
+    }
+    // Feed order is kept for dishes that tie, so a short tab is padded with its usual leaders.
+    const feed = Array.from(seen.values());
+    const ordered = feed.filter((dish) => dish.orderCount > 0).sort((a, b) => b.orderCount - a.orderCount);
+    const tagged = feed.filter((dish) => dish.orderCount === 0 && dish.badge)
+      .sort((a, b) => dishRotation.get(a.id)! - dishRotation.get(b.id)!);
+    // Speciality dishes take turns by restaurant so one long menu does not fill the list.
+    const perProvider = new Map<string, any[]>();
+    for (const dish of tagged) {
+      if (!perProvider.has(dish.providerId)) perProvider.set(dish.providerId, []);
+      perProvider.get(dish.providerId)!.push(dish);
+    }
+    const queues = Array.from(perProvider.values());
+    const mixed: any[] = [];
+    for (let i = 0; mixed.length < INSIGHT_SIZE && queues.some((queue) => i < queue.length); i++) {
+      for (const queue of queues) if (i < queue.length) mixed.push(queue[i]);
+    }
+    const rest = feed.filter((dish) => dish.orderCount === 0 && !dish.badge);
+    return [...ordered, ...mixed, ...rest].slice(0, INSIGHT_SIZE);
+  };
+
+  app.get("/api/food-insights", async (req: Request, res: Response) => {
+    try {
+      res.json(await getInsights(String(req.query.tab || "all"), String(req.query.diet || "all")));
+    } catch (error: any) {
+      console.error("Get food insights error:", error);
+      res.status(500).json({ message: error.message || "Error fetching food insights" });
+    }
+  });
+
+  // Which "What Shirur is Ordering" list lines found their dish on the live menus, to check the
+  // list after a menu change. Lines under `unmatched` are not shown in the app.
+  app.get("/api/food-insights/check", async (_req: Request, res: Response) => {
+    try {
+      await getFoodCollectionItems();
+      const describe = (entry: OrderingEntry) => ({ tab: entry.tab, restaurant: entry.provider.source, dish: entry.name.source, figure: entry.figure });
+      res.json({
+        matched: orderingCards.map((card) => ({
+          tab: card.tab,
+          dishes: card.variants.map((variant) => ({ label: variant.label || undefined, name: dishById.get(variant.id)?.name, restaurant: dishById.get(variant.id)?.provider.businessName, price: dishById.get(variant.id)?.price })),
+        })),
+        unmatched: orderingUnmatched.map(describe),
+      });
+    } catch (error: any) {
+      console.error("Food insights check error:", error);
+      res.status(500).json({ message: error.message || "Error checking food insights list" });
+    }
+  });
+
+  // Kept for app versions released before /api/food-insights.
+  app.get("/api/trending", async (_req: Request, res: Response) => {
+    try {
+      res.json(await getInsights("all", "all"));
+    } catch (error: any) {
+      console.error("Get trending error:", error);
+      res.status(500).json({ message: error.message || "Error fetching trending items" });
+    }
+  });
+
+  // Badge, 24-hour counter and add-on extras of highlighted dishes, keyed by dish id. Restaurant
+  // and street food menu pages use it to show the same badges as the home screen.
+  app.get("/api/dish-highlights", async (_req: Request, res: Response) => {
+    try {
+      await getFoodCollectionItems();
+      res.json(dishHighlights);
+    } catch (error: any) {
+      console.error("Get dish highlights error:", error);
+      res.status(500).json({ message: error.message || "Error fetching dish highlights" });
+    }
+  });
+
+  // --- RATINGS & REVIEWS ---
+  // A customer can rate a restaurant or street food vendor once an order from it has been
+  // delivered. One review per customer per provider; posting again replaces it.
+
+  const hasDeliveredOrder = async (userId: string, providerId: string): Promise<boolean> => {
+    const rows = await db.execute(sql`
+      SELECT 1 FROM restaurant_orders WHERE user_id = ${userId} AND provider_id = ${providerId} AND status = 'delivered'
+      UNION ALL
+      SELECT 1 FROM street_food_orders WHERE user_id = ${userId} AND provider_id = ${providerId} AND status = 'delivered'
+      LIMIT 1
+    `);
+    return rows.rows.length > 0;
+  };
+
+  app.get("/api/providers/:providerId/reviews", async (req: Request, res: Response) => {
+    try {
+      const list: any[] = await storage.getProviderReviews(req.params.providerId);
+      const total = list.reduce((sum: number, review: any) => sum + review.rating, 0);
+      res.json({
+        averageRating: list.length ? Number((total / list.length).toFixed(1)) : null,
+        reviewCount: list.length,
+        reviews: list.map((review: any) => ({
+          id: review.id,
+          rating: review.rating,
+          comment: review.comment,
+          createdAt: review.createdAt,
+          // Usernames can be a phone number or an email; those are never shown.
+          userName: /^[a-z][a-z .'-]{1,30}$/i.test(review.user?.username || "") ? review.user.username : "Shirur Express customer",
+        })),
+      });
+    } catch (error: any) {
+      console.error("Get reviews error:", error);
+      res.status(500).json({ message: error.message || "Error fetching reviews" });
+    }
+  });
+
+  // Whether the logged-in customer may review this provider, and their current review if any.
+  app.get("/api/providers/:providerId/my-review", isLoggedIn, async (req: AuthRequest, res: Response) => {
+    try {
+      const [canReview, review] = await Promise.all([
+        hasDeliveredOrder(req.userId!, req.params.providerId),
+        storage.getUserReview(req.userId!, req.params.providerId),
+      ]);
+      res.json({ canReview, review: review ? { rating: review.rating, comment: review.comment } : null });
+    } catch (error: any) {
+      console.error("Get my review error:", error);
+      res.status(500).json({ message: error.message || "Error fetching review" });
+    }
+  });
+
+  app.post("/api/providers/:providerId/reviews", isLoggedIn, async (req: AuthRequest, res: Response) => {
+    try {
+      const parsed = z.object({
+        rating: z.number().int().min(1).max(5),
+        comment: z.string().trim().max(500).optional(),
+      }).safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: "Please give a rating from 1 to 5 stars." });
+      }
+      const providerId = req.params.providerId;
+      if (!(await hasDeliveredOrder(req.userId!, providerId))) {
+        return res.status(403).json({ message: "You can rate this place after an order from it is delivered." });
+      }
+      const review = await storage.saveReview({
+        userId: req.userId!,
+        providerId,
+        rating: parsed.data.rating,
+        comment: parsed.data.comment || null,
+      });
+      // Provider ratings are shown on cached lists and feeds.
+      apiCache.clear();
+      res.json({ rating: review.rating, comment: review.comment });
+    } catch (error: any) {
+      console.error("Save review error:", error);
+      res.status(500).json({ message: error.message || "Error saving review" });
     }
   });
 
@@ -5301,7 +6170,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         userId: adminUserId.toString(),
         categoryId,
         businessName: name,
-        address: "Added via Admin Panel", // Default required field
+        address: "Shirur", // Default required field; streetfood_admin sets the real location later
         isVerified: true,
         isAvailable: true,
       }).returning();
@@ -5438,6 +6307,40 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const updateData: any = {};
       if (businessName) updateData.businessName = businessName;
       if (isAvailable !== undefined) updateData.isAvailable = isAvailable === 'true' || isAvailable === true;
+
+      // Location, rating, cost and description are editable only by the streetfood_admin account
+      if (req.user?.username === "streetfood_admin") {
+        const { address, latitude, longitude, rating, avgCostPerPerson, description } = req.body;
+        if (typeof address === "string" && address.trim()) updateData.address = address.trim();
+        if (latitude !== undefined && longitude !== undefined) {
+          const lat = latitude === "" ? null : Number(latitude);
+          const lng = longitude === "" ? null : Number(longitude);
+          if (lat === null || lng === null) {
+            updateData.latitude = null;
+            updateData.longitude = null;
+          } else if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {
+            updateData.latitude = lat.toString();
+            updateData.longitude = lng.toString();
+          } else {
+            return res.status(400).json({ message: "Invalid latitude/longitude" });
+          }
+        }
+        if (rating !== undefined && rating !== "") {
+          const r = Number(rating);
+          if (!Number.isFinite(r) || r < 0 || r > 5) return res.status(400).json({ message: "Rating must be between 0 and 5" });
+          updateData.rating = r.toFixed(2);
+        }
+        if (avgCostPerPerson !== undefined) {
+          if (avgCostPerPerson === "") {
+            updateData.avgCostPerPerson = null;
+          } else {
+            const c = Math.round(Number(avgCostPerPerson));
+            if (!Number.isFinite(c) || c < 0 || c > 100000) return res.status(400).json({ message: "Invalid average cost per person" });
+            updateData.avgCostPerPerson = c;
+          }
+        }
+        if (typeof description === "string") updateData.description = description.trim() || null;
+      }
 
       if (req.file) {
         try {
@@ -5636,7 +6539,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Public: Check if services and grocery are open (for client banners/modals)
   app.get("/api/platform-status", (_req: Request, res: Response) => {
-    res.json({ servicesEnabled, groceryEnabled });
+    res.json({
+      servicesEnabled,
+      groceryEnabled,
+      foodPause: { active: isFoodPaused(), until: FOOD_PAUSE_UNTIL.toISOString(), message: FOOD_PAUSE_MESSAGE },
+    });
+  });
+
+  // Admin: who tried to order food while it was paused
+  app.get("/api/admin/food-pause-attempts", isAdmin, (_req: AuthRequest, res: Response) => {
+    res.json({ active: isFoodPaused(), until: FOOD_PAUSE_UNTIL.toISOString(), attempts: foodPauseAttempts });
   });
 
   // Admin: Get platform status
@@ -6080,6 +6992,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
     // Register User Analytics & Behavior Routes
   registerAnalyticsRoutes(app, isAdmin);
+  registerBillRoutes(app);
+  registerSettlementRoutes(app, { isAdmin, isDeliveryPartner });
+  registerReviewPromptRoutes(app, isLoggedIn as any);
 
   return httpServer;
 }
