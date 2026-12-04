@@ -1,6 +1,6 @@
 import { registerAnalyticsRoutes } from "./analytics-routes";
 import { registerBillRoutes } from "./bill-routes";
-import { CouponError, couponCodeFrom, itemsSubtotal, placeOrderWithCoupon, registerCouponRoutes } from "./coupon-routes";
+import { CouponError, couponCodeFrom, itemsSubtotal, placeOrderWithCoupon, registerCouponRoutes, totalWithSmallOrderFee, withSmallOrderFee } from "./coupon-routes";
 import { CoinError, placeFoodOrder, recordCoinEarning, registerCoinRoutes } from "./coin-routes";
 import { isAddOnCategory, ADD_ON_ONLY_MESSAGE } from "@shared/add-ons";
 import { isCallRequest } from "@shared/call-request";
@@ -481,14 +481,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
                 items: orderData.items, deliveryAddress: orderData.deliveryAddress, providerId: orderData.providerId,
                 paymentMethod: orderData.paymentMethod, deliveryMode: orderData.deliveryMode,
                 scheduledDeliveryTime: orderData.scheduledDeliveryTime, userId, status: initialStatus,
-                subtotal: pricing.subtotal.toFixed(2), platformFee: pricing.convenienceFee.toFixed(2),
+                subtotal: pricing.subtotal.toFixed(2), platformFee: (pricing.convenienceFee + pricing.smallOrderFee).toFixed(2),
                 deliveryFee: pricing.deliveryFee.toFixed(2), total: pricing.total.toFixed(2),
                 couponCode: code, discountAmount: pricing.discount.toFixed(2),
               }).returning();
               return created;
             },
           })).order
-        : await storage.createGroceryOrder({ ...orderData, userId, status: initialStatus } as any);
+        : await storage.createGroceryOrder(withSmallOrderFee({ ...orderData, userId, status: initialStatus }) as any);
       
       if (orderData.paymentMethod === 'cod') {
         await sendOrderNotifications(order, 'grocery', order.id);
@@ -563,7 +563,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         order = placed.order;
         itemDiscount = placed.pricing.itemDiscount;
       } else {
-        order = await storage.createStreetFoodOrder({ ...orderWithRunner, userId, status: initialStatus } as any);
+        order = await storage.createStreetFoodOrder({ ...orderWithRunner, userId, status: initialStatus, totalAmount: totalWithSmallOrderFee(orderData.totalAmount, subtotal) } as any);
       }
       await recordCoinEarning("street_food", { id: order.id, userId }, { subtotal, itemDiscount });
       console.log("Created Street Food Order:", order); // DEBUG LOG
@@ -3207,7 +3207,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         order = placed.order;
         itemDiscount = placed.pricing.itemDiscount;
       } else {
-        order = await storage.createRestaurantOrder({ ...orderData, userId, status: initialStatus } as any);
+        order = await storage.createRestaurantOrder({ ...orderData, userId, status: initialStatus, totalAmount: totalWithSmallOrderFee(orderData.totalAmount, subtotal) } as any);
       }
       await recordCoinEarning("restaurant", { id: order.id, userId }, { subtotal, itemDiscount });
       console.log("Created Restaurant Order:", order);
