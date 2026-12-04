@@ -1,8 +1,13 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useLocation } from "wouter";
+import { isEkadashiLive } from "@shared/ekadashi";
 
 export function HeroPromoCarousel() {
   const [, navigate] = useLocation();
+  // Ekadashi (until 9 pm IST): an extra first slide for the fasting menu.
+  const ekadashi = isEkadashiLive();
+  const SLIDES = ekadashi ? 4 : 3;
+  const offset = ekadashi ? 1 : 0; // index of the "Order Food Online" slide
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const touchStartX = useRef<number | null>(null);
@@ -12,7 +17,7 @@ export function HeroPromoCarousel() {
   useEffect(() => {
     if (isPaused) return;
     const interval = setInterval(() => {
-      setCurrentIndex((prev) => (prev + 1) % 3);
+      setCurrentIndex((prev) => (prev + 1) % SLIDES);
     }, 4500);
     return () => clearInterval(interval);
   }, [isPaused]);
@@ -33,10 +38,10 @@ export function HeroPromoCarousel() {
     if (touchStartX.current !== null) {
       if (touchDeltaX.current < -40) {
         // Swiped left -> Next slide
-        setCurrentIndex((prev) => (prev + 1) % 3);
+        setCurrentIndex((prev) => (prev + 1) % SLIDES);
       } else if (touchDeltaX.current > 40) {
         // Swiped right -> Prev slide
-        setCurrentIndex((prev) => (prev - 1 + 3) % 3);
+        setCurrentIndex((prev) => (prev - 1 + SLIDES) % SLIDES);
       }
     }
     touchStartX.current = null;
@@ -55,12 +60,39 @@ export function HeroPromoCarousel() {
     >
       {/* Sliding Track (3 Slides) */}
       <div
-        className="flex w-[300%] transition-transform duration-500 ease-out"
-        style={{ transform: `translateX(-${(currentIndex * 100) / 3}%)` }}
+        className="flex transition-transform duration-500 ease-out"
+        style={{ width: `${SLIDES * 100}%`, transform: `translateX(-${(currentIndex * 100) / SLIDES}%)` }}
       >
+        {ekadashi && (
+          <div
+            className="flex-shrink-0 cursor-pointer"
+            style={{ width: `${100 / SLIDES}%` }}
+            onClick={() => navigate("/upvas")}
+            role="button"
+            tabIndex={0}
+            aria-label="आज एकादशी - उपवासाचे पदार्थ"
+            onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && navigate("/upvas")}
+          >
+            <div className="relative aspect-[3/1] w-full min-h-[110px] sm:min-h-[140px] md:min-h-[160px] overflow-hidden bg-gradient-to-br from-orange-600 via-amber-500 to-yellow-400">
+              <div className="absolute -right-6 -top-10 h-40 w-40 rounded-full bg-white/15" aria-hidden />
+              <div className="absolute right-16 -bottom-12 h-32 w-32 rounded-full bg-white/10" aria-hidden />
+              <div className="relative flex h-full items-center justify-between gap-2 px-4 sm:px-6">
+                <div className="min-w-0 text-white">
+                  <p className="text-[10px] font-bold uppercase tracking-widest opacity-90 sm:text-xs">🙏 आज एकादशी</p>
+                  <p className="text-lg font-extrabold leading-tight drop-shadow-sm sm:text-2xl">उपवासाचे पदार्थ घरपोच</p>
+                  <p className="mt-0.5 truncate text-[11px] font-medium opacity-95 sm:text-sm">साबुदाणा खिचडी · वडा · लस्सी · ताक · ज्यूस</p>
+                  <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-[11px] font-extrabold text-orange-700 shadow sm:text-xs">
+                    Order now → <span className="font-semibold text-orange-500">रात्री ९ पर्यंत</span>
+                  </span>
+                </div>
+                <div className="shrink-0 text-4xl leading-none sm:text-6xl" aria-hidden>🥣<span className="ml-1">🥛</span></div>
+              </div>
+            </div>
+          </div>
+        )}
         {/* SLIDE 1: Order Food Online (Biryani with Realistic Hot Steam) */}
         <div
-          className="w-1/3 flex-shrink-0 cursor-pointer"
+          className="flex-shrink-0 cursor-pointer" style={{ width: `${100 / SLIDES}%` }}
           onClick={() => navigate("/restaurants")}
           role="button"
           tabIndex={0}
@@ -218,7 +250,7 @@ export function HeroPromoCarousel() {
 
         {/* SLIDE 2: HomeCare Repairs (Electrician & Technicians) */}
         <div
-          className="w-1/3 flex-shrink-0 cursor-pointer"
+          className="flex-shrink-0 cursor-pointer" style={{ width: `${100 / SLIDES}%` }}
           onClick={() => navigate("/electrician")}
           role="button"
           tabIndex={0}
@@ -253,7 +285,7 @@ export function HeroPromoCarousel() {
 
         {/* SLIDE 3: Beauty & Salon Services at Home */}
         <div
-          className="w-1/3 flex-shrink-0 cursor-pointer"
+          className="flex-shrink-0 cursor-pointer" style={{ width: `${100 / SLIDES}%` }}
           onClick={() => navigate("/beauty")}
           role="button"
           tabIndex={0}
@@ -293,33 +325,40 @@ export function HeroPromoCarousel() {
 
       {/* Navigation Indicators (Modern Pill Dots - 3 Slides) */}
       <div className="absolute bottom-2.5 right-3 z-20 flex items-center gap-1.5 rounded-full bg-black/50 px-2 py-1 backdrop-blur-xs">
+        {ekadashi && (
+          <button
+            onClick={(e) => { e.stopPropagation(); setCurrentIndex(0); }}
+            className={`h-1.5 transition-all duration-300 rounded-full ${currentIndex === 0 ? "w-5 bg-amber-400" : "w-1.5 bg-white/60 hover:bg-white"}`}
+            aria-label="Slide: Ekadashi"
+          />
+        )}
         <button
           onClick={(e) => {
             e.stopPropagation();
-            setCurrentIndex(0);
+            setCurrentIndex(0 + offset);
           }}
           className={`h-1.5 transition-all duration-300 rounded-full ${
-            currentIndex === 0 ? "w-5 bg-amber-400" : "w-1.5 bg-white/60 hover:bg-white"
+            currentIndex === 0 + offset ? "w-5 bg-amber-400" : "w-1.5 bg-white/60 hover:bg-white"
           }`}
           aria-label="Go to Food banner"
         />
         <button
           onClick={(e) => {
             e.stopPropagation();
-            setCurrentIndex(1);
+            setCurrentIndex(1 + offset);
           }}
           className={`h-1.5 transition-all duration-300 rounded-full ${
-            currentIndex === 1 ? "w-5 bg-amber-400" : "w-1.5 bg-white/60 hover:bg-white"
+            currentIndex === 1 + offset ? "w-5 bg-amber-400" : "w-1.5 bg-white/60 hover:bg-white"
           }`}
           aria-label="Go to Repairs & Technician banner"
         />
         <button
           onClick={(e) => {
             e.stopPropagation();
-            setCurrentIndex(2);
+            setCurrentIndex(2 + offset);
           }}
           className={`h-1.5 transition-all duration-300 rounded-full ${
-            currentIndex === 2 ? "w-5 bg-amber-400" : "w-1.5 bg-white/60 hover:bg-white"
+            currentIndex === 2 + offset ? "w-5 bg-amber-400" : "w-1.5 bg-white/60 hover:bg-white"
           }`}
           aria-label="Go to Beauty & Salon banner"
         />
