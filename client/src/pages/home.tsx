@@ -29,6 +29,8 @@ import { LocalFavourites } from "@/components/restaurants/LocalFavourites";
 import { useDeliveryEstimate } from "@/hooks/use-delivery-address";
 import { formatDistance } from "@/lib/location";
 import { FAST_DELIVERY_MINUTES } from "@shared/fast-delivery";
+import CoinBalanceChip from "@/components/coins/CoinBalanceChip";
+import ExpressCoin from "@/components/coins/ExpressCoin";
 
 const services = [
   { name: "Food", slug: "restaurants", icon: UtensilsCrossed, tone: "bg-orange-50 text-orange-600" },
@@ -253,6 +255,7 @@ export default function Home() {
             </span>
           </div>
           <div className="flex items-center gap-1">
+            {user && <CoinBalanceChip className="mr-0.5" />}
             <Button variant="ghost" size="icon" className="h-8 w-8 sm:h-9 sm:w-9 rounded-lg text-white hover:bg-white/10 hover:text-white" onClick={() => navigate("/notifications")} aria-label="Notifications"><Bell className="h-4 w-4" /></Button>
             
             <Sheet>
@@ -269,6 +272,9 @@ export default function Home() {
                       <p className="text-sm text-muted-foreground">{user.email}</p>
                     </SheetHeader>
                     <div className="flex flex-col gap-1 mt-6">
+                      <Button variant="ghost" className="justify-start font-medium" onClick={() => navigate("/coins")}>
+                        <ExpressCoin size={20} className="mr-3" /> Express Coins
+                      </Button>
                       <Button variant="ghost" className="justify-start font-medium" onClick={() => navigate("/wishlist")}>
                         <Heart className="mr-3 h-5 w-5 text-slate-500" /> Your Wishlist
                       </Button>

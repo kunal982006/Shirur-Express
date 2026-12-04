@@ -18,7 +18,7 @@ import {
   priceOrder, round2, type CouponRules, type OrderPricing, type OrderScope,
 } from "@shared/coupons";
 
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Executor = typeof db | Tx;
 type CommerceOrderType = "grocery" | "restaurant" | "street_food";
 
@@ -141,6 +141,34 @@ export function couponCodeFrom(body: any): string | null {
 }
 
 /**
+ * Inside an order's transaction: locks the coupon (so orders using it are placed one at a
+ * time) and checks it. Throws CouponError when it can't be used, or gives nothing off.
+ */
+export async function lockAndCheckCoupon(tx: Tx, rawCode: string, userId: string, scope: OrderScope, subtotal: number) {
+  const code = normalizeCouponCode(rawCode);
+  await tx.execute(sql`SELECT id FROM coupons WHERE code = ${code} FOR UPDATE`);
+  const [coupon] = await tx.select().from(coupons).where(eq(coupons.code, code));
+  const rules = await checkCoupon(tx, coupon, userId, scope, subtotal);
+  if (priceOrder(subtotal, rules).discount <= 0) throw new CouponError("This coupon gives no discount on this order.");
+  return { coupon: coupon!, code, rules };
+}
+
+/** Inside an order's transaction: records that the coupon was used on the order. */
+export async function recordCouponUse(tx: Tx, opts: {
+  coupon: Coupon; code: string; userId: string; orderType: CommerceOrderType; orderId: string; discount: number;
+}) {
+  await tx.insert(couponRedemptions).values({
+    couponId: opts.coupon.id,
+    code: opts.code,
+    userId: opts.userId,
+    orderType: opts.orderType,
+    orderId: opts.orderId,
+    discountAmount: opts.discount.toFixed(2),
+  });
+  console.log(`[Coupon] ${opts.code} used on ${opts.orderType} order ${opts.orderId}: -₹${opts.discount}`);
+}
+
+/**
  * Checks the coupon, prices the order, saves the order (insertOrder) and records the use,
  * all in one transaction. Throws CouponError when the coupon can't be used.
  */
@@ -152,25 +180,11 @@ export async function placeOrderWithCoupon<T extends { id: string }>(opts: {
   subtotal: number;
   insertOrder: (tx: Tx, pricing: OrderPricing, couponCode: string) => Promise<T>;
 }): Promise<{ order: T; pricing: OrderPricing }> {
-  const code = normalizeCouponCode(opts.code);
   return db.transaction(async (tx) => {
-    // Lock the coupon so orders using it are placed one at a time.
-    await tx.execute(sql`SELECT id FROM coupons WHERE code = ${code} FOR UPDATE`);
-    const [coupon] = await tx.select().from(coupons).where(eq(coupons.code, code));
-    const rules = await checkCoupon(tx, coupon, opts.userId, opts.scope, opts.subtotal);
+    const { coupon, code, rules } = await lockAndCheckCoupon(tx, opts.code, opts.userId, opts.scope, opts.subtotal);
     const pricing = priceOrder(opts.subtotal, rules);
-    if (pricing.discount <= 0) throw new CouponError("This coupon gives no discount on this order.");
-
     const order = await opts.insertOrder(tx, pricing, code);
-    await tx.insert(couponRedemptions).values({
-      couponId: coupon!.id,
-      code,
-      userId: opts.userId,
-      orderType: opts.orderType,
-      orderId: order.id,
-      discountAmount: pricing.discount.toFixed(2),
-    });
-    console.log(`[Coupon] ${code} used on ${opts.orderType} order ${order.id}: -₹${pricing.discount}`);
+    await recordCouponUse(tx, { coupon, code, userId: opts.userId, orderType: opts.orderType, orderId: order.id, discount: pricing.discount });
     return { order, pricing };
   });
 }

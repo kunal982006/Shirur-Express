@@ -418,3 +418,71 @@ html[data-nav="forward"]::view-transition-new(root) {
 ::view-transition-new(app-bottom-nav) {
   animation: none;
 }
+
+/* ---------- Express Coins ---------- */
+.express-coin--spin {
+  animation: express-coin-spin 2.4s ease-in-out infinite;
+  transform-style: preserve-3d;
+}
+@keyframes express-coin-spin {
+  0%, 55%, 100% { transform: rotateY(0deg); }
+  80% { transform: rotateY(360deg); }
+}
+.express-coin--shine {
+  overflow: hidden;
+  border-radius: 9999px;
+}
+.express-coin--shine::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, 0.85) 50%, transparent 65%);
+  transform: translateX(-120%);
+  animation: express-coin-shine 2.8s ease-in-out infinite;
+}
+@keyframes express-coin-shine {
+  0%, 60% { transform: translateX(-120%); }
+  85%, 100% { transform: translateX(120%); }
+}
+/* Spinning sun-rays behind the big coin in the claim popup */
+.coin-rays {
+  background: repeating-conic-gradient(from 0deg, rgba(253, 224, 71, 0.55) 0deg 10deg, transparent 10deg 30deg);
+  mask-image: radial-gradient(circle, #000 20%, transparent 68%);
+  -webkit-mask-image: radial-gradient(circle, #000 20%, transparent 68%);
+  animation: coin-rays-spin 14s linear infinite;
+}
+@keyframes coin-rays-spin {
+  to { transform: rotate(360deg); }
+}
+/* Light sweep across gold buttons and bars */
+/* Give the element its own `relative` or `absolute` class. (A position here, or a utility
+   class name in this selector, gets copied by Tailwind's @apply and breaks layouts.) */
+.coin-sheen {
+  overflow: hidden;
+}
+.coin-sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.55) 50%, transparent 70%);
+  transform: translateX(-100%);
+  animation: coin-sheen 2.2s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes coin-sheen {
+  0%, 50% { transform: translateX(-100%); }
+  90%, 100% { transform: translateX(100%); }
+}
+@keyframes coin-twinkle {
+  0%, 100% { opacity: 0; transform: scale(0.4) rotate(0deg); }
+  50% { opacity: 1; transform: scale(1) rotate(90deg); }
+}
+.coin-twinkle {
+  animation: coin-twinkle 1.6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .express-coin--spin, .express-coin--shine::after, .coin-rays, .coin-sheen::after, .coin-twinkle {
+    animation: none;
+  }
+}

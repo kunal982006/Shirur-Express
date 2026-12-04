@@ -103,6 +103,7 @@ import AdminCoupons from "@/components/admin/admin-coupons";
 import { ProviderLocationDialog } from "@/components/admin/ProviderLocationDialog";
 import { ProviderPhoneDialog } from "@/components/admin/ProviderPhoneDialog";
 import { deliveryMapsUrl, displayDeliveryAddress } from "@shared/delivery-address";
+import { DELIVERY_FEE } from "@shared/coupons";
 
 // ─── Types ──────────────────────────────────────────────────────────
 
@@ -136,6 +137,7 @@ interface Order {
     scheduledDeliveryTime?: string | null;
     couponCode?: string | null;
     discountAmount?: string | null;
+    coinsRedeemed?: number | null; // Express Coins spent on free delivery
 }
 
 /** The assigned delivery partner's progress on an order, for the admin's order list. */
@@ -1348,7 +1350,13 @@ export default function AdminDashboard() {
                                                 )}
                                                 {o.couponCode && (
                                                     <p className="text-[11px] font-semibold text-pink-300" title="Coupon used on this order">
-                                                        🎟️ {o.couponCode} −₹{parseFloat(o.discountAmount || "0").toFixed(0)}
+                                                        {/* discountAmount also holds the delivery fee paid for with coins */}
+                                                        🎟️ {o.couponCode} −₹{Math.max(0, parseFloat(o.discountAmount || "0") - (o.coinsRedeemed ? DELIVERY_FEE : 0)).toFixed(0)}
+                                                    </p>
+                                                )}
+                                                {!!o.coinsRedeemed && (
+                                                    <p className="text-[11px] font-semibold text-amber-300" title="Customer paid the delivery fee with Express Coins">
+                                                        🪙 Free delivery ({o.coinsRedeemed} coins)
                                                     </p>
                                                 )}
                                                 <p className="text-[11px] text-gray-500 mt-0.5">{timeAgo(o.createdAt)}</p>

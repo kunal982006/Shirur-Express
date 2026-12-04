@@ -179,6 +179,29 @@ export async function checkDatabaseConnection(): Promise<boolean> {
         console.error("❌ [DB] Coupon table setup failed:", couponErr.message);
       }
 
+      // Express Coins: earned on food orders, spent on free delivery.
+      try {
+        await client.query(`
+          CREATE TABLE IF NOT EXISTS coin_transactions (
+            id TEXT PRIMARY KEY,
+            user_id VARCHAR NOT NULL,
+            kind TEXT NOT NULL,
+            coins INTEGER NOT NULL,
+            order_type TEXT NOT NULL,
+            order_id TEXT NOT NULL,
+            claimed_at TIMESTAMPTZ,
+            created_at TIMESTAMPTZ DEFAULT NOW()
+          );
+          CREATE INDEX IF NOT EXISTS idx_coin_transactions_user ON coin_transactions(user_id, created_at);
+          CREATE UNIQUE INDEX IF NOT EXISTS idx_coin_transactions_order ON coin_transactions(order_type, order_id, kind);
+          ALTER TABLE street_food_orders ADD COLUMN IF NOT EXISTS coins_redeemed INTEGER DEFAULT 0;
+          ALTER TABLE restaurant_orders ADD COLUMN IF NOT EXISTS coins_redeemed INTEGER DEFAULT 0;
+        `);
+        console.log("✅ [DB] Express Coins tables ensured.");
+      } catch (coinErr: any) {
+        console.error("❌ [DB] Express Coins table setup failed:", coinErr.message);
+      }
+
       // 20-minute delivery: ready_at records when an order's food was ready. A trigger sets it
       // whichever way the order gets there (shop taps Ready, admin, rider picks it up), so every
       // code path is covered. Taking a rider off an order (assigned → ready_for_pickup, no rider)

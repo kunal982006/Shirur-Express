@@ -1,6 +1,7 @@
 import { registerAnalyticsRoutes } from "./analytics-routes";
 import { registerBillRoutes } from "./bill-routes";
 import { CouponError, couponCodeFrom, itemsSubtotal, placeOrderWithCoupon, registerCouponRoutes } from "./coupon-routes";
+import { CoinError, placeFoodOrder, recordCoinEarning, registerCoinRoutes } from "./coin-routes";
 import { isAddOnCategory, ADD_ON_ONLY_MESSAGE } from "@shared/add-ons";
 import { isCallRequest } from "@shared/call-request";
 import { registerReviewPromptRoutes } from "./review-prompt";
@@ -540,19 +541,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // For online payment, create with 'payment_pending' status so it doesn't show in admin/provider panels
       const initialStatus = orderData.paymentMethod === 'online' ? 'payment_pending' : 'pending';
+      // With a coupon or coins the server prices the order; otherwise it keeps the checkout's total.
       const couponCode = couponCodeFrom(req.body);
-      const order = couponCode
-        ? (await placeOrderWithCoupon({
-            code: couponCode, userId, scope: "food", orderType: "street_food", subtotal: itemsSubtotal(orderData.items),
-            insertOrder: async (tx, pricing, code) => {
-              const [created] = await tx.insert(streetFoodOrders).values({
-                ...(orderWithRunner as any), userId, status: initialStatus,
-                totalAmount: pricing.total.toFixed(2), couponCode: code, discountAmount: pricing.discount.toFixed(2),
-              }).returning();
-              return created;
-            },
-          })).order
-        : await storage.createStreetFoodOrder({ ...orderWithRunner, userId, status: initialStatus } as any);
+      const useCoins = req.body?.useCoins === true;
+      const subtotal = itemsSubtotal(orderData.items);
+      let itemDiscount = 0;
+      let order;
+      if (couponCode || useCoins) {
+        const placed = await placeFoodOrder({
+          userId, orderType: "street_food", subtotal, couponCode, useCoins,
+          insertOrder: async (tx, pricing, extras) => {
+            const [created] = await tx.insert(streetFoodOrders).values({
+              ...(orderWithRunner as any), userId, status: initialStatus,
+              totalAmount: pricing.total.toFixed(2), couponCode: extras.couponCode, discountAmount: pricing.discount.toFixed(2),
+              coinsRedeemed: extras.coinsRedeemed,
+            }).returning();
+            return created;
+          },
+        });
+        order = placed.order;
+        itemDiscount = placed.pricing.itemDiscount;
+      } else {
+        order = await storage.createStreetFoodOrder({ ...orderWithRunner, userId, status: initialStatus } as any);
+      }
+      await recordCoinEarning("street_food", { id: order.id, userId }, { subtotal, itemDiscount });
       console.log("Created Street Food Order:", order); // DEBUG LOG
       apiCache.delete('food_collections'); // counters pick up the new order on the next fetch
 
@@ -563,7 +575,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       res.status(201).json(order);
     } catch (error: any) {
-      if (error instanceof CouponError) return res.status(400).json({ code: error.code, message: error.message });
+      if (error instanceof CouponError || error instanceof CoinError) return res.status(400).json({ code: error.code, message: error.message });
       // FIXED: Safe error logging to prevent crash
       console.error("Create street food order error:", error instanceof Error ? error.message : String(error));
       res.status(400).json({ message: error.message || "Error creating order" });
@@ -3142,19 +3154,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // For online payment, create with 'payment_pending' status so it doesn't show in admin/provider panels
       const initialStatus = orderData.paymentMethod === 'online' ? 'payment_pending' : 'pending';
+      // With a coupon or coins the server prices the order; otherwise it keeps the checkout's total.
       const couponCode = couponCodeFrom(req.body);
-      const order = couponCode
-        ? (await placeOrderWithCoupon({
-            code: couponCode, userId, scope: "food", orderType: "restaurant", subtotal: itemsSubtotal(orderData.items),
-            insertOrder: async (tx, pricing, code) => {
-              const [created] = await tx.insert(restaurantOrders).values({
-                ...(orderData as any), userId, status: initialStatus,
-                totalAmount: pricing.total.toFixed(2), couponCode: code, discountAmount: pricing.discount.toFixed(2),
-              }).returning();
-              return created;
-            },
-          })).order
-        : await storage.createRestaurantOrder({ ...orderData, userId, status: initialStatus } as any);
+      const useCoins = req.body?.useCoins === true;
+      const subtotal = itemsSubtotal(orderData.items);
+      let itemDiscount = 0;
+      let order;
+      if (couponCode || useCoins) {
+        const placed = await placeFoodOrder({
+          userId, orderType: "restaurant", subtotal, couponCode, useCoins,
+          insertOrder: async (tx, pricing, extras) => {
+            const [created] = await tx.insert(restaurantOrders).values({
+              ...(orderData as any), userId, status: initialStatus,
+              totalAmount: pricing.total.toFixed(2), couponCode: extras.couponCode, discountAmount: pricing.discount.toFixed(2),
+              coinsRedeemed: extras.coinsRedeemed,
+            }).returning();
+            return created;
+          },
+        });
+        order = placed.order;
+        itemDiscount = placed.pricing.itemDiscount;
+      } else {
+        order = await storage.createRestaurantOrder({ ...orderData, userId, status: initialStatus } as any);
+      }
+      await recordCoinEarning("restaurant", { id: order.id, userId }, { subtotal, itemDiscount });
       console.log("Created Restaurant Order:", order);
       apiCache.delete('food_collections'); // counters pick up the new order on the next fetch
 
@@ -3164,7 +3187,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       res.status(201).json(order);
     } catch (error: any) {
-      if (error instanceof CouponError) return res.status(400).json({ code: error.code, message: error.message });
+      if (error instanceof CouponError || error instanceof CoinError) return res.status(400).json({ code: error.code, message: error.message });
       console.error("Create restaurant order error:", error);
       res.status(400).json({ message: error.message || "Error creating restaurant order" });
     }
@@ -4472,6 +4495,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           totalAmount: streetFoodOrders.totalAmount,
           couponCode: streetFoodOrders.couponCode,
           discountAmount: streetFoodOrders.discountAmount,
+          coinsRedeemed: streetFoodOrders.coinsRedeemed,
           deliveryAddress: streetFoodOrders.deliveryAddress,
           createdAt: streetFoodOrders.createdAt,
           items: streetFoodOrders.items,
@@ -4502,6 +4526,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           totalAmount: restaurantOrders.totalAmount,
           couponCode: restaurantOrders.couponCode,
           discountAmount: restaurantOrders.discountAmount,
+          coinsRedeemed: restaurantOrders.coinsRedeemed,
           deliveryAddress: restaurantOrders.deliveryAddress,
           createdAt: restaurantOrders.createdAt,
           items: restaurantOrders.items,
@@ -7050,6 +7075,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerSettlementRoutes(app, { isAdmin, isDeliveryPartner });
   registerReviewPromptRoutes(app, isLoggedIn as any);
   registerCouponRoutes(app, isLoggedIn, isAdmin);
+  registerCoinRoutes(app, isLoggedIn);
 
   return httpServer;
 }
