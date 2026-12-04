@@ -2,13 +2,14 @@ import React, { useState, useEffect, useRef } from "react";
 import { useLocation } from "wouter";
 import { isEkadashiLive } from "@shared/ekadashi";
 
-// Ekadashi slide: menu photos of Sabudana Khichadi (big), Sabudana Vada, Lassi and Watermelon Juice.
-const EKADASHI_PHOTO = (path: string) => `https://res.cloudinary.com/mlijtrrb/image/upload/w_240,h_240,c_fill,q_auto,f_auto/${path}`;
+// Ekadashi slide: Shirur Express menu photos, picked by what they show: sabudana khichadi on a
+// thali (big), lassi in a copper glass, pomegranate juice and mosambi juice.
+const EKADASHI_PHOTO = (path: string) => `https://res.cloudinary.com/mlijtrrb/image/upload/w_260,h_260,c_fill,q_auto,f_auto/${path}`;
 const EKADASHI_PHOTOS = [
-  { src: EKADASHI_PHOTO("v1789733843/f3zo8axqapit00c9pnpc"), className: "left-[26%] top-[4%] z-20 h-[64px] w-[64px] sm:h-[88px] sm:w-[88px]" },   // khichdi
-  { src: EKADASHI_PHOTO("v1789578778/cji0vkztvkxfodg52s10"), className: "left-0 top-0 z-10 h-[38px] w-[38px] sm:h-[52px] sm:w-[52px]" },             // vada
-  { src: EKADASHI_PHOTO("v1789733833/dqo1y3bznkus63qc1hm1"), className: "right-0 top-[2%] z-10 h-[40px] w-[40px] sm:h-[54px] sm:w-[54px]" },         // lassi
-  { src: EKADASHI_PHOTO("v1789733789/oswixkgzacjhg0w8aps1"), className: "bottom-[2%] left-0 z-30 h-[42px] w-[42px] sm:h-[58px] sm:w-[58px]" },        // watermelon juice
+  { src: EKADASHI_PHOTO("v1789578778/cji0vkztvkxfodg52s10"), className: "left-[26%] top-[4%] z-20 h-[64px] w-[64px] sm:h-[88px] sm:w-[88px]" },   // sabudana khichadi
+  { src: EKADASHI_PHOTO("v1789733833/dqo1y3bznkus63qc1hm1"), className: "left-0 top-0 z-10 h-[40px] w-[40px] sm:h-[54px] sm:w-[54px]" },             // lassi
+  { src: EKADASHI_PHOTO("v1789578651/u8tsw7hbm4spjcxrkgfm"), className: "right-0 top-[2%] z-10 h-[40px] w-[40px] sm:h-[54px] sm:w-[54px]" },         // pomegranate juice
+  { src: EKADASHI_PHOTO("v1789579379/wufxntk9nsqntvspa6dx"), className: "bottom-[2%] left-0 z-30 h-[42px] w-[42px] sm:h-[58px] sm:w-[58px]" },        // mosambi juice
 ];
 
 export function HeroPromoCarousel() {

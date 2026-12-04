@@ -299,6 +299,21 @@ async function restaurantPricesCardPlus12() {
   console.log(`[data-migration] Restaurant prices card +15% -> +12%: ${result.rowCount} dishes lowered`);
 }
 
+// Sadguru: "Sabudana Khichadi" showed a photo of parathas. It gets the sabudana khichadi photo
+// (the one on its "Sabudana Vada"). Only changed if it still has the paratha photo.
+async function fixSadguruKhichadiPhoto() {
+  const KHICHADI_ID = "z74u9opv6qfecvrmbycb0fwj";
+  const PARATHA_PHOTO = "f3zo8axqapit00c9pnpc";
+  const KHICHADI_PHOTO = "https://res.cloudinary.com/mlijtrrb/image/upload/f_auto,q_auto,c_limit,w_500/v1789578778/cji0vkztvkxfodg52s10.png";
+  const [item] = await db.select().from(restaurantMenuItems).where(eq(restaurantMenuItems.id, KHICHADI_ID));
+  if (!item || !(item.imageUrl || "").includes(PARATHA_PHOTO)) {
+    console.log("[data-migration] Sadguru khichadi photo already changed, skipping");
+    return;
+  }
+  await db.update(restaurantMenuItems).set({ imageUrl: KHICHADI_PHOTO }).where(eq(restaurantMenuItems.id, KHICHADI_ID));
+  console.log("[data-migration] Sadguru Sabudana Khichadi now shows the khichadi photo");
+}
+
 const MIGRATIONS: Migration[] = [
   { name: "2026-11-rudra-new-menu-card-plus-15pct", run: updateRudraMenu },
   // Applied again (Nov 21): the live menu didn't match the card. Makes it exactly the card +15%.
@@ -308,6 +323,7 @@ const MIGRATIONS: Migration[] = [
   { name: "2026-12-biryani-king-full-popular", run: markBiryaniKingFullPopular },
   { name: "2026-12-biryani-king-descriptions", run: describeBiryaniKingMenu },
   { name: "2026-12-03-main-branch-logout-all-devices", run: logoutMainBranchEverywhere },
+  { name: "2026-12-04-sadguru-khichadi-photo", run: fixSadguruKhichadiPhoto },
   { name: "2026-12-04-restaurant-prices-card-plus-12pct", run: restaurantPricesCardPlus12 },
 ];
 
