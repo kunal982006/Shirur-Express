@@ -1064,6 +1064,10 @@ export class DatabaseStorage implements IStorage {
       userId: order.userId,
       providerId: order.providerId, // NAYA FIELD
       paymentMethod: order.paymentMethod, // NEW FIX
+      // Online orders start as "payment_pending"; without it the payment step refuses the order.
+      ...((order as any).status ? { status: (order as any).status as string } : {}),
+      deliveryMode: order.deliveryMode,
+      scheduledDeliveryTime: order.scheduledDeliveryTime,
     };
     const [newOrder] = await db
       .insert(groceryOrders)

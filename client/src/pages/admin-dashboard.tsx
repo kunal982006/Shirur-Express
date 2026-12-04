@@ -68,9 +68,9 @@ import {
     UserPlus,
     Eye,
     EyeOff,
-    Smartphone,
     Bike,
     Wallet,
+    TicketPercent,
 } from "lucide-react";
 
 import { AdminPromotions } from "@/components/admin-promotions";
@@ -99,6 +99,7 @@ import AdminPhoneListings from "@/components/admin/admin-phone-listings";
 import AdminUserAnalytics from "@/components/admin/admin-user-analytics";
 import AdminRestaurantPricing from "@/components/admin/admin-restaurant-pricing";
 import AdminRiderSettlements from "@/components/admin/admin-rider-settlements";
+import AdminCoupons from "@/components/admin/admin-coupons";
 import { ProviderLocationDialog } from "@/components/admin/ProviderLocationDialog";
 import { ProviderPhoneDialog } from "@/components/admin/ProviderPhoneDialog";
 import { deliveryMapsUrl, displayDeliveryAddress } from "@shared/delivery-address";
@@ -133,6 +134,8 @@ interface Order {
     paymentMethod?: string | null;
     deliveryMode?: string | null;
     scheduledDeliveryTime?: string | null;
+    couponCode?: string | null;
+    discountAmount?: string | null;
 }
 
 /** The assigned delivery partner's progress on an order, for the admin's order list. */
@@ -177,6 +180,8 @@ interface Provider {
     reviewCount: number | null;
     isVerified: boolean | null;
     isAvailable: boolean | null;
+    isPopular?: boolean | null;
+    profileImageUrl?: string | null;
     createdAt: string | null;
 }
 
@@ -295,7 +300,7 @@ export default function AdminDashboard() {
     const [, setLocation] = useLocation();
     const { toast } = useToast();
     const queryClient = useQueryClient(); // ADDED
-    const [activeTab, setActiveTab] = useState<"overview" | "analytics" | "orders" | "bookings" | "providers" | "users" | "broadcast" | "featured" | "street_food" | "promotions" | "display_order" | "properties" | "phone_listings" | "restaurant_pricing" | "rider_settlements">(
+    const [activeTab, setActiveTab] = useState<"overview" | "analytics" | "orders" | "bookings" | "providers" | "users" | "broadcast" | "featured" | "street_food" | "promotions" | "display_order" | "properties" | "phone_listings" | "restaurant_pricing" | "rider_settlements" | "coupons">(
         user?.username === "streetfood_admin" ? "street_food" : "overview"
     );
 
@@ -306,7 +311,7 @@ export default function AdminDashboard() {
     const [searchQuery, setSearchQuery] = useState("");
 
     // Featured Tab State
-    const [featuredType, setFeaturedType] = useState<"restaurant" | "cake">("restaurant");
+    const [featuredType, setFeaturedType] = useState<"restaurant" | "cake" | "street_food_vendor">("restaurant");
     const [featuredSearch, setFeaturedSearch] = useState("");
     const [broadcastAudience, setBroadcastAudience] = useState("everyone");
     const [broadcastTitle, setBroadcastTitle] = useState("");
@@ -768,6 +773,7 @@ export default function AdminDashboard() {
         { id: "featured", label: "Featured", icon: Star },
         { id: "restaurant_pricing", label: "⚡ Restaurant Pricing", icon: UtensilsCrossed },
         { id: "rider_settlements", label: "Rider Settlements", icon: Wallet },
+        { id: "coupons", label: "Coupons", icon: TicketPercent },
         { id: "properties", label: "Properties", icon: Home },
         { id: "phone_listings", label: "Phone Listings", icon: Smartphone },
         { id: "street_food", label: "Street Food", icon: Sandwich },
@@ -1145,7 +1151,7 @@ export default function AdminDashboard() {
                 )}
 
                 {/* ═══ NON-OVERVIEW TABS: Search Bar (Exclude Broadcast and Featured) ═══ */}
-                {activeTab !== "overview" && activeTab !== "broadcast" && activeTab !== "featured" && activeTab !== "street_food" && activeTab !== "display_order" && activeTab !== "promotions" && activeTab !== "analytics" && activeTab !== "rider_settlements" && activeTab !== "restaurant_pricing" && (
+                {activeTab !== "overview" && activeTab !== "broadcast" && activeTab !== "featured" && activeTab !== "street_food" && activeTab !== "display_order" && activeTab !== "promotions" && activeTab !== "analytics" && activeTab !== "rider_settlements" && activeTab !== "restaurant_pricing" && activeTab !== "coupons" && (
                     <div className="relative max-w-5xl mx-auto mb-6">
                         <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
                         <input
@@ -1338,6 +1344,11 @@ export default function AdminDashboard() {
                                                                 <span className="text-amber-300">₹{o.settlement.restaurantBill.toFixed(0)}{o.settlement.missingPrices > 0 ? "+" : ""}</span>
                                                             </>
                                                         )}
+                                                    </p>
+                                                )}
+                                                {o.couponCode && (
+                                                    <p className="text-[11px] font-semibold text-pink-300" title="Coupon used on this order">
+                                                        🎟️ {o.couponCode} −₹{parseFloat(o.discountAmount || "0").toFixed(0)}
                                                     </p>
                                                 )}
                                                 <p className="text-[11px] text-gray-500 mt-0.5">{timeAgo(o.createdAt)}</p>
@@ -2583,6 +2594,7 @@ export default function AdminDashboard() {
                 )}
 
                 {activeTab === "rider_settlements" && <AdminRiderSettlements />}
+                {activeTab === "coupons" && <AdminCoupons />}
 
                 {/* ═══ STREET FOOD TAB ═══ */}
                 {activeTab === "street_food" && (

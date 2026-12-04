@@ -259,6 +259,46 @@ async function logoutMainBranchEverywhere() {
   console.log(`[data-migration] main_branch signed out of ${sessions.rowCount} session(s); notification devices cleared`);
 }
 
+// ---------------------------------------------------------------------------
+// Dec 2026: restaurant prices go from menu card +15% to menu card +12%.
+// - Dish with a menu card price (menu_item_restaurant_prices): card x 1.12.
+// - Dish without one: its price is taken to be card +15%, so price / 1.15 x 1.12.
+// Rounded to the whole rupee. A price is only ever lowered, never raised (dishes
+// already at +10% or at card price stay as they are). Left out: Biryani King and
+// Yash Biryani (own markups), and dishes without a card price in Ganga Grand and
+// Abhiruchi (their markups are mixed). Street food is not included. What Shirur
+// Express pays the restaurants is not changed.
+// ---------------------------------------------------------------------------
+const CARD_PLUS_12_PLAN_SQL = `
+  WITH card AS (
+    SELECT DISTINCT ON (item_id) item_id, restaurant_price AS card
+    FROM menu_item_restaurant_prices
+    WHERE effective_from <= now()
+    ORDER BY item_id, effective_from DESC
+  ),
+  plan AS (
+    SELECT m.id, m.provider_id, m.price AS old_price, COALESCE(c.card > 0, false) AS from_card,
+      CASE WHEN c.card > 0 THEN GREATEST(1, ROUND(c.card * 1.12))
+           ELSE GREATEST(1, ROUND(m.price / 1.15 * 1.12)) END AS new_price
+    FROM restaurant_menu_items m
+    JOIN service_providers sp ON sp.id = m.provider_id
+    LEFT JOIN card c ON c.item_id = m.id
+    WHERE m.price > 0
+      AND m.provider_id NOT IN ('wa9xz5qu39gynck3nv4t448a', 'g8o1gj9mx1pg8xshkcwu5vkj') -- Biryani King, Yash Biryani
+      AND (c.card > 0 OR m.provider_id NOT IN ('s7f2xhvq5tdzcpoi89stmdjq', 'bqmtxfria70cy3eze4ls88qt')) -- Ganga Grand, Abhiruchi
+  )
+  SELECT * FROM plan WHERE new_price < old_price
+`;
+
+async function restaurantPricesCardPlus12() {
+  const result = await pool.query(
+    `UPDATE restaurant_menu_items m SET price = p.new_price
+     FROM (${CARD_PLUS_12_PLAN_SQL}) p
+     WHERE m.id = p.id`,
+  );
+  console.log(`[data-migration] Restaurant prices card +15% -> +12%: ${result.rowCount} dishes lowered`);
+}
+
 const MIGRATIONS: Migration[] = [
   { name: "2026-11-rudra-new-menu-card-plus-15pct", run: updateRudraMenu },
   // Applied again (Nov 21): the live menu didn't match the card. Makes it exactly the card +15%.
@@ -268,6 +308,7 @@ const MIGRATIONS: Migration[] = [
   { name: "2026-12-biryani-king-full-popular", run: markBiryaniKingFullPopular },
   { name: "2026-12-biryani-king-descriptions", run: describeBiryaniKingMenu },
   { name: "2026-12-03-main-branch-logout-all-devices", run: logoutMainBranchEverywhere },
+  { name: "2026-12-04-restaurant-prices-card-plus-12pct", run: restaurantPricesCardPlus12 },
 ];
 
 export async function runDataMigrations() {
