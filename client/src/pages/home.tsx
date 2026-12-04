@@ -108,6 +108,14 @@ function QuantityControl({ item, add, update }: { item: any; add: () => void; up
 const FALLBACK_FOOD_IMAGE = "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=500&auto=format&fit=crop&q=60";
 const FALLBACK_PLACE_IMAGE = "https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=500&auto=format&fit=crop&q=60";
 
+// Ekadashi banner rows, in this order.
+const EKADASHI_GROUPS = [
+  { key: "food", title: "🍽️ उपवासाचे पदार्थ" },
+  { key: "lassi", title: "🥛 लस्सी व ताक" },
+  { key: "juice", title: "🍹 फळांचे ज्यूस" },
+  { key: "shake", title: "🥤 मिल्क शेक व मस्तानी" },
+];
+
 function ProductCard({ item, onOpen, onAdd, onUpdate }: { item: any; onOpen: () => void; onAdd: () => void; onUpdate: (change: number) => void }) {
   return (
     <article className="app-product-card" onClick={onOpen}>
@@ -384,20 +392,27 @@ export default function Home() {
                 <p className="text-[11px] font-medium opacity-95">साबुदाणा खिचडी, वडा, लस्सी, ताक, फळांचे ज्यूस · फक्त आज रात्री ९ पर्यंत</p>
               </div>
             </div>
-            <div className="px-1 pb-1">
-              <HorizontalScrollList
-                title="उपवास स्पेशल"
-                items={ekadashi!.items}
-                isLoading={false}
-                renderItem={(item: any) => (
-                  <ProductCard
-                    item={item}
-                    onOpen={() => navigate(`/restaurants/${item.providerId}?item=${item.id}`)}
-                    onAdd={() => addProduct(item, "restaurant")}
-                    onUpdate={(change) => updateQuantity(item.id, change)}
+            <div className="space-y-1 px-1 pb-1">
+              {EKADASHI_GROUPS.map(({ key, title }) => {
+                const items = ekadashi!.items.filter((item: any) => (item.group || "food") === key);
+                if (!items.length) return null;
+                return (
+                  <HorizontalScrollList
+                    key={key}
+                    title={title}
+                    items={items}
+                    isLoading={false}
+                    renderItem={(item: any) => (
+                      <ProductCard
+                        item={item}
+                        onOpen={() => navigate(`/restaurants/${item.providerId}?item=${item.id}`)}
+                        onAdd={() => addProduct(item, "restaurant")}
+                        onUpdate={(change) => updateQuantity(item.id, change)}
+                      />
+                    )}
                   />
-                )}
-              />
+                );
+              })}
             </div>
           </section>
         )}

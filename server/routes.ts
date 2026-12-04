@@ -2104,6 +2104,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // until 9 pm IST. After that the list is empty and the banner disappears by itself.
   const EKADASHI_ENDS_AT = new Date("2026-12-04T21:00:00+05:30").getTime();
   const EKADASHI_ITEM_IDS = ["u21owku79lh7vn8pih3mmoqb", "z74u9opv6qfecvrmbycb0fwj", "t7lllatpi9hxhp1neio9it5r", "spk3yydghfjgcvykwwqudeua", "zslyyf47ytlhpxa7p5xfp6di", "qxnexsstpec7upfe8gm3x260", "cp6t2ssrfcha1tmiiuj78uk1", "yd6ag2jippngiixshes77sow", "tv51cpamg0fswuulrjsepxwg", "mvbb0lbc6jjt0orohf1af2iz", "e9397e81-7ec6-4938-ad69-f2954c72972d", "c783c84c-98b5-46c1-a3b4-ae2c6506c4c4", "nsk70mn7u2nof8dbsxm4mt15", "c7d0gqknye69uqcqedvpxzpf", "tvflxpwl7jthz68pfzmpmpdo", "i3nejj7rb5cys7lq35rpqizn", "kxhbo380sklxufrugln5k10h", "xdmlkhlme9ypd0qsixsv86bb", "gx567pgjjdi4w94g38gibcuy"];
+  // Rows on the banner: fasting food, lassi & taak, fruit juices, milkshakes & mastani.
+  const EKADASHI_GROUP: Record<string, string> = {"u21owku79lh7vn8pih3mmoqb": "food", "z74u9opv6qfecvrmbycb0fwj": "food", "xdmlkhlme9ypd0qsixsv86bb": "food", "t7lllatpi9hxhp1neio9it5r": "lassi", "spk3yydghfjgcvykwwqudeua": "lassi", "cp6t2ssrfcha1tmiiuj78uk1": "lassi", "nsk70mn7u2nof8dbsxm4mt15": "lassi", "gx567pgjjdi4w94g38gibcuy": "lassi", "zslyyf47ytlhpxa7p5xfp6di": "juice", "yd6ag2jippngiixshes77sow": "juice", "e9397e81-7ec6-4938-ad69-f2954c72972d": "juice", "c783c84c-98b5-46c1-a3b4-ae2c6506c4c4": "juice", "c7d0gqknye69uqcqedvpxzpf": "juice", "qxnexsstpec7upfe8gm3x260": "shake", "tv51cpamg0fswuulrjsepxwg": "shake", "mvbb0lbc6jjt0orohf1af2iz": "shake", "tvflxpwl7jthz68pfzmpmpdo": "shake", "i3nejj7rb5cys7lq35rpqizn": "shake", "kxhbo380sklxufrugln5k10h": "shake"};
   app.get("/api/ekadashi-specials", async (_req: Request, res: Response) => {
     try {
       if (Date.now() >= EKADASHI_ENDS_AT) return res.json({ endsAt: EKADASHI_ENDS_AT, items: [] });
@@ -2116,6 +2118,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         .map((r: any) => ({
           id: r.id,
           itemType: "restaurant",
+          group: EKADASHI_GROUP[r.id] || "food",
           name: r.name,
           price: r.price,
           description: r.description,
