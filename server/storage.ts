@@ -2121,6 +2121,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getOrderTrackingInfo(orderId: string, userId: string): Promise<any> {
+    let orderType = "restaurant";
     let order: any = await db.query.restaurantOrders.findFirst({
       where: and(
         eq(restaurantOrders.id, orderId),
@@ -2133,6 +2134,7 @@ export class DatabaseStorage implements IStorage {
     });
 
     if (!order) {
+      orderType = "street_food";
       order = await db.query.streetFoodOrders.findFirst({
         where: and(
           eq(streetFoodOrders.id, orderId),
@@ -2146,6 +2148,7 @@ export class DatabaseStorage implements IStorage {
     }
 
     if (!order) {
+      orderType = "grocery";
       order = await db.query.groceryOrders.findFirst({
         where: and(
           eq(groceryOrders.id, orderId),
@@ -2176,7 +2179,7 @@ export class DatabaseStorage implements IStorage {
     }
 
     return {
-      order,
+      order: { ...order, orderType },
       riderLocation,
       statusTimeline: this.getStatusTimeline(order),
     };
@@ -2187,7 +2190,7 @@ export class DatabaseStorage implements IStorage {
       { key: 'pending', label: 'Order Placed', completed: true, time: order.createdAt },
       { key: 'accepted', label: 'Order Accepted', completed: ['accepted', 'preparing', 'ready_for_pickup', 'assigned', 'out_for_delivery', 'delivered'].includes(order.status || ''), time: null },
       { key: 'preparing', label: 'Preparing', completed: ['preparing', 'ready_for_pickup', 'assigned', 'out_for_delivery', 'delivered'].includes(order.status || ''), time: null },
-      { key: 'ready_for_pickup', label: 'Ready for Pickup', completed: ['ready_for_pickup', 'assigned', 'out_for_delivery', 'delivered'].includes(order.status || ''), time: null },
+      { key: 'ready_for_pickup', label: 'Ready for Pickup', completed: ['ready_for_pickup', 'assigned', 'out_for_delivery', 'delivered'].includes(order.status || ''), time: order.readyAt ?? null },
       { key: 'out_for_delivery', label: 'Out for Delivery', completed: ['out_for_delivery', 'delivered'].includes(order.status || ''), time: order.pickedUpAt },
       { key: 'delivered', label: 'Delivered', completed: order.status === 'delivered', time: order.deliveredAt },
     ];

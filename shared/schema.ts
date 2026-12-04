@@ -661,6 +661,7 @@ export const streetFoodOrders = pgTable("street_food_orders", {
   deliveryOtp: text("delivery_otp"),
   deliveryOtpGeneratedAt: timestamp("delivery_otp_generated_at"),
   riderAcceptedAt: timestamp("rider_accepted_at"),
+  readyAt: timestamp("ready_at"), // When the food was ready (set by a DB trigger); drives the 20-minute countdown
   pickedUpAt: timestamp("picked_up_at"),
   deliveredAt: timestamp("delivered_at"),
   deliveryMode: text("delivery_mode").default("now"), // "now" or "scheduled"
@@ -692,6 +693,7 @@ export const restaurantOrders = pgTable("restaurant_orders", {
   deliveryOtp: text("delivery_otp"),
   deliveryOtpGeneratedAt: timestamp("delivery_otp_generated_at"),
   riderAcceptedAt: timestamp("rider_accepted_at"),
+  readyAt: timestamp("ready_at"), // When the food was ready (set by a DB trigger); drives the 20-minute countdown
   pickedUpAt: timestamp("picked_up_at"),
   deliveredAt: timestamp("delivered_at"),
   deliveryMode: text("delivery_mode").default("now"), // "now" or "scheduled"

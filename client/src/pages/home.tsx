@@ -29,6 +29,7 @@ import { TrendingBanner } from "@/components/restaurants/TrendingBanner";
 import { LocalFavourites } from "@/components/restaurants/LocalFavourites";
 import { useDeliveryEstimate } from "@/hooks/use-delivery-address";
 import { formatDistance } from "@/lib/location";
+import { FAST_DELIVERY_MINUTES } from "@shared/fast-delivery";
 
 const services = [
   { name: "Food", slug: "restaurants", icon: UtensilsCrossed, tone: "bg-orange-50 text-orange-600" },
@@ -254,7 +255,15 @@ export default function Home() {
             <button className="shrink-0" onClick={() => navigate("/")} aria-label="Shirur Express home">
               <img src="/shirur-express-logo.png" alt="" className="h-8 w-8 sm:h-9 sm:w-9 rounded-lg object-cover shadow-sm" />
             </button>
-            <span className="min-w-0"><span className="block truncate text-sm sm:text-[15px] font-extrabold tracking-tight text-white">Shirur Express</span><AddressChip variant="light" className="max-w-full" /></span>
+            <span className="min-w-0">
+              {/* Blinkit / Zomato style: the delivery promise is the headline */}
+              <span className="block truncate text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-white/80">Shirur Express in</span>
+              <span className="flex items-center gap-1 text-[26px] sm:text-[30px] font-black leading-none tracking-tight text-white drop-shadow-sm">
+                <Zap className="h-6 w-6 sm:h-7 sm:w-7 shrink-0 fill-yellow-300 text-yellow-300" aria-hidden />
+                {FAST_DELIVERY_MINUTES} minutes
+              </span>
+              <AddressChip variant="light" className="max-w-full" />
+            </span>
           </div>
           <div className="flex items-center gap-1">
             <Button variant="ghost" size="icon" className="h-8 w-8 sm:h-9 sm:w-9 rounded-lg text-white hover:bg-white/10 hover:text-white" onClick={() => navigate("/notifications")} aria-label="Notifications"><Bell className="h-4 w-4" /></Button>
