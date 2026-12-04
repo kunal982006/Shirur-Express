@@ -377,6 +377,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
     res.status(200).json({ status: "OK", timestamp: new Date() });
   });
 
+  // --- ONE QR FOR BOTH STORES (printed on shop posters: never change this path) ---
+  // iPhone/iPad → App Store, everything else → Play Store.
+  app.get("/get-app", (req, res) => {
+    const ua = String(req.headers["user-agent"] || "");
+    const isApple = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && /Mobile/i.test(ua));
+    res.set("Cache-Control", "no-store");
+    res.redirect(302, isApple
+      ? "https://apps.apple.com/in/app/shirur-express/id6758577647"
+      : "https://play.google.com/store/apps/details?id=com.shirurexpress.app");
+  });
+
   // --- ANDROID APP UPDATE POPUP ---
   // Set these on Render only AFTER that version is live on the Play Store (0 = popup off).
   // latest: older apps see a dismissible popup; min: older apps get a popup without "Later".
