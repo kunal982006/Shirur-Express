@@ -108,14 +108,6 @@ function QuantityControl({ item, add, update }: { item: any; add: () => void; up
 const FALLBACK_FOOD_IMAGE = "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=500&auto=format&fit=crop&q=60";
 const FALLBACK_PLACE_IMAGE = "https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=500&auto=format&fit=crop&q=60";
 
-// Ekadashi banner rows, in this order.
-const EKADASHI_GROUPS = [
-  { key: "food", title: "🍽️ उपवासाचे पदार्थ" },
-  { key: "lassi", title: "🥛 लस्सी व ताक" },
-  { key: "juice", title: "🍹 फळांचे ज्यूस" },
-  { key: "shake", title: "🥤 मिल्क शेक व मस्तानी" },
-];
-
 function ProductCard({ item, onOpen, onAdd, onUpdate }: { item: any; onOpen: () => void; onAdd: () => void; onUpdate: (change: number) => void }) {
   return (
     <article className="app-product-card" onClick={onOpen}>
@@ -216,14 +208,6 @@ export default function Home() {
     }, 250);
     return () => window.clearTimeout(timer);
   }, [query]);
-
-  // Ekadashi banner: fasting dishes until 9 pm today (the server sends nothing after that).
-  const { data: ekadashi } = useQuery<{ endsAt: number; items: any[] }>({
-    queryKey: ["/api/ekadashi-specials"],
-    queryFn: () => api.get("/ekadashi-specials").then((response) => response.data),
-    refetchInterval: 5 * 60 * 1000,
-  });
-  const showEkadashi = !!ekadashi?.items?.length && Date.now() < ekadashi.endsAt;
 
   const { data: popularData, isLoading: isPopularLoading } = useQuery({
     queryKey: ["/api/homepage/popular"],
@@ -378,40 +362,6 @@ export default function Home() {
 
       <main className="mx-auto max-w-6xl space-y-2.5 px-3 pt-2 sm:px-6 sm:pt-3">
         <TrendingBanner />
-
-        {showEkadashi && (
-          <section className="overflow-hidden rounded-2xl border border-orange-200 bg-gradient-to-br from-orange-50 via-amber-50 to-yellow-50">
-            <div className="flex items-center gap-3 bg-gradient-to-r from-orange-500 to-amber-500 px-3.5 py-3 text-white">
-              <span className="text-2xl" aria-hidden>🙏</span>
-              <div className="min-w-0">
-                <p className="text-sm font-extrabold leading-tight sm:text-base">आज एकादशी · उपवासाचे पदार्थ</p>
-                <p className="text-[11px] font-medium opacity-95">साबुदाणा खिचडी, वडा, लस्सी, ताक, फळांचे ज्यूस · फक्त आज रात्री ९ पर्यंत</p>
-              </div>
-            </div>
-            <div className="space-y-1 px-1 pb-1">
-              {EKADASHI_GROUPS.map(({ key, title }) => {
-                const items = ekadashi!.items.filter((item: any) => (item.group || "food") === key);
-                if (!items.length) return null;
-                return (
-                  <HorizontalScrollList
-                    key={key}
-                    title={title}
-                    items={items}
-                    isLoading={false}
-                    renderItem={(item: any) => (
-                      <ProductCard
-                        item={item}
-                        onOpen={() => navigate(`/restaurants/${item.providerId}?item=${item.id}`)}
-                        onAdd={() => addProduct(item, "restaurant")}
-                        onUpdate={(change) => updateQuantity(item.id, change)}
-                      />
-                    )}
-                  />
-                );
-              })}
-            </div>
-          </section>
-        )}
 
         {/* Hero Promo Carousel: Biryani (Restaurants) & HomeCare (Electrician / Technicians) */}
         <HeroPromoCarousel />

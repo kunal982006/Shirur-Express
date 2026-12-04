@@ -9,9 +9,11 @@ import { dishProviderPath, useCollectionCart, type CollectionDish } from "@/comp
 import { useLocation } from "wouter";
 import { useCartStore } from "@/hooks/use-cart-store";
 import { Button } from "@/components/ui/button";
+import { isEkadashiLive } from "@shared/ekadashi";
 
 // Tabs of the Banner Insights view. Lunch and dinner share one list on the server.
 const TABS = [
+    { key: "upvas", label: "🙏 उपवास" }, // Ekadashi only (until 9 pm)
     { key: "all", label: "All" },
     { key: "breakfast", label: "Breakfast" },
     { key: "lunch", label: "Lunch" },
@@ -117,7 +119,7 @@ function BannerInsights({ open, onOpenChange }: { open: boolean; onOpenChange: (
                 </DialogHeader>
 
                 <div className="mt-3 flex shrink-0 gap-2 overflow-x-auto px-5 pb-1 scrollbar-hide">
-                    {TABS.map((t) => (
+                    {TABS.filter((t) => t.key !== "upvas" || isEkadashiLive()).map((t) => (
                         <button
                             key={t.key}
                             type="button"

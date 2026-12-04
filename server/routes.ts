@@ -17,6 +17,7 @@ import multer from 'multer';
 const upload = multer({ storage: multer.memoryStorage() });
 
 import { storage } from "./storage";
+import { EKADASHI_ENDS_AT, EKADASHI_ITEMS, isEkadashiLive } from "@shared/ekadashi";
 import { locationFromMapsLink } from "./maps-link";
 import { arrivalMinutesForOrder, markLiveStatusCapable, pushOrderStatusToCustomer, refreshArrivalTimesForRider } from "./order-status-push";
 import { FOOD_COLLECTIONS, getFoodCollection, getFoodCollectionSlugs, getIstMinutes, isNonVegDish, orderFoodCollectionFeed } from "@shared/food-collections";
@@ -2096,15 +2097,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }));
   };
 
-  // Ekadashi (4 Dec 2026): fasting dishes and fasting-friendly drinks for the home screen banner,
-  // until 9 pm IST. After that the list is empty and the banner disappears by itself.
-  const EKADASHI_ENDS_AT = new Date("2026-12-04T21:00:00+05:30").getTime();
-  const EKADASHI_ITEM_IDS = ["u21owku79lh7vn8pih3mmoqb", "z74u9opv6qfecvrmbycb0fwj", "t7lllatpi9hxhp1neio9it5r", "spk3yydghfjgcvykwwqudeua", "zslyyf47ytlhpxa7p5xfp6di", "qxnexsstpec7upfe8gm3x260", "cp6t2ssrfcha1tmiiuj78uk1", "yd6ag2jippngiixshes77sow", "tv51cpamg0fswuulrjsepxwg", "mvbb0lbc6jjt0orohf1af2iz", "e9397e81-7ec6-4938-ad69-f2954c72972d", "c783c84c-98b5-46c1-a3b4-ae2c6506c4c4", "nsk70mn7u2nof8dbsxm4mt15", "c7d0gqknye69uqcqedvpxzpf", "tvflxpwl7jthz68pfzmpmpdo", "i3nejj7rb5cys7lq35rpqizn", "kxhbo380sklxufrugln5k10h", "xdmlkhlme9ypd0qsixsv86bb", "gx567pgjjdi4w94g38gibcuy"];
-  // Rows on the banner: fasting food, lassi & taak, fruit juices, milkshakes & mastani.
-  const EKADASHI_GROUP: Record<string, string> = {"u21owku79lh7vn8pih3mmoqb": "food", "z74u9opv6qfecvrmbycb0fwj": "food", "xdmlkhlme9ypd0qsixsv86bb": "food", "t7lllatpi9hxhp1neio9it5r": "lassi", "spk3yydghfjgcvykwwqudeua": "lassi", "cp6t2ssrfcha1tmiiuj78uk1": "lassi", "nsk70mn7u2nof8dbsxm4mt15": "lassi", "gx567pgjjdi4w94g38gibcuy": "lassi", "zslyyf47ytlhpxa7p5xfp6di": "juice", "yd6ag2jippngiixshes77sow": "juice", "e9397e81-7ec6-4938-ad69-f2954c72972d": "juice", "c783c84c-98b5-46c1-a3b4-ae2c6506c4c4": "juice", "c7d0gqknye69uqcqedvpxzpf": "juice", "qxnexsstpec7upfe8gm3x260": "shake", "tv51cpamg0fswuulrjsepxwg": "shake", "mvbb0lbc6jjt0orohf1af2iz": "shake", "tvflxpwl7jthz68pfzmpmpdo": "shake", "i3nejj7rb5cys7lq35rpqizn": "shake", "kxhbo380sklxufrugln5k10h": "shake"};
+  // Ekadashi (4 Dec 2026): the fasting list for the Upvas page, until 9 pm IST (see shared/ekadashi.ts).
+  const EKADASHI_ITEM_IDS = EKADASHI_ITEMS.map((item) => item.id);
+  const EKADASHI_GROUP: Record<string, string> = Object.fromEntries(EKADASHI_ITEMS.map((item) => [item.id, item.group]));
   app.get("/api/ekadashi-specials", async (_req: Request, res: Response) => {
     try {
-      if (Date.now() >= EKADASHI_ENDS_AT) return res.json({ endsAt: EKADASHI_ENDS_AT, items: [] });
+      if (!isEkadashiLive()) return res.json({ endsAt: EKADASHI_ENDS_AT, items: [] });
       const rows = await db.query.restaurantMenuItems.findMany({
         where: inArray(restaurantMenuItems.id, EKADASHI_ITEM_IDS),
         with: { provider: true },
@@ -5896,9 +5894,33 @@ export async function registerRoutes(app: Express): Promise<Server> {
     return cards.sort((a, b) => Number(a.price) - Number(b.price) || b.orderCount - a.orderCount);
   };
 
+  // Ekadashi: the fasting list, most-ordered first, with today's figures (until 9 pm IST).
+  const ekadashiInsights = () => {
+    if (!isEkadashiLive()) return [];
+    return EKADASHI_ITEMS
+      .map(({ id, figure }) => {
+        const dish = dishById.get(id);
+        return dish && dish.provider.isAvailable !== false ? { ...dish, orderCount: (dish.orderCount || 0) + figure, badge: "Ekadashi Special" } : null;
+      })
+      .filter(Boolean)
+      .sort((a: any, b: any) => b.orderCount - a.orderCount);
+  };
+
   const getInsights = async (tab: string, diet: string) => {
     const inTab = INSIGHT_TABS[tab] || INSIGHT_TABS.all;
     const grouped = await getFoodCollectionItems();
+    if (tab === "upvas") return diet === "non-veg" ? [] : ekadashiInsights();
+    // Today the fasting dishes lead the "All" list.
+    if ((tab === "all" || !INSIGHT_TABS[tab]) && isEkadashiLive() && diet !== "non-veg") {
+      const fasting = ekadashiInsights();
+      const ids = new Set(fasting.map((dish: any) => dish.id));
+      const rest = (await getRegularInsights(tab, diet, grouped, inTab)).filter((dish: any) => !ids.has(dish.id));
+      return [...fasting, ...rest].slice(0, INSIGHT_SIZE);
+    }
+    return getRegularInsights(tab, diet, grouped, inTab);
+  };
+
+  const getRegularInsights = async (tab: string, diet: string, grouped: Map<string, any[]>, inTab: (slug: string) => boolean) => {
     if (CURATED_TABS.has(tab as OrderingTab) && orderingCards.some((card) => card.tab === tab)) {
       return getCuratedInsights(tab as OrderingTab, diet);
     }
