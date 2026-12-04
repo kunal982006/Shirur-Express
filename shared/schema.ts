@@ -269,6 +269,8 @@ export const groceryOrders = pgTable("grocery_orders", {
   deliveredAt: timestamp("delivered_at"),
   deliveryMode: text("delivery_mode").default("now"), // "now" or "scheduled"
   scheduledDeliveryTime: text("scheduled_delivery_time"), // e.g. "2:00 PM", "Custom: 5:45 PM"
+  couponCode: text("coupon_code"), // Set by the server when a coupon was applied
+  discountAmount: decimal("discount_amount", { precision: 10, scale: 2 }).default("0"), // Coupon discount (items + delivery)
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -663,6 +665,8 @@ export const streetFoodOrders = pgTable("street_food_orders", {
   deliveredAt: timestamp("delivered_at"),
   deliveryMode: text("delivery_mode").default("now"), // "now" or "scheduled"
   scheduledDeliveryTime: text("scheduled_delivery_time"), // e.g. "2:00 PM", "Custom: 5:45 PM"
+  couponCode: text("coupon_code"), // Set by the server when a coupon was applied
+  discountAmount: decimal("discount_amount", { precision: 10, scale: 2 }).default("0"), // Coupon discount (items + delivery)
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -692,6 +696,8 @@ export const restaurantOrders = pgTable("restaurant_orders", {
   deliveredAt: timestamp("delivered_at"),
   deliveryMode: text("delivery_mode").default("now"), // "now" or "scheduled"
   scheduledDeliveryTime: text("scheduled_delivery_time"), // e.g. "2:00 PM", "Custom: 5:45 PM"
+  couponCode: text("coupon_code"), // Set by the server when a coupon was applied
+  discountAmount: decimal("discount_amount", { precision: 10, scale: 2 }).default("0"), // Coupon discount (items + delivery)
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -871,3 +877,46 @@ export const menuItemRestaurantPrices = pgTable("menu_item_restaurant_prices", {
   restaurantPrice: decimal("restaurant_price", { precision: 10, scale: 2 }).notNull(),
   effectiveFrom: timestamp("effective_from").defaultNow().notNull(),
 });
+
+// =========================================
+// COUPONS
+// =========================================
+
+// A discount code customers enter at checkout. Created by the admin.
+export const coupons = pgTable("coupons", {
+  id: text("id").$defaultFn(() => createId()).primaryKey(),
+  code: text("code").notNull().unique(), // Upper case, no spaces
+  description: text("description"),
+  discountType: text("discount_type").notNull().$type<"percent" | "flat" | "free_delivery">(),
+  discountValue: decimal("discount_value", { precision: 10, scale: 2 }).notNull().default("0"),
+  maxDiscount: decimal("max_discount", { precision: 10, scale: 2 }), // Cap for percent coupons
+  minOrderAmount: decimal("min_order_amount", { precision: 10, scale: 2 }).notNull().default("0"),
+  appliesTo: text("applies_to").notNull().default("all").$type<"all" | "food" | "grocery">(),
+  startsAt: timestamp("starts_at", { withTimezone: true }), // null = valid right away
+  endsAt: timestamp("ends_at", { withTimezone: true }), // null = never expires
+  maxTotalUses: integer("max_total_uses"), // null = unlimited; 1 = one-time code
+  maxUsesPerUser: integer("max_uses_per_user"), // null = unlimited
+  firstOrderOnly: boolean("first_order_only").notNull().default(false),
+  isPublic: boolean("is_public").notNull().default(false), // Listed in the checkout's offers
+  isActive: boolean("is_active").notNull().default(true),
+  batchId: text("batch_id"), // Codes generated together share this
+  createdBy: varchar("created_by"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+});
+
+export type Coupon = typeof coupons.$inferSelect;
+
+// One row per order placed with a coupon. A use stops counting once its order is
+// cancelled or declined, so the customer can use the code again.
+export const couponRedemptions = pgTable("coupon_redemptions", {
+  id: text("id").$defaultFn(() => createId()).primaryKey(),
+  couponId: text("coupon_id").notNull(),
+  code: text("code").notNull(),
+  userId: varchar("user_id").notNull(),
+  orderType: text("order_type").notNull(), // grocery, restaurant, street_food
+  orderId: text("order_id").notNull(),
+  discountAmount: decimal("discount_amount", { precision: 10, scale: 2 }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+});
+
+export type CouponRedemption = typeof couponRedemptions.$inferSelect;

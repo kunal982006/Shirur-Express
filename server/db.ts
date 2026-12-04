@@ -131,6 +131,53 @@ export async function checkDatabaseConnection(): Promise<boolean> {
       } catch (trgmErr: any) {
         console.warn("⚠️ [DB] DB schema setup notice:", trgmErr.message);
       }
+
+      // Coupons: own query, so a problem here never stops the setup above.
+      try {
+        await client.query(`
+          CREATE TABLE IF NOT EXISTS coupons (
+            id TEXT PRIMARY KEY,
+            code TEXT NOT NULL UNIQUE,
+            description TEXT,
+            discount_type TEXT NOT NULL,
+            discount_value DECIMAL(10,2) NOT NULL DEFAULT 0,
+            max_discount DECIMAL(10,2),
+            min_order_amount DECIMAL(10,2) NOT NULL DEFAULT 0,
+            applies_to TEXT NOT NULL DEFAULT 'all',
+            starts_at TIMESTAMPTZ,
+            ends_at TIMESTAMPTZ,
+            max_total_uses INTEGER,
+            max_uses_per_user INTEGER,
+            first_order_only BOOLEAN NOT NULL DEFAULT false,
+            is_public BOOLEAN NOT NULL DEFAULT false,
+            is_active BOOLEAN NOT NULL DEFAULT true,
+            batch_id TEXT,
+            created_by VARCHAR,
+            created_at TIMESTAMPTZ DEFAULT NOW()
+          );
+          CREATE TABLE IF NOT EXISTS coupon_redemptions (
+            id TEXT PRIMARY KEY,
+            coupon_id TEXT NOT NULL,
+            code TEXT NOT NULL,
+            user_id VARCHAR NOT NULL,
+            order_type TEXT NOT NULL,
+            order_id TEXT NOT NULL,
+            discount_amount DECIMAL(10,2) NOT NULL,
+            created_at TIMESTAMPTZ DEFAULT NOW()
+          );
+          CREATE INDEX IF NOT EXISTS idx_coupon_redemptions_coupon ON coupon_redemptions(coupon_id, user_id);
+          CREATE UNIQUE INDEX IF NOT EXISTS idx_coupon_redemptions_order ON coupon_redemptions(order_type, order_id);
+          ALTER TABLE grocery_orders ADD COLUMN IF NOT EXISTS coupon_code TEXT;
+          ALTER TABLE grocery_orders ADD COLUMN IF NOT EXISTS discount_amount DECIMAL(10,2) DEFAULT 0;
+          ALTER TABLE street_food_orders ADD COLUMN IF NOT EXISTS coupon_code TEXT;
+          ALTER TABLE street_food_orders ADD COLUMN IF NOT EXISTS discount_amount DECIMAL(10,2) DEFAULT 0;
+          ALTER TABLE restaurant_orders ADD COLUMN IF NOT EXISTS coupon_code TEXT;
+          ALTER TABLE restaurant_orders ADD COLUMN IF NOT EXISTS discount_amount DECIMAL(10,2) DEFAULT 0;
+        `);
+        console.log("✅ [DB] Coupon tables ensured.");
+      } catch (couponErr: any) {
+        console.error("❌ [DB] Coupon table setup failed:", couponErr.message);
+      }
       
       client.release();
 

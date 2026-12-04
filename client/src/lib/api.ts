@@ -19,7 +19,8 @@ api.interceptors.response.use(
   (error) => {
     // Agar server se error message aata hai, toh usko throw karo
     if (error.response && error.response.data && error.response.data.message) {
-      return Promise.reject(new Error(error.response.data.message));
+      // Keep the response so callers can read error codes (e.g. FOOD_PAUSED, COUPON_INVALID).
+      return Promise.reject(Object.assign(new Error(error.response.data.message), { response: error.response }));
     }
     // Warna default error
     return Promise.reject(error);
