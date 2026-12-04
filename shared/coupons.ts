@@ -3,9 +3,9 @@
 // functions, so what the customer sees at checkout is what they are charged.
 
 /** Flat delivery fee on every order. */
-export const DELIVERY_FEE = 30;
+export const DELIVERY_FEE = 20;
 /** Flat convenience fee on every order. */
-export const CONVENIENCE_FEE = 4.99;
+export const CONVENIENCE_FEE = 2;
 
 export const COUPON_DISCOUNT_TYPES = ["percent", "flat", "free_delivery"] as const;
 export type CouponDiscountType = typeof COUPON_DISCOUNT_TYPES[number];

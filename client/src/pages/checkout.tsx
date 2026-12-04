@@ -195,7 +195,7 @@ export default function Checkout() {
   const isBelowMinOrder = isGrocery && subtotal < GROCERY_MIN_ORDER;
   const isCake = items.some(item => item.itemType === 'cake');
 
-  // Flat delivery fee of ₹30 for all orders (a coupon may waive it)
+  // Flat delivery fee (DELIVERY_FEE) for all orders (a coupon may waive it)
   const deliveryFee = pricing.deliveryFee;
 
   // Deliverability Check - DISABLED FOR LAUNCH (no distance limit)
