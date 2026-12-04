@@ -134,30 +134,6 @@ export function itemsSubtotal(items: unknown): number {
   return round2(items.reduce((sum: number, item: any) => sum + (parseFloat(item?.price) || 0) * (Number(item?.quantity) || 1), 0));
 }
 
-/**
- * Orders placed without a coupon keep the total the checkout sent, but never less than
- * what the server prices the items at (delivery, convenience and the small order charge).
- */
-export function totalWithSmallOrderFee(clientTotal: unknown, subtotal: number): string {
-  const floor = priceOrder(subtotal).total;
-  const sent = Number(clientTotal);
-  return round2(Math.max(Number.isFinite(sent) ? sent : 0, floor)).toFixed(2);
-}
-
-/** Same for grocery orders: a raised total is added to the platform fee so the amounts still add up. */
-export function withSmallOrderFee<T extends Record<string, any>>(order: T): T {
-  const subtotal = itemsSubtotal(order.items);
-  const floor = priceOrder(subtotal).total;
-  const sent = Number(order.total);
-  if (Number.isFinite(sent) && sent >= floor) return order;
-  const raised = round2(floor - (Number.isFinite(sent) ? sent : 0));
-  return {
-    ...order,
-    total: floor.toFixed(2),
-    platformFee: round2((Number(order.platformFee) || 0) + raised).toFixed(2),
-  };
-}
-
 /** The coupon code sent with an order, or null. */
 export function couponCodeFrom(body: any): string | null {
   const code = typeof body?.couponCode === "string" ? normalizeCouponCode(body.couponCode) : "";

@@ -6,10 +6,6 @@
 export const DELIVERY_FEE = 20;
 /** Flat convenience fee on every order. */
 export const CONVENIENCE_FEE = 2;
-/** Orders with items worth less than this get the small order handling charge. */
-export const SMALL_ORDER_THRESHOLD = 100;
-/** Small order handling charge, in rupees, on orders below SMALL_ORDER_THRESHOLD. */
-export const SMALL_ORDER_FEE = 10;
 
 export const COUPON_DISCOUNT_TYPES = ["percent", "flat", "free_delivery"] as const;
 export type CouponDiscountType = typeof COUPON_DISCOUNT_TYPES[number];
@@ -38,8 +34,6 @@ export interface OrderPricing {
   subtotal: number;
   deliveryFee: number;
   convenienceFee: number;
-  /** Extra charge when the items come to less than SMALL_ORDER_THRESHOLD, else 0. */
-  smallOrderFee: number;
   /** Taken off the items. */
   itemDiscount: number;
   /** Taken off the delivery fee. */
@@ -48,10 +42,6 @@ export interface OrderPricing {
   discount: number;
   total: number;
 }
-
-/** Small order handling charge for an item subtotal (before any discount). */
-export const smallOrderFeeFor = (subtotal: number) =>
-  subtotal > 0 && subtotal < SMALL_ORDER_THRESHOLD ? SMALL_ORDER_FEE : 0;
 
 export const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
@@ -67,7 +57,6 @@ export function priceOrder(subtotalIn: number, coupon?: CouponRules | null): Ord
   const subtotal = round2(Math.max(0, subtotalIn));
   const deliveryFee = DELIVERY_FEE;
   const convenienceFee = CONVENIENCE_FEE;
-  const smallOrderFee = smallOrderFeeFor(subtotal);
   let itemDiscount = 0;
   let deliveryDiscount = 0;
 
@@ -84,8 +73,8 @@ export function priceOrder(subtotalIn: number, coupon?: CouponRules | null): Ord
   }
 
   const discount = round2(itemDiscount + deliveryDiscount);
-  const total = round2(subtotal + deliveryFee + convenienceFee + smallOrderFee - discount);
-  return { subtotal, deliveryFee, convenienceFee, smallOrderFee, itemDiscount, deliveryDiscount, discount, total };
+  const total = round2(subtotal + deliveryFee + convenienceFee - discount);
+  return { subtotal, deliveryFee, convenienceFee, itemDiscount, deliveryDiscount, discount, total };
 }
 
 const rupee = (n: number) => `₹${Number.isInteger(n) ? n : n.toFixed(2)}`;
