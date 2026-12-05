@@ -160,10 +160,10 @@ export default function AdminQrAgents() {
             <Input placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} className="sm:col-span-2 bg-white/5 border-white/10 text-white" />
             <Input placeholder="Phone (10 digits)" inputMode="numeric" value={phone} onChange={(e) => setPhone(e.target.value)} className="bg-white/5 border-white/10 text-white" />
             <Input placeholder="Place, e.g. Zudio" value={place} onChange={(e) => setPlace(e.target.value)} className="bg-white/5 border-white/10 text-white" />
+            <Input placeholder="Existing printed code (optional, e.g. Z03)" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} className="sm:col-span-4 bg-white/5 border-white/10 text-white" />
             <Button type="submit" disabled={add.isPending} className="bg-emerald-600 hover:bg-emerald-500">
               {add.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Create QR"}
             </Button>
-            <Input placeholder="Existing printed code (optional, e.g. Z03)" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} className="sm:col-span-2 bg-white/5 border-white/10 text-white" />
           </form>
         </CardContent>
       </Card>
