@@ -4,6 +4,7 @@ import { isAddOnCategory, ADD_ON_ONLY_MESSAGE } from "@shared/add-ons";
 import { isCallRequest } from "@shared/call-request";
 import { registerReviewPromptRoutes } from "./review-prompt";
 import { registerSnapShareRoutes } from "./snap-share";
+import { registerQrLandingRoutes } from "./qr-landing";
 import { attachSettlements, registerSettlementRoutes } from "./rider-settlement";
 // server/routes.ts (FIXED FOR DATE BUG)
 
@@ -387,6 +388,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       ? "https://apps.apple.com/in/app/shirur-express/id6758577647"
       : "https://play.google.com/store/apps/details?id=com.shirurexpress.app");
   });
+
+  registerQrLandingRoutes(app, isAdmin as any);
 
   // --- ANDROID APP UPDATE POPUP ---
   // Set these on Render only AFTER that version is live on the Play Store (0 = popup off).
