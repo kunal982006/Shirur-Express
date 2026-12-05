@@ -6,8 +6,8 @@ import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
 import { useCartStore } from "@/hooks/use-cart-store";
 import { useToast } from "@/hooks/use-toast";
-import { ArrowLeft, ShoppingCart, Minus, Plus, Trash2, Loader2, MapPin, AlertCircle, Ban, Clock, CalendarClock, Zap } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
+import { ArrowLeft, ShoppingCart, Minus, Plus, Trash2, Loader2, MapPin, AlertCircle, Ban, Clock, CalendarClock, Zap, Tag, X, CheckCircle2 } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 // --- NAYE IMPORTS ---
 import { z } from "zod";
@@ -23,6 +23,11 @@ import { CurrentLocationPrompt } from "@/components/address/CurrentLocationPromp
 import { withDeliveryPin } from "@shared/delivery-address";
 import { trackEvent, FacebookStandardEvent } from "@/lib/facebook-pixel";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { priceOrder, normalizeCouponCode, type CouponRules } from "@shared/coupons";
+import { COINS_FOR_FREE_DELIVERY, coinsEarnedFor, redeemCoinsForDelivery } from "@shared/coins";
+import { COIN_WALLET_KEY, useCoinWallet } from "@/hooks/use-coins";
+import CoinCheckoutCard from "@/components/coins/CoinCheckoutCard";
 // --- IMPORTS KHATAM ---
 
 // Delivery Address ke liye Schema
@@ -32,6 +37,10 @@ const checkoutSchema = z.object({
 });
 
 type CheckoutFormValues = z.infer<typeof checkoutSchema>;
+
+// A coupon as the server describes it (POST /coupons/validate, GET /coupons/available).
+type AppliedCoupon = CouponRules & { description: string; summary: string };
+type CouponOffer = AppliedCoupon & { firstOrderOnly: boolean; endsAt: string | null };
 
 // Yeh function Razorpay script load hone ka wait karega
 const loadRazorpayScript = () => {
@@ -54,11 +63,14 @@ const loadRazorpayScript = () => {
 };
 
 
+const PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=com.shirurexpress.app";
+
 export default function Checkout() {
   const [, setLocation] = useLocation();
   const { user } = useAuth(); // Logged in user ko get karo
   const { items, removeItem, updateQuantity, getTotalPrice, clearCart } = useCartStore();
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const [isPlacingOrder, setIsPlacingOrder] = useState(false);
   const [deliveryMode, setDeliveryMode] = useState<"now" | "scheduled">("now");
   const [selectedSlot, setSelectedSlot] = useState<string>("");
@@ -86,6 +98,8 @@ export default function Checkout() {
 
   const timeSlots = generateTimeSlots();
   const [paymentMethod, setPaymentMethod] = useState<"upi" | "online" | "cod">("upi");
+  // Android app versions before native Razorpay Checkout can't show UPI apps
+  const isOutdatedApp = !!(window as any).AndroidApp && !(window as any).AndroidApp.startRazorpayPayment;
   const [codConfirmed, setCodConfirmed] = useState(false);
 
   // --- LOCATION & FEE STATE ---
@@ -132,7 +146,60 @@ export default function Checkout() {
 
   // Fees calculation
   const subtotal = getTotalPrice();
-  const convenienceFee = 4.99; // Flat convenience fee on every order
+
+  // --- COUPONS ---
+  // Food (restaurants, street food) and grocery (GMart, cakes) orders take different coupons.
+  const couponScope: "food" | "grocery" = hasFoodItems ? "food" : "grocery";
+  const [couponInput, setCouponInput] = useState("");
+  const [appliedCoupon, setAppliedCoupon] = useState<AppliedCoupon | null>(null);
+  const [couponError, setCouponError] = useState<string | null>(null);
+  const [isApplyingCoupon, setIsApplyingCoupon] = useState(false);
+  const { data: couponOffers = [] } = useQuery<CouponOffer[]>({
+    queryKey: ['/api/coupons/available', couponScope],
+    queryFn: () => api.get(`/coupons/available?scope=${couponScope}`).then(r => Array.isArray(r.data) ? r.data : []),
+    enabled: !!user && items.length > 0,
+    staleTime: 60000,
+  });
+
+  const applyCoupon = async (rawCode: string) => {
+    const code = normalizeCouponCode(rawCode);
+    if (!code) {
+      setCouponError("Enter a coupon code.");
+      return;
+    }
+    setIsApplyingCoupon(true);
+    setCouponError(null);
+    try {
+      const res = await api.post("/coupons/validate", { code, scope: couponScope, subtotal });
+      setAppliedCoupon(res.data.coupon);
+      setCouponInput("");
+      toast({ title: `🎉 ${res.data.coupon.code} applied`, description: `You save ₹${res.data.pricing.discount.toFixed(2)} on this order.` });
+    } catch (error: any) {
+      setCouponError(error.response?.data?.message || error.message || "Could not apply this coupon.");
+    } finally {
+      setIsApplyingCoupon(false);
+    }
+  };
+
+  const removeCoupon = () => {
+    setAppliedCoupon(null);
+    setCouponError(null);
+  };
+
+  // The coupon stays applied if the cart drops below its minimum, but gives nothing until it's met again.
+  const couponNeedsMore = appliedCoupon ? Math.max(0, appliedCoupon.minOrderAmount - subtotal) : 0;
+  const activeCoupon = appliedCoupon && couponNeedsMore === 0 ? appliedCoupon : null;
+  const couponPricing = priceOrder(subtotal, activeCoupon);
+
+  // --- EXPRESS COINS (restaurant & street food only) ---
+  const { data: coinWallet } = useCoinWallet();
+  const coinBalance = coinWallet?.balance ?? 0;
+  const [useCoinsWanted, setUseCoinsWanted] = useState(false);
+  const deliveryFreeByCoupon = couponPricing.deliveryDiscount >= couponPricing.deliveryFee;
+  const useCoins = hasFoodItems && useCoinsWanted && !deliveryFreeByCoupon && coinBalance >= COINS_FOR_FREE_DELIVERY;
+  const pricing = useCoins ? redeemCoinsForDelivery(couponPricing) : couponPricing;
+  const coinsToEarn = hasFoodItems ? coinsEarnedFor(pricing) : 0;
+  const convenienceFee = pricing.convenienceFee; // Flat convenience fee on every order
 
 
   // Determine Delivery Fee directly based on item type
@@ -141,8 +208,8 @@ export default function Checkout() {
   const isBelowMinOrder = isGrocery && subtotal < GROCERY_MIN_ORDER;
   const isCake = items.some(item => item.itemType === 'cake');
 
-  // Flat delivery fee of ₹30 for all orders
-  let deliveryFee = 30;
+  // Flat delivery fee (DELIVERY_FEE) for all orders (a coupon may waive it)
+  const deliveryFee = pricing.deliveryFee;
 
   // Deliverability Check - DISABLED FOR LAUNCH (no distance limit)
   // TODO: Re-enable distance limit after launch period
@@ -154,7 +221,7 @@ export default function Checkout() {
     // DISTANCE LIMIT DISABLED FOR LAUNCH - Previously: if (distanceInKm > 10) isDeliverable = false;
   }
 
-  const total = subtotal + convenienceFee + deliveryFee;
+  const total = pricing.total;
 
   // Form setup
   const form = useForm<CheckoutFormValues>({
@@ -186,6 +253,14 @@ export default function Checkout() {
 
   // --- YEH FUNCTION POORA NAYA HAI ---
   const onSubmit = async (values: CheckoutFormValues) => {
+    if (paymentMethod === "upi" && isOutdatedApp) {
+      toast({
+        title: "Update the app for UPI",
+        description: "Please update Shirur Express from the Play Store to pay with UPI, or choose Cards / Cash on Delivery.",
+        variant: "destructive",
+      });
+      return;
+    }
     if (!savedAddress) {
       toast({ title: "Address Required", description: "Please select your delivery address.", variant: "destructive" });
       openAddressSheet();
@@ -272,6 +347,8 @@ export default function Checkout() {
           paymentMethod: paymentMethod === "cod" ? "cod" : "online",
           deliveryMode: finalDeliveryMode,
           scheduledDeliveryTime: finalDeliveryMode === "scheduled" ? finalScheduledTime : undefined,
+          couponCode: activeCoupon?.code, // The server re-checks it and sets the final total
+          useCoins: useCoins || undefined, // 1000 Express Coins for free delivery; checked again on the server
           // runnerId will be assigned by backend
         };
       } else {
@@ -293,6 +370,7 @@ export default function Checkout() {
           paymentMethod: paymentMethod === "cod" ? "cod" : "online",
           deliveryMode: finalDeliveryMode,
           scheduledDeliveryTime: finalDeliveryMode === "scheduled" ? finalScheduledTime : undefined,
+          couponCode: activeCoupon?.code, // The server re-checks it and sets the final total
         };
       }
 
@@ -335,6 +413,7 @@ export default function Checkout() {
           currency: 'INR',
         });
         clearCart();
+        queryClient.invalidateQueries({ queryKey: COIN_WALLET_KEY }); // the claim-coins popup picks up this order
         const orderTypeQuery = isStreetFood || isRestaurant ? 'orders' : 'grocery';
         setLocation(`/order-success?type=${orderTypeQuery}&orderId=${databaseOrderId}&payment=cod`, { replace: true });
         return;
@@ -361,6 +440,7 @@ export default function Checkout() {
           currency: 'INR',
         });
         clearCart();
+        queryClient.invalidateQueries({ queryKey: COIN_WALLET_KEY }); // the claim-coins popup picks up this order
         const orderTypeQuery = isStreetFood || isRestaurant ? 'orders' : 'grocery';
         setLocation(`/order-success?type=${orderTypeQuery}&orderId=${databaseOrderId}&payment=online`, { replace: true }); // Success page par bhejo
       };
@@ -501,6 +581,29 @@ export default function Checkout() {
       console.error("Order placement error:", error);
       if (error.response?.data?.code === "FOOD_PAUSED") {
         setFoodPauseMessage(error.response.data.message);
+        setIsPlacingOrder(false);
+        return;
+      }
+      if (error.response?.data?.code === "COUPON_INVALID") {
+        // The coupon stopped working (used up, expired…). Drop it so the customer sees the real total.
+        removeCoupon();
+        setCouponError(error.response.data.message);
+        toast({
+          title: "Coupon removed",
+          description: `${error.response.data.message} Please check the new total and place your order again.`,
+          variant: "destructive",
+        });
+        setIsPlacingOrder(false);
+        return;
+      }
+      if (error.response?.data?.code === "COINS_INVALID") {
+        setUseCoinsWanted(false);
+        queryClient.invalidateQueries({ queryKey: COIN_WALLET_KEY });
+        toast({
+          title: "Coins not used",
+          description: `${error.response.data.message} Please check the new total and place your order again.`,
+          variant: "destructive",
+        });
         setIsPlacingOrder(false);
         return;
       }
@@ -842,6 +945,25 @@ export default function Checkout() {
                       </div>
                     </div>
 
+                    {paymentMethod === "upi" && isOutdatedApp && (
+                      <div className="bg-amber-50 dark:bg-amber-950/30 p-3 rounded-lg border border-amber-300 dark:border-amber-800 space-y-2">
+                        <p className="text-sm text-amber-900 dark:text-amber-200 font-medium flex items-start gap-2">
+                          <AlertCircle className="h-5 w-5 shrink-0" />
+                          For UPI payment, please update the app. Update Shirur Express from the Play Store to pay with Google Pay, PhonePe or Paytm.
+                        </p>
+                        <p className="text-xs text-amber-800 dark:text-amber-300 pl-7">
+                          UPI साठी कृपया ॲप अपडेट करा. Or pay with Cards / Net Banking or Cash on Delivery below.
+                        </p>
+                        <a
+                          href={PLAY_STORE_URL}
+                          onClick={(e) => e.stopPropagation()}
+                          className="ml-7 inline-flex items-center justify-center rounded-md bg-emerald-600 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-700"
+                        >
+                          Update App
+                        </a>
+                      </div>
+                    )}
+
                     {/* Cards / Netbanking / Wallets */}
                     <div
                       onClick={() => setPaymentMethod("online")}
@@ -912,6 +1034,113 @@ export default function Checkout() {
                   </CardContent>
                 </Card>
 
+                {/* --- EXPRESS COINS --- */}
+                {hasFoodItems && user && coinWallet && (
+                  <CoinCheckoutCard
+                    balance={coinBalance}
+                    earn={coinsToEarn}
+                    useCoins={useCoins}
+                    onUseCoinsChange={setUseCoinsWanted}
+                    deliveryFee={deliveryFee}
+                    deliveryAlreadyFree={deliveryFreeByCoupon}
+                    disabled={isPlacingOrder}
+                  />
+                )}
+
+                {/* --- COUPONS & OFFERS --- */}
+                <Card className="mb-3">
+                  <CardHeader className="p-3 pb-1">
+                    <CardTitle className="flex items-center space-x-2 text-lg">
+                      <Tag className="h-5 w-5" />
+                      <span>Coupons & Offers</span>
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="p-3 pt-0 space-y-2">
+                    {appliedCoupon ? (
+                      <div className={`flex items-start justify-between gap-2 rounded-lg border-2 border-dashed p-3 ${activeCoupon ? "border-green-500 bg-green-50 dark:bg-green-950/30" : "border-amber-400 bg-amber-50 dark:bg-amber-950/30"}`}>
+                        <div className="min-w-0">
+                          <p className="flex items-center gap-1.5 font-bold text-sm">
+                            <CheckCircle2 className={`h-4 w-4 shrink-0 ${activeCoupon ? "text-green-600" : "text-amber-600"}`} />
+                            {appliedCoupon.code}
+                          </p>
+                          <p className="text-xs text-muted-foreground mt-0.5">{appliedCoupon.description}</p>
+                          {activeCoupon ? (
+                            <p className="text-sm font-semibold text-green-700 dark:text-green-400 mt-1">You save ₹{pricing.discount.toFixed(2)}</p>
+                          ) : (
+                            <p className="text-sm font-semibold text-amber-700 dark:text-amber-400 mt-1">Add ₹{couponNeedsMore.toFixed(2)} more to use this coupon</p>
+                          )}
+                        </div>
+                        <Button type="button" variant="ghost" size="sm" className="shrink-0 text-destructive h-8" onClick={removeCoupon} disabled={isPlacingOrder}>
+                          <X className="h-4 w-4 mr-1" /> Remove
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="flex gap-2">
+                        <Input
+                          value={couponInput}
+                          onChange={(e) => { setCouponInput(e.target.value.toUpperCase()); setCouponError(null); }}
+                          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); applyCoupon(couponInput); } }}
+                          placeholder="Enter coupon code"
+                          className="uppercase font-mono"
+                          autoCapitalize="characters"
+                          autoComplete="off"
+                          maxLength={30}
+                          disabled={isApplyingCoupon || isPlacingOrder}
+                          data-testid="input-coupon"
+                        />
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          onClick={() => applyCoupon(couponInput)}
+                          disabled={!couponInput.trim() || isApplyingCoupon || isPlacingOrder}
+                          data-testid="button-apply-coupon"
+                        >
+                          {isApplyingCoupon ? <Loader2 className="h-4 w-4 animate-spin" /> : "Apply"}
+                        </Button>
+                      </div>
+                    )}
+                    {couponError && (
+                      <p className="text-sm text-destructive flex items-start gap-1.5">
+                        <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" /> {couponError}
+                      </p>
+                    )}
+
+                    {/* Offers the admin made public */}
+                    {couponOffers.filter(o => o.code !== appliedCoupon?.code).length > 0 && (
+                      <div className="space-y-2 pt-1">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Available offers</p>
+                        {couponOffers.filter(o => o.code !== appliedCoupon?.code).map((offer) => {
+                          const needs = Math.max(0, offer.minOrderAmount - subtotal);
+                          const saving = needs === 0 ? priceOrder(subtotal, offer).discount : 0;
+                          return (
+                            <div key={offer.code} className="flex items-center justify-between gap-2 rounded-lg border p-2.5">
+                              <div className="min-w-0">
+                                <p className="font-mono font-bold text-sm">{offer.code}</p>
+                                <p className="text-xs text-muted-foreground">{offer.description}</p>
+                                {needs > 0 ? (
+                                  <p className="text-xs text-amber-700 dark:text-amber-400 mt-0.5">Add ₹{needs.toFixed(2)} more to unlock</p>
+                                ) : saving > 0 ? (
+                                  <p className="text-xs font-medium text-green-700 dark:text-green-400 mt-0.5">Save ₹{saving.toFixed(2)} on this order</p>
+                                ) : null}
+                              </div>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                className="shrink-0 border-green-600 text-green-700 hover:bg-green-50 dark:text-green-400"
+                                disabled={needs > 0 || isApplyingCoupon || isPlacingOrder}
+                                onClick={() => applyCoupon(offer.code)}
+                              >
+                                Apply
+                              </Button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+
                 <Card className="sticky top-24">
                   <CardHeader className="p-3 pb-1">
                     <CardTitle className="text-lg">Price Summary</CardTitle>
@@ -929,19 +1158,45 @@ export default function Checkout() {
                           <span className="ml-1 text-xs">({distanceInKm.toFixed(1)} km)</span>
                         )}
                       </span>
-                      <span className={deliveryFee === 0 ? "text-green-600 font-semibold" : ""}>
-                        {deliveryFee === 0 ? "FREE 🎉" : `₹${deliveryFee.toFixed(2)}`}
-                      </span>
+                      {pricing.deliveryDiscount > 0 ? (
+                        <span>
+                          <span className="line-through text-muted-foreground mr-1.5">₹{deliveryFee.toFixed(2)}</span>
+                          <span className="text-green-600 font-semibold">{useCoins ? "FREE 🪙" : "FREE 🎉"}</span>
+                        </span>
+                      ) : (
+                        <span>₹{deliveryFee.toFixed(2)}</span>
+                      )}
                     </div>
                     <div className="flex justify-between text-sm">
                       <span className="text-muted-foreground">Convenience Fee</span>
                       <span>₹{convenienceFee.toFixed(2)}</span>
                     </div>
+                    {activeCoupon && pricing.itemDiscount > 0 && (
+                      <div className="flex justify-between text-sm text-green-700 dark:text-green-400 font-medium">
+                        <span>Coupon ({activeCoupon.code})</span>
+                        <span>−₹{pricing.itemDiscount.toFixed(2)}</span>
+                      </div>
+                    )}
                     <Separator />
                     <div className="flex justify-between font-semibold text-lg">
                       <span>Total</span>
                       <span>₹{total.toFixed(2)}</span>
                     </div>
+                    {pricing.discount > 0 && (
+                      <p className="text-right text-xs font-semibold text-green-700 dark:text-green-400">
+                        🎉 You're saving ₹{pricing.discount.toFixed(2)} on this order
+                      </p>
+                    )}
+                    {useCoins && (
+                      <p className="text-right text-xs font-semibold text-amber-700 dark:text-amber-400">
+                        🪙 {COINS_FOR_FREE_DELIVERY} Express Coins used for free delivery
+                      </p>
+                    )}
+                    {coinsToEarn > 0 && (
+                      <p className="text-right text-xs font-semibold text-amber-700 dark:text-amber-400">
+                        🪙 +{coinsToEarn} Express Coins with this order
+                      </p>
+                    )}
                   </CardContent>
                   {isBelowMinOrder && (
                     <div className="px-6 pb-3">

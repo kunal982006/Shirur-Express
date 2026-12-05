@@ -3,8 +3,9 @@
 // so later restarts skip it and any edits the vendor makes afterwards are left alone.
 
 import { db, pool } from "./db";
-import { restaurantMenuItems, serviceProviders, streetFoodItems } from "../shared/schema";
-import { eq, ilike } from "drizzle-orm";
+import { menuItemRestaurantPrices, restaurantMenuItems, serviceProviders, streetFoodItems } from "../shared/schema";
+import { and, eq, ilike } from "drizzle-orm";
+import { updateGangaGrandMenuCard } from "./ganga-menu-card-2026-12";
 
 type Migration = { name: string; run: () => Promise<void> };
 
@@ -165,11 +166,167 @@ async function undoCafeOfJoyCardChanges() {
   });
 }
 
+// ---------------------------------------------------------------------------
+// Biryani King (new restaurant, Dec 2026): first menu. It sells one biryani (Chicken Dum Biryani) in two sizes.
+// Customer price = restaurant's card price + ₹30. The card price is saved as the
+// restaurant price, so the admin panel and rider settlement show what the restaurant gets.
+// ---------------------------------------------------------------------------
+const BIRYANI_KING_ID = "wa9xz5qu39gynck3nv4t448a";
+const BIRYANI_KING_MENU = [
+  { name: "Chicken Dum Biryani (Full)", description: "Full plate", cardPrice: 140 },
+  { name: "Chicken Dum Biryani (Half)", description: "Half plate", cardPrice: 100 },
+];
+const BIRYANI_KING_MARKUP = 30;
+
+async function addBiryaniKingMenu() {
+  await db.transaction(async (tx) => {
+    const [shop] = await tx.select({ id: serviceProviders.id }).from(serviceProviders).where(eq(serviceProviders.id, BIRYANI_KING_ID));
+    if (!shop) {
+      console.log("[data-migration] Biryani King not found here, skipping menu");
+      return;
+    }
+    for (const item of BIRYANI_KING_MENU) {
+      const [existing] = await tx.select().from(restaurantMenuItems)
+        .where(and(eq(restaurantMenuItems.providerId, BIRYANI_KING_ID), ilike(restaurantMenuItems.name, item.name)));
+      if (existing) continue; // already on the menu (added by hand): leave it
+      const [created] = await tx.insert(restaurantMenuItems).values({
+        providerId: BIRYANI_KING_ID,
+        name: item.name,
+        description: item.description,
+        category: "Biryani",
+        cuisine: "Biryani",
+        price: String(item.cardPrice + BIRYANI_KING_MARKUP),
+        isVeg: false,
+        isAvailable: true,
+      }).returning();
+      await tx.insert(menuItemRestaurantPrices).values({ itemId: created.id, restaurantPrice: String(item.cardPrice) });
+    }
+    console.log("[data-migration] Biryani King menu added: Full ₹170 (card ₹140), Half ₹130 (card ₹100)");
+  });
+}
+
+// Biryani King's full Chicken Dum Biryani in the home screen's "Popular food near you" row.
+async function markBiryaniKingFullPopular() {
+  const updated = await db.update(restaurantMenuItems)
+    .set({ isPopular: true, popularOrder: 1 })
+    .where(and(eq(restaurantMenuItems.providerId, BIRYANI_KING_ID), ilike(restaurantMenuItems.name, "Chicken Dum Biryani (Full)")))
+    .returning({ id: restaurantMenuItems.id });
+  console.log(`[data-migration] Biryani King full biryani marked popular: ${updated.length} item(s)`);
+}
+
+// Biryani King: menu descriptions for both sizes. Only replaces the placeholder text
+// ("Full plate" / "Half plate"), so a description the restaurant writes later is kept.
+const BIRYANI_KING_DESCRIPTIONS = [
+  {
+    name: "Chicken Dum Biryani (Full)",
+    placeholder: "Full plate",
+    description: "Our best seller. Tender chicken and fragrant rice slow-cooked together on dum, so every grain soaks up the spices. Full plate, a filling meal.",
+  },
+  {
+    name: "Chicken Dum Biryani (Half)",
+    placeholder: "Half plate",
+    description: "The same slow-cooked dum biryani with tender chicken and spiced, fragrant rice, in a half plate. Just right for a lighter meal.",
+  },
+];
+
+async function describeBiryaniKingMenu() {
+  let changed = 0;
+  for (const item of BIRYANI_KING_DESCRIPTIONS) {
+    const rows = await db.update(restaurantMenuItems)
+      .set({ description: item.description })
+      .where(and(
+        eq(restaurantMenuItems.providerId, BIRYANI_KING_ID),
+        ilike(restaurantMenuItems.name, item.name),
+        eq(restaurantMenuItems.description, item.placeholder),
+      ))
+      .returning({ id: restaurantMenuItems.id });
+    changed += rows.length;
+  }
+  console.log(`[data-migration] Biryani King descriptions updated: ${changed} item(s)`);
+}
+
+// Admin account main_branch: sign out of every device (Dec 2026). Removes all its login sessions
+// and its saved notification devices, so old phones stop getting admin order alerts. The next
+// login on a phone registers it again.
+async function logoutMainBranchEverywhere() {
+  const admin = await pool.query(`SELECT id FROM users WHERE username = 'main_branch'`);
+  const id = admin.rows[0]?.id;
+  if (!id) {
+    console.log("[data-migration] main_branch not found, nothing to sign out");
+    return;
+  }
+  const sessions = await pool.query(`DELETE FROM "session" WHERE sess::jsonb->>'userId' = $1`, [id]);
+  await pool.query(`UPDATE users SET fcm_token = NULL, fcm_tokens = NULL WHERE id = $1`, [id]);
+  console.log(`[data-migration] main_branch signed out of ${sessions.rowCount} session(s); notification devices cleared`);
+}
+
+// ---------------------------------------------------------------------------
+// Dec 2026: restaurant prices go from menu card +15% to menu card +12%.
+// - Dish with a menu card price (menu_item_restaurant_prices): card x 1.12.
+// - Dish without one: its price is taken to be card +15%, so price / 1.15 x 1.12.
+// Rounded to the whole rupee. A price is only ever lowered, never raised (dishes
+// already at +10% or at card price stay as they are). Left out: Biryani King and
+// Yash Biryani (own markups), and dishes without a card price in Ganga Grand and
+// Abhiruchi (their markups are mixed). Street food is not included. What Shirur
+// Express pays the restaurants is not changed.
+// ---------------------------------------------------------------------------
+const CARD_PLUS_12_PLAN_SQL = `
+  WITH card AS (
+    SELECT DISTINCT ON (item_id) item_id, restaurant_price AS card
+    FROM menu_item_restaurant_prices
+    WHERE effective_from <= now()
+    ORDER BY item_id, effective_from DESC
+  ),
+  plan AS (
+    SELECT m.id, m.provider_id, m.price AS old_price, COALESCE(c.card > 0, false) AS from_card,
+      CASE WHEN c.card > 0 THEN GREATEST(1, ROUND(c.card * 1.12))
+           ELSE GREATEST(1, ROUND(m.price / 1.15 * 1.12)) END AS new_price
+    FROM restaurant_menu_items m
+    JOIN service_providers sp ON sp.id = m.provider_id
+    LEFT JOIN card c ON c.item_id = m.id
+    WHERE m.price > 0
+      AND m.provider_id NOT IN ('wa9xz5qu39gynck3nv4t448a', 'g8o1gj9mx1pg8xshkcwu5vkj') -- Biryani King, Yash Biryani
+      AND (c.card > 0 OR m.provider_id NOT IN ('s7f2xhvq5tdzcpoi89stmdjq', 'bqmtxfria70cy3eze4ls88qt')) -- Ganga Grand, Abhiruchi
+  )
+  SELECT * FROM plan WHERE new_price < old_price
+`;
+
+async function restaurantPricesCardPlus12() {
+  const result = await pool.query(
+    `UPDATE restaurant_menu_items m SET price = p.new_price
+     FROM (${CARD_PLUS_12_PLAN_SQL}) p
+     WHERE m.id = p.id`,
+  );
+  console.log(`[data-migration] Restaurant prices card +15% -> +12%: ${result.rowCount} dishes lowered`);
+}
+
+// Sadguru: "Sabudana Khichadi" showed a photo of parathas. It gets the sabudana khichadi photo
+// (the one on its "Sabudana Vada"). Only changed if it still has the paratha photo.
+async function fixSadguruKhichadiPhoto() {
+  const KHICHADI_ID = "z74u9opv6qfecvrmbycb0fwj";
+  const PARATHA_PHOTO = "f3zo8axqapit00c9pnpc";
+  const KHICHADI_PHOTO = "https://res.cloudinary.com/mlijtrrb/image/upload/f_auto,q_auto,c_limit,w_500/v1789578778/cji0vkztvkxfodg52s10.png";
+  const [item] = await db.select().from(restaurantMenuItems).where(eq(restaurantMenuItems.id, KHICHADI_ID));
+  if (!item || !(item.imageUrl || "").includes(PARATHA_PHOTO)) {
+    console.log("[data-migration] Sadguru khichadi photo already changed, skipping");
+    return;
+  }
+  await db.update(restaurantMenuItems).set({ imageUrl: KHICHADI_PHOTO }).where(eq(restaurantMenuItems.id, KHICHADI_ID));
+  console.log("[data-migration] Sadguru Sabudana Khichadi now shows the khichadi photo");
+}
+
 const MIGRATIONS: Migration[] = [
   { name: "2026-11-rudra-new-menu-card-plus-15pct", run: updateRudraMenu },
   // Applied again (Nov 21): the live menu didn't match the card. Makes it exactly the card +15%.
   { name: "2026-11-21-rudra-menu-card-reapply", run: updateRudraMenu },
   { name: "2026-11-cafe-of-joy-undo-card-changes", run: undoCafeOfJoyCardChanges },
+  { name: "2026-12-biryani-king-first-menu", run: addBiryaniKingMenu },
+  { name: "2026-12-biryani-king-full-popular", run: markBiryaniKingFullPopular },
+  { name: "2026-12-biryani-king-descriptions", run: describeBiryaniKingMenu },
+  { name: "2026-12-03-main-branch-logout-all-devices", run: logoutMainBranchEverywhere },
+  { name: "2026-12-04-sadguru-khichadi-photo", run: fixSadguruKhichadiPhoto },
+  { name: "2026-12-04-restaurant-prices-card-plus-12pct", run: restaurantPricesCardPlus12 },
+  { name: "2026-12-05-ganga-grand-menu-card-plus-12pct", run: updateGangaGrandMenuCard },
 ];
 
 export async function runDataMigrations() {

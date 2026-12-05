@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef, useMemo } from "react";
+import CoinCartStrip from "@/components/coins/CoinCartStrip";
+import { FAST_DELIVERY_MINUTES } from "@shared/fast-delivery";
 import { useRoute, Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -36,10 +38,12 @@ const OverviewTab = ({ restaurant }: { restaurant: ServiceProvider }) => (
                     ))}
                 </div>
             </div>
-            <div>
-                <h4 className="font-semibold mb-1 text-sm">Average Cost</h4>
-                <p className="text-sm text-muted-foreground">₹200 for two people (approx.)</p>
-            </div>
+            {(restaurant as any).costForTwo ? (
+                <div>
+                    <h4 className="font-semibold mb-1 text-sm">Average Cost</h4>
+                    <p className="text-sm text-muted-foreground">₹{(restaurant as any).costForTwo} for two people (approx.)</p>
+                </div>
+            ) : null}
         </div>
         <div className="bg-blue-50 p-4 rounded-lg flex items-start gap-3">
             <ShieldCheck className="h-5 w-5 text-blue-600 mt-0.5" />
@@ -306,7 +310,7 @@ export default function RestaurantDetail() {
                                     <>
                                         <span className="flex items-center gap-1 text-green-600 font-bold bg-green-50 px-2 py-0.5 rounded">
                                             <Clock className="h-3 w-3" />
-                                            {deliveryEstimate ? `${deliveryEstimate.minutes} mins` : "30-40 mins"}
+                                            {deliveryEstimate ? `${deliveryEstimate.minutes} mins` : `${FAST_DELIVERY_MINUTES} mins`}
                                         </span>
                                         {deliveryEstimate && (
                                             <span className="font-medium">{formatDistance(deliveryEstimate.distanceKm)} away</span>
@@ -608,6 +612,7 @@ export default function RestaurantDetail() {
             {/* Floating Cart Button */}
             {items.length > 0 && (
                 <div className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] left-4 right-4 z-40 md:left-auto md:right-8 md:bottom-8 md:w-96">
+                    <CoinCartStrip cartTotal={items.reduce((a, b) => a + b.price * b.quantity, 0)} />
                     <Link href="/checkout">
                         <Button className="w-full h-14 rounded-xl shadow-2xl bg-green-600 hover:bg-green-700 text-white flex justify-between items-center px-4 animate-in slide-in-from-bottom-5">
                             <div className="flex flex-col items-start">

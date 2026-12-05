@@ -68,10 +68,10 @@ import {
     UserPlus,
     Eye,
     EyeOff,
-    Smartphone,
     Bike,
     Wallet,
     QrCode,
+    TicketPercent,
 } from "lucide-react";
 
 import { AdminPromotions } from "@/components/admin-promotions";
@@ -101,9 +101,11 @@ import AdminUserAnalytics from "@/components/admin/admin-user-analytics";
 import AdminRestaurantPricing from "@/components/admin/admin-restaurant-pricing";
 import AdminRiderSettlements from "@/components/admin/admin-rider-settlements";
 import AdminQrAgents from "@/components/admin/admin-qr-agents";
+import AdminCoupons from "@/components/admin/admin-coupons";
 import { ProviderLocationDialog } from "@/components/admin/ProviderLocationDialog";
 import { ProviderPhoneDialog } from "@/components/admin/ProviderPhoneDialog";
 import { deliveryMapsUrl, displayDeliveryAddress } from "@shared/delivery-address";
+import { DELIVERY_FEE } from "@shared/coupons";
 
 // ─── Types ──────────────────────────────────────────────────────────
 
@@ -129,10 +131,15 @@ interface Order {
     provider?: { businessName: string; phone?: string | null };
     // acceptedAt is empty while the assigned partner hasn't tapped Accept yet.
     rider?: { id: string; username: string; phone: string | null; acceptedAt?: string | null } | null;
-    items?: Array<{ name: string; quantity: number; price: number; imageUrl?: string }>;
+    // restaurantPrice: what we pay the restaurant per piece (menu card price); null = not entered yet.
+    items?: Array<{ name: string; quantity: number; price: number; imageUrl?: string; restaurantPrice?: number | null }>;
+    settlement?: { restaurantBill: number; missingPrices: number };
     paymentMethod?: string | null;
     deliveryMode?: string | null;
     scheduledDeliveryTime?: string | null;
+    couponCode?: string | null;
+    discountAmount?: string | null;
+    coinsRedeemed?: number | null; // Express Coins spent on free delivery
 }
 
 /** The assigned delivery partner's progress on an order, for the admin's order list. */
@@ -177,6 +184,8 @@ interface Provider {
     reviewCount: number | null;
     isVerified: boolean | null;
     isAvailable: boolean | null;
+    isPopular?: boolean | null;
+    profileImageUrl?: string | null;
     createdAt: string | null;
 }
 
@@ -295,7 +304,7 @@ export default function AdminDashboard() {
     const [, setLocation] = useLocation();
     const { toast } = useToast();
     const queryClient = useQueryClient(); // ADDED
-    const [activeTab, setActiveTab] = useState<"overview" | "analytics" | "orders" | "bookings" | "providers" | "users" | "broadcast" | "featured" | "street_food" | "promotions" | "display_order" | "properties" | "phone_listings" | "restaurant_pricing" | "rider_settlements" | "qr_people">(
+    const [activeTab, setActiveTab] = useState<"overview" | "analytics" | "orders" | "bookings" | "providers" | "users" | "broadcast" | "featured" | "street_food" | "promotions" | "display_order" | "properties" | "phone_listings" | "restaurant_pricing" | "rider_settlements" | "coupons" | "qr_people">(
         user?.username === "streetfood_admin" ? "street_food" : "overview"
     );
 
@@ -306,7 +315,7 @@ export default function AdminDashboard() {
     const [searchQuery, setSearchQuery] = useState("");
 
     // Featured Tab State
-    const [featuredType, setFeaturedType] = useState<"restaurant" | "cake">("restaurant");
+    const [featuredType, setFeaturedType] = useState<"restaurant" | "cake" | "street_food_vendor">("restaurant");
     const [featuredSearch, setFeaturedSearch] = useState("");
     const [broadcastAudience, setBroadcastAudience] = useState("everyone");
     const [broadcastTitle, setBroadcastTitle] = useState("");
@@ -769,6 +778,7 @@ export default function AdminDashboard() {
         { id: "restaurant_pricing", label: "⚡ Restaurant Pricing", icon: UtensilsCrossed },
         { id: "rider_settlements", label: "Rider Settlements", icon: Wallet },
         { id: "qr_people", label: "QR People", icon: QrCode },
+        { id: "coupons", label: "Coupons", icon: TicketPercent },
         { id: "properties", label: "Properties", icon: Home },
         { id: "phone_listings", label: "Phone Listings", icon: Smartphone },
         { id: "street_food", label: "Street Food", icon: Sandwich },
@@ -1146,7 +1156,7 @@ export default function AdminDashboard() {
                 )}
 
                 {/* ═══ NON-OVERVIEW TABS: Search Bar (Exclude Broadcast and Featured) ═══ */}
-                {activeTab !== "overview" && activeTab !== "broadcast" && activeTab !== "featured" && activeTab !== "street_food" && activeTab !== "display_order" && activeTab !== "promotions" && activeTab !== "analytics" && activeTab !== "rider_settlements" && activeTab !== "qr_people" && activeTab !== "restaurant_pricing" && (
+                {activeTab !== "overview" && activeTab !== "broadcast" && activeTab !== "featured" && activeTab !== "street_food" && activeTab !== "display_order" && activeTab !== "promotions" && activeTab !== "analytics" && activeTab !== "rider_settlements" && activeTab !== "restaurant_pricing" && activeTab !== "coupons" && activeTab !== "qr_people" && (
                     <div className="relative max-w-5xl mx-auto mb-6">
                         <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
                         <input
@@ -1330,7 +1340,28 @@ export default function AdminDashboard() {
                                         </div>
                                         <div className="text-right shrink-0 flex items-center gap-3">
                                             <div>
-                                                {o.amount && <p className="text-lg font-bold text-gray-100">₹{parseFloat(o.amount).toFixed(0)}</p>}
+                                                {o.amount && (
+                                                    <p className="text-lg font-bold">
+                                                        <span className="text-green-400">₹{parseFloat(o.amount).toFixed(0)}</span>
+                                                        {o.settlement && (
+                                                            <>
+                                                                <span className="text-gray-500"> / </span>
+                                                                <span className="text-amber-300">₹{o.settlement.restaurantBill.toFixed(0)}{o.settlement.missingPrices > 0 ? "+" : ""}</span>
+                                                            </>
+                                                        )}
+                                                    </p>
+                                                )}
+                                                {o.couponCode && (
+                                                    <p className="text-[11px] font-semibold text-pink-300" title="Coupon used on this order">
+                                                        {/* discountAmount also holds the delivery fee paid for with coins */}
+                                                        🎟️ {o.couponCode} −₹{Math.max(0, parseFloat(o.discountAmount || "0") - (o.coinsRedeemed ? DELIVERY_FEE : 0)).toFixed(0)}
+                                                    </p>
+                                                )}
+                                                {!!o.coinsRedeemed && (
+                                                    <p className="text-[11px] font-semibold text-amber-300" title="Customer paid the delivery fee with Express Coins">
+                                                        🪙 Free delivery ({o.coinsRedeemed} coins)
+                                                    </p>
+                                                )}
                                                 <p className="text-[11px] text-gray-500 mt-0.5">{timeAgo(o.createdAt)}</p>
                                             </div>
                                             <div className="text-gray-500 group-hover:text-gray-300 transition-colors">
@@ -1530,7 +1561,18 @@ export default function AdminDashboard() {
                                                                 <h5 className="text-sm font-medium text-gray-200 truncate">{item.name}</h5>
                                                                 <div className="flex items-center justify-between mt-1">
                                                                     <span className="text-xs text-gray-400">Qty: {item.quantity}</span>
-                                                                    <span className="text-xs font-semibold text-gray-300">₹{parseFloat(item.price as unknown as string).toFixed(2)}</span>
+                                                                    {/* green = our app price / yellow = restaurant's original price */}
+                                                                    <span className="text-xs font-semibold">
+                                                                        <span className="text-green-400">₹{parseFloat(item.price as unknown as string).toFixed(2)}</span>
+                                                                        {item.restaurantPrice !== undefined && (
+                                                                            <>
+                                                                                <span className="text-gray-500"> / </span>
+                                                                                {item.restaurantPrice === null
+                                                                                    ? <span className="text-red-400">—</span>
+                                                                                    : <span className="text-amber-300">₹{Number(item.restaurantPrice).toFixed(2)}</span>}
+                                                                            </>
+                                                                        )}
+                                                                    </span>
                                                                 </div>
                                                             </div>
                                                         </div>
@@ -2564,6 +2606,7 @@ export default function AdminDashboard() {
 
                 {activeTab === "rider_settlements" && <AdminRiderSettlements />}
                 {activeTab === "qr_people" && <AdminQrAgents />}
+                {activeTab === "coupons" && <AdminCoupons />}
 
                 {/* ═══ STREET FOOD TAB ═══ */}
                 {activeTab === "street_food" && (

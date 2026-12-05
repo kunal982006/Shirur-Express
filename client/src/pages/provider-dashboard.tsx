@@ -105,6 +105,7 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Textarea } from "@/components/ui/textarea";
+import { ShopDetailsCard } from "@/components/provider/ShopDetailsCard";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, useFieldArray } from "react-hook-form";
 import { z } from "zod";
@@ -159,6 +160,9 @@ import {
   CommandSeparator,
 } from "@/components/ui/command"
 import { displayDeliveryAddress } from "@shared/delivery-address";
+
+// Technicians call this number; Shirur Express forwards the call to the customer.
+const SHIRUR_EXPRESS_CALL_NUMBER = "7840940113";
 
 // --- INSTANT INLINE PRICE EDITOR COMPONENT ---
 const QuickPriceEditor: React.FC<{
@@ -1407,8 +1411,16 @@ const BookingList: React.FC<{
                 </Badge>
               </div>
             </CardTitle>
-            <CardDescription>
-              Customer: {booking.user.username} | Phone: {booking.user.phone}
+            <CardDescription className="flex flex-wrap items-center gap-2">
+              <span>Customer: {booking.user?.username || "Customer"}</span>
+              {/* Technicians never see the customer's number: the call goes to Shirur Express,
+                  which connects them to the customer. */}
+              <a
+                href={`tel:${SHIRUR_EXPRESS_CALL_NUMBER}`}
+                className="inline-flex items-center gap-1.5 rounded-full bg-green-600 px-3 py-1 text-xs font-semibold text-white hover:bg-green-700"
+              >
+                <Phone className="h-3.5 w-3.5" /> Call customer
+              </a>
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -1435,7 +1447,10 @@ const BookingList: React.FC<{
                   </p>
                 </div>
                 <p className="text-sm">
-                  <strong>Customer:</strong> {booking.user.username} ({booking.user.phone})
+                  <strong>Customer:</strong> {booking.user?.username || "Customer"}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  "Call customer" connects you through Shirur Express ({SHIRUR_EXPRESS_CALL_NUMBER}).
                 </p>
                 <p className="text-sm">
                   <strong>Address:</strong> {booking.userAddress}
@@ -3326,6 +3341,9 @@ const ProfileSettingsManager: React.FC<{
 
   return (
     <div className="flex flex-col gap-6">
+      {/* Description and exact map location (distance / delivery time for customers) */}
+      <ShopDetailsCard provider={providerProfile as any} />
+
       {/* Profile Picture / Banner Upload */}
       <Card className="border-none shadow-md overflow-hidden bg-card">
         <CardHeader className="bg-gradient-to-r from-primary/10 to-primary/5 border-b pb-6">

@@ -33,6 +33,7 @@ import {
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatFullAddress, shortAddress, useDeliveryAddress } from "@/hooks/use-delivery-address";
 import { Loader2, ArrowLeft, Save, User as UserIcon, Mail, Phone, MapPin, Trash2 } from "lucide-react";
+import CoinWalletBanner from "@/components/coins/CoinWalletBanner";
 
 // Schema for profile updates
 const profileSchema = z.object({
@@ -145,6 +146,8 @@ export default function Settings() {
                     <ArrowLeft className="h-4 w-4" />
                     <span>Back to Home</span>
                 </Button>
+
+                <CoinWalletBanner />
 
                 <Card className="border-none shadow-lg bg-card/60 backdrop-blur-sm">
                     <CardHeader>

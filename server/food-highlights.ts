@@ -127,6 +127,7 @@ const SPECIALTIES: Specialty[] = [
   { provider: SWAD, dish: /biry?ani/i, tag: "Known for Biryani", diet: "non-veg" },
   { provider: SWAD, dish: /chinese|starter|noodles|manchurian|chilli|lollipop/i, tag: "Chinese Special", diet: "non-veg" },
   { provider: /yash biryani/i, dish: /biry?ani/i, tag: "Shirur's Favourite Biryani" },
+  { provider: /biryani king/i, dish: /chicken dum biry?ani \(full\)/i, tag: "Best Selling", diet: "non-veg" },
   { provider: RASSA, dish: /chicken biry?ani/i, tag: "Special Chicken Biryani" },
   { provider: RASSA, dish: /lollipop|chilli/i, tag: "Chinese Starter", diet: "non-veg" },
   { provider: RASSA, dish: /masala|handi|malvani|sukka|thali/i, tag: "Rassa Special", diet: "non-veg" },

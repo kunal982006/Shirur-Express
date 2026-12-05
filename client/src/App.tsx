@@ -3,14 +3,15 @@ import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { AuthProvider } from "@/hooks/use-auth";
-import { Suspense, useEffect, useRef } from "react";
+import { AuthProvider, useAuth } from "@/hooks/use-auth";
+import { Suspense, lazy, useEffect, useRef } from "react";
 import { initFacebookPixel, trackPageView } from "@/lib/facebook-pixel";
 import { useAnalyticsTracker } from "@/hooks/use-analytics";
 import Header from "@/components/layout/header";
 import OrderNotificationPopup from "@/components/OrderNotificationPopup";
 import { IosPushSync } from "@/components/IosPushSync";
 import { AndroidPushSync } from "@/components/AndroidPushSync";
+import { NotificationPrompt } from "@/components/NotificationPrompt";
 import { ActiveOrderBar } from "@/components/ActiveOrderBar";
 import AppUpdatePopup from "@/components/AppUpdatePopup";
 import ReviewPrompt from "@/components/ReviewPrompt";
@@ -51,6 +52,7 @@ const Login = page(() => import("@/pages/login"), true);
 const Signup = page(() => import("@/pages/signup"));
 const ProviderOnboarding = page(() => import("@/pages/provider-onboarding"));
 const OrderSuccess = page(() => import("@/pages/OrderSuccess"), true);
+const UpvasPage = page(() => import("@/pages/upvas"));
 const RunnerDashboard = page(() => import("@/pages/runner-dashboard"));
 const RunnerManagement = page(() => import("@/pages/runner-management"));
 const RiderDashboard = page(() => import("@/pages/rider-dashboard"));
@@ -75,6 +77,19 @@ const Wishlist = page(() => import("@/pages/wishlist"));
 const HelpSupport = page(() => import("@/pages/help-support"));
 const GeneralInfo = page(() => import("@/pages/general-info"));
 const EditProfile = page(() => import("@/pages/edit-profile"));
+const CoinsPage = page(() => import("@/pages/coins"), true);
+const CoinClaimPopup = lazy(() => import("@/components/coins/CoinClaimPopup"));
+
+/** "You earned Express Coins" popup, for signed-in customers. */
+function CoinClaimLayer() {
+  const { user } = useAuth();
+  if (!user) return null;
+  return (
+    <Suspense fallback={null}>
+      <CoinClaimPopup />
+    </Suspense>
+  );
+}
 
 // Shown only if a page's code takes a moment to arrive; stays invisible for the
 // first 200ms so a fast load never flashes a spinner.
@@ -165,11 +180,13 @@ function RouterComponent() {
         <Route path="/delete-account" component={DeleteAccount} />
         <Route path="/privacy" component={PrivacyPolicy} />
         <Route path="/order-success" component={OrderSuccess} />
+        <Route path="/upvas" component={UpvasPage} />
         <Route path="/notifications" component={NotificationsPage} />
         <Route path="/wishlist" component={Wishlist} />
         <Route path="/help-support" component={HelpSupport} />
         <Route path="/general-info" component={GeneralInfo} />
         <Route path="/edit-profile" component={EditProfile} />
+        <Route path="/coins" component={CoinsPage} />
         
         {/* Phone Hub Buy/Sell */}
         <Route path="/buy-phone" component={BuyPhone} />
@@ -237,9 +254,11 @@ function App() {
             <OrderNotificationPopup />
             <IosPushSync />
             <AndroidPushSync />
+            <NotificationPrompt />
             <ActiveOrderBar />
             <AppUpdatePopup />
             <ReviewPrompt />
+            <CoinClaimLayer />
             <OfflineBanner />
             <Toaster />
           </TooltipProvider>

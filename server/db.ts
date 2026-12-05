@@ -152,6 +152,108 @@ export async function checkDatabaseConnection(): Promise<boolean> {
       } catch (trgmErr: any) {
         console.warn("⚠️ [DB] DB schema setup notice:", trgmErr.message);
       }
+
+      // Coupons: own query, so a problem here never stops the setup above.
+      try {
+        await client.query(`
+          CREATE TABLE IF NOT EXISTS coupons (
+            id TEXT PRIMARY KEY,
+            code TEXT NOT NULL UNIQUE,
+            description TEXT,
+            discount_type TEXT NOT NULL,
+            discount_value DECIMAL(10,2) NOT NULL DEFAULT 0,
+            max_discount DECIMAL(10,2),
+            min_order_amount DECIMAL(10,2) NOT NULL DEFAULT 0,
+            applies_to TEXT NOT NULL DEFAULT 'all',
+            starts_at TIMESTAMPTZ,
+            ends_at TIMESTAMPTZ,
+            max_total_uses INTEGER,
+            max_uses_per_user INTEGER,
+            first_order_only BOOLEAN NOT NULL DEFAULT false,
+            is_public BOOLEAN NOT NULL DEFAULT false,
+            is_active BOOLEAN NOT NULL DEFAULT true,
+            batch_id TEXT,
+            created_by VARCHAR,
+            created_at TIMESTAMPTZ DEFAULT NOW()
+          );
+          CREATE TABLE IF NOT EXISTS coupon_redemptions (
+            id TEXT PRIMARY KEY,
+            coupon_id TEXT NOT NULL,
+            code TEXT NOT NULL,
+            user_id VARCHAR NOT NULL,
+            order_type TEXT NOT NULL,
+            order_id TEXT NOT NULL,
+            discount_amount DECIMAL(10,2) NOT NULL,
+            created_at TIMESTAMPTZ DEFAULT NOW()
+          );
+          CREATE INDEX IF NOT EXISTS idx_coupon_redemptions_coupon ON coupon_redemptions(coupon_id, user_id);
+          CREATE UNIQUE INDEX IF NOT EXISTS idx_coupon_redemptions_order ON coupon_redemptions(order_type, order_id);
+          ALTER TABLE grocery_orders ADD COLUMN IF NOT EXISTS coupon_code TEXT;
+          ALTER TABLE grocery_orders ADD COLUMN IF NOT EXISTS discount_amount DECIMAL(10,2) DEFAULT 0;
+          ALTER TABLE street_food_orders ADD COLUMN IF NOT EXISTS coupon_code TEXT;
+          ALTER TABLE street_food_orders ADD COLUMN IF NOT EXISTS discount_amount DECIMAL(10,2) DEFAULT 0;
+          ALTER TABLE restaurant_orders ADD COLUMN IF NOT EXISTS coupon_code TEXT;
+          ALTER TABLE restaurant_orders ADD COLUMN IF NOT EXISTS discount_amount DECIMAL(10,2) DEFAULT 0;
+        `);
+        console.log("✅ [DB] Coupon tables ensured.");
+      } catch (couponErr: any) {
+        console.error("❌ [DB] Coupon table setup failed:", couponErr.message);
+      }
+
+      // Express Coins: earned on food orders, spent on free delivery.
+      try {
+        await client.query(`
+          CREATE TABLE IF NOT EXISTS coin_transactions (
+            id TEXT PRIMARY KEY,
+            user_id VARCHAR NOT NULL,
+            kind TEXT NOT NULL,
+            coins INTEGER NOT NULL,
+            order_type TEXT NOT NULL,
+            order_id TEXT NOT NULL,
+            claimed_at TIMESTAMPTZ,
+            created_at TIMESTAMPTZ DEFAULT NOW()
+          );
+          CREATE INDEX IF NOT EXISTS idx_coin_transactions_user ON coin_transactions(user_id, created_at);
+          CREATE UNIQUE INDEX IF NOT EXISTS idx_coin_transactions_order ON coin_transactions(order_type, order_id, kind);
+          ALTER TABLE street_food_orders ADD COLUMN IF NOT EXISTS coins_redeemed INTEGER DEFAULT 0;
+          ALTER TABLE restaurant_orders ADD COLUMN IF NOT EXISTS coins_redeemed INTEGER DEFAULT 0;
+        `);
+        console.log("✅ [DB] Express Coins tables ensured.");
+      } catch (coinErr: any) {
+        console.error("❌ [DB] Express Coins table setup failed:", coinErr.message);
+      }
+
+      // 20-minute delivery: ready_at records when an order's food was ready. A trigger sets it
+      // whichever way the order gets there (shop taps Ready, admin, rider picks it up), so every
+      // code path is covered. Taking a rider off an order (assigned → ready_for_pickup, no rider)
+      // is not the food being ready, so it doesn't count.
+      try {
+        await client.query(`
+          ALTER TABLE restaurant_orders ADD COLUMN IF NOT EXISTS ready_at TIMESTAMP;
+          ALTER TABLE street_food_orders ADD COLUMN IF NOT EXISTS ready_at TIMESTAMP;
+          CREATE OR REPLACE FUNCTION set_order_ready_at() RETURNS trigger AS $$
+          BEGIN
+            IF NEW.ready_at IS NULL AND NEW.status IS DISTINCT FROM OLD.status AND (
+                 NEW.status IN ('out_for_delivery', 'picked_up', 'delivered')
+              OR (NEW.status = 'ready_for_pickup'
+                  AND NOT (OLD.status IN ('assigned', 'arrived_at_pickup') AND NEW.rider_id IS NULL))
+            ) THEN
+              NEW.ready_at := now();
+            END IF;
+            RETURN NEW;
+          END;
+          $$ LANGUAGE plpgsql;
+          DROP TRIGGER IF EXISTS trg_restaurant_orders_ready_at ON restaurant_orders;
+          CREATE TRIGGER trg_restaurant_orders_ready_at BEFORE UPDATE ON restaurant_orders
+            FOR EACH ROW EXECUTE FUNCTION set_order_ready_at();
+          DROP TRIGGER IF EXISTS trg_street_food_orders_ready_at ON street_food_orders;
+          CREATE TRIGGER trg_street_food_orders_ready_at BEFORE UPDATE ON street_food_orders
+            FOR EACH ROW EXECUTE FUNCTION set_order_ready_at();
+        `);
+        console.log("✅ [DB] Order ready-time trigger ensured.");
+      } catch (readyErr: any) {
+        console.error("❌ [DB] Order ready-time trigger setup failed:", readyErr.message);
+      }
       
       client.release();
 

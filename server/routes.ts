@@ -1,5 +1,7 @@
 import { registerAnalyticsRoutes } from "./analytics-routes";
 import { registerBillRoutes } from "./bill-routes";
+import { CouponError, couponCodeFrom, itemsSubtotal, placeOrderWithCoupon, registerCouponRoutes } from "./coupon-routes";
+import { CoinError, placeFoodOrder, recordCoinEarning, registerCoinRoutes } from "./coin-routes";
 import { isAddOnCategory, ADD_ON_ONLY_MESSAGE } from "@shared/add-ons";
 import { isCallRequest } from "@shared/call-request";
 import { registerReviewPromptRoutes } from "./review-prompt";
@@ -18,6 +20,8 @@ import multer from 'multer';
 const upload = multer({ storage: multer.memoryStorage() });
 
 import { storage } from "./storage";
+import { EKADASHI_ENDS_AT, EKADASHI_ITEMS, isEkadashiLive } from "@shared/ekadashi";
+import { locationFromMapsLink } from "./maps-link";
 import { arrivalMinutesForOrder, markLiveStatusCapable, pushOrderStatusToCustomer, refreshArrivalTimesForRider } from "./order-status-push";
 import { FOOD_COLLECTIONS, getFoodCollection, getFoodCollectionSlugs, getIstMinutes, isNonVegDish, orderFoodCollectionFeed } from "@shared/food-collections";
 import { PINNED_DISHES, PINNED_ROW_SLUGS, findPinnedIndex, findSpecialtyTag, isExtraFor, rotationRank } from "./food-highlights";
@@ -338,6 +342,26 @@ async function recordFoodPauseAttempt(userId: string, orderType: string, body: a
   });
 }
 
+// Technicians (electricians, plumbers, parlours) never get a customer's phone number: they call
+// Shirur Express, and the call is forwarded to the customer. That keeps customers from being
+// asked to book directly next time.
+const SHIRUR_EXPRESS_CALL_NUMBER = "7840940113";
+const PHONE_IN_TEXT = /(?:\+?91[\s-]*)?(?:\d[\s-]*){9}\d/g;
+const hidePhoneNumbers = (text: string | null | undefined) => (text ? text.replace(PHONE_IN_TEXT, "[number hidden]") : text);
+// Many usernames are the customer's phone number or email.
+const customerDisplayName = (name: string | null | undefined) =>
+  !name || /\d{6,}|@/.test(name) ? "Customer" : name;
+function bookingForTechnician<T extends Record<string, any>>(booking: T) {
+  const { userPhone, user, ...rest } = booking as any;
+  return {
+    ...rest,
+    userAddress: hidePhoneNumbers(rest.userAddress),
+    notes: hidePhoneNumbers(rest.notes),
+    user: user ? { id: user.id, username: customerDisplayName(user.username) } : user,
+    callNumber: SHIRUR_EXPRESS_CALL_NUMBER,
+  };
+}
+
 export async function registerRoutes(app: Express): Promise<Server> {
   const httpServer = createServer(app);
 
@@ -463,7 +487,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // For online payment, create with 'payment_pending' status so it doesn't show in admin/provider panels
       const initialStatus = orderData.paymentMethod === 'online' ? 'payment_pending' : 'pending';
-      const order = await storage.createGroceryOrder({ ...orderData, userId, status: initialStatus } as any);
+      const couponCode = couponCodeFrom(req.body);
+      const order = couponCode
+        ? (await placeOrderWithCoupon({
+            code: couponCode, userId, scope: "grocery", orderType: "grocery", subtotal: itemsSubtotal(orderData.items),
+            insertOrder: async (tx, pricing, code) => {
+              const [created] = await tx.insert(groceryOrders).values({
+                items: orderData.items, deliveryAddress: orderData.deliveryAddress, providerId: orderData.providerId,
+                paymentMethod: orderData.paymentMethod, deliveryMode: orderData.deliveryMode,
+                scheduledDeliveryTime: orderData.scheduledDeliveryTime, userId, status: initialStatus,
+                subtotal: pricing.subtotal.toFixed(2), platformFee: pricing.convenienceFee.toFixed(2),
+                deliveryFee: pricing.deliveryFee.toFixed(2), total: pricing.total.toFixed(2),
+                couponCode: code, discountAmount: pricing.discount.toFixed(2),
+              }).returning();
+              return created;
+            },
+          })).order
+        : await storage.createGroceryOrder({ ...orderData, userId, status: initialStatus } as any);
       
       if (orderData.paymentMethod === 'cod') {
         await sendOrderNotifications(order, 'grocery', order.id);
@@ -471,6 +511,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       res.status(201).json(order);
     } catch (error: any) {
+      if (error instanceof CouponError) return res.status(400).json({ code: error.code, message: error.message });
       console.error("Create grocery order error:", error);
       res.status(400).json({ message: error.message || "Error creating grocery order" });
     }
@@ -516,7 +557,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // For online payment, create with 'payment_pending' status so it doesn't show in admin/provider panels
       const initialStatus = orderData.paymentMethod === 'online' ? 'payment_pending' : 'pending';
-      const order = await storage.createStreetFoodOrder({ ...orderWithRunner, userId, status: initialStatus } as any);
+      // With a coupon or coins the server prices the order; otherwise it keeps the checkout's total.
+      const couponCode = couponCodeFrom(req.body);
+      const useCoins = req.body?.useCoins === true;
+      const subtotal = itemsSubtotal(orderData.items);
+      let itemDiscount = 0;
+      let order;
+      if (couponCode || useCoins) {
+        const placed = await placeFoodOrder({
+          userId, orderType: "street_food", subtotal, couponCode, useCoins,
+          insertOrder: async (tx, pricing, extras) => {
+            const [created] = await tx.insert(streetFoodOrders).values({
+              ...(orderWithRunner as any), userId, status: initialStatus,
+              totalAmount: pricing.total.toFixed(2), couponCode: extras.couponCode, discountAmount: pricing.discount.toFixed(2),
+              coinsRedeemed: extras.coinsRedeemed,
+            }).returning();
+            return created;
+          },
+        });
+        order = placed.order;
+        itemDiscount = placed.pricing.itemDiscount;
+      } else {
+        order = await storage.createStreetFoodOrder({ ...orderWithRunner, userId, status: initialStatus } as any);
+      }
+      await recordCoinEarning("street_food", { id: order.id, userId }, { subtotal, itemDiscount });
       console.log("Created Street Food Order:", order); // DEBUG LOG
       apiCache.delete('food_collections'); // counters pick up the new order on the next fetch
 
@@ -527,6 +591,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       res.status(201).json(order);
     } catch (error: any) {
+      if (error instanceof CouponError || error instanceof CoinError) return res.status(400).json({ code: error.code, message: error.message });
       // FIXED: Safe error logging to prevent crash
       console.error("Create street food order error:", error instanceof Error ? error.message : String(error));
       res.status(400).json({ message: error.message || "Error creating order" });
@@ -1076,9 +1141,34 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.patch("/api/provider/profile", isProvider, async (req: CustomRequest, res: Response) => {
     try {
       const providerId = req.provider!.id;
-      const { profileImageUrl, galleryImages, ...updates } = req.body;
+      // A shop may change only its own listing details here; rating, verification, display
+      // order, category and owner stay with the admin.
+      const body = req.body || {};
+      const updates: Record<string, any> = {};
+      if (Array.isArray(body.specializations)) {
+        updates.specializations = body.specializations.filter((s: unknown) => typeof s === "string").map((s: string) => s.trim()).filter(Boolean).slice(0, 30);
+      }
+      if (body.description !== undefined) {
+        if (body.description !== null && typeof body.description !== "string") return res.status(400).json({ message: "Description must be text." });
+        const text = (body.description || "").trim();
+        if (text.length > 500) return res.status(400).json({ message: "Keep the description under 500 characters." });
+        updates.description = text || null;
+      }
+      if (body.latitude !== undefined || body.longitude !== undefined) {
+        const lat = Number(body.latitude);
+        const lng = Number(body.longitude);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return res.status(400).json({ message: "Pick a location on the map." });
+        // Shirur and nearby villages: a pin far away is almost always a mistake (e.g. set from home).
+        if (lat < 18.4 || lat > 19.3 || lng < 73.9 || lng > 74.9) {
+          return res.status(400).json({ message: "That location is outside Shirur. Set the pin exactly on your shop." });
+        }
+        updates.latitude = lat.toFixed(8);
+        updates.longitude = lng.toFixed(8);
+      }
+      if (Object.keys(updates).length === 0) return res.status(400).json({ message: "Nothing to update." });
 
-      const updatedProfile = await storage.updateServiceProvider(providerId, updates);
+      const updatedProfile = await storage.updateServiceProvider(providerId, updates as any);
+      if (updates.latitude) apiCache.delete('homepage_popular');
       if (!updatedProfile) {
         return res.status(404).json({ message: "Profile not found." });
       }
@@ -1308,7 +1398,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const providerId = req.provider!.id;
       const bookings = await storage.getProviderBookings(providerId);
-      res.json(bookings);
+      // No customer phone numbers (or full account details) for the technician.
+      res.json(bookings.map(bookingForTechnician));
     } catch (error: any) {
       console.error("Get provider bookings error:", error);
       res.status(500).json({ message: error.message || "Error fetching provider bookings" });
@@ -1987,6 +2078,83 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // "₹300 for two" on restaurant cards and pages, worked out from each restaurant's own menu:
+  // the middle (median) customer price of its main dishes, times two, rounded to the nearest ₹50.
+  // Breads, rice, drinks, desserts and add-ons are left out, so they don't pull the figure down.
+  // An average cost per person set by the admin wins over the menu figure.
+  const COST_SIDE_ITEMS = /\b(roti|naan|chapati|bhakri|kulcha|paratha|phulka|papad|salad|raita|curd|dahi|buttermilk|chaas|water|tea|chai|coffee|juice|shake|lassi|soda|cold ?drink|mojito|mocktail|beverages?|drinks?|ice ?cream|desserts?|sweets?|gulab jamun|extra|add[- ]?ons?|cheese slice|sauce|chutney|plain rice|steam(ed)? rice|jeera rice)\b/i;
+  const getMenuCostForTwo = () => getCachedOrFetch('menu_cost_for_two', 10 * 60 * 1000, async () => {
+    const rows = await db.select({
+      providerId: restaurantMenuItems.providerId,
+      name: restaurantMenuItems.name,
+      category: restaurantMenuItems.category,
+      price: restaurantMenuItems.price,
+    }).from(restaurantMenuItems).where(eq(restaurantMenuItems.isAvailable, true));
+    const byProvider = new Map<string, { all: number[]; mains: number[] }>();
+    for (const row of rows) {
+      const price = Number(row.price);
+      if (!Number.isFinite(price) || price <= 0) continue;
+      if (!byProvider.has(row.providerId)) byProvider.set(row.providerId, { all: [], mains: [] });
+      const entry = byProvider.get(row.providerId)!;
+      entry.all.push(price);
+      if (!COST_SIDE_ITEMS.test(`${row.category || ""} ${row.name}`)) entry.mains.push(price);
+    }
+    const median = (list: number[]) => {
+      const sorted = [...list].sort((a, b) => a - b);
+      const mid = Math.floor(sorted.length / 2);
+      return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+    };
+    const result: Record<string, number> = {};
+    for (const [providerId, { all, mains }] of Array.from(byProvider.entries())) {
+      const prices = mains.length >= 3 ? mains : all;
+      result[providerId] = Math.max(100, Math.round((median(prices) * 2) / 50) * 50);
+    }
+    return result;
+  });
+  // Provider pages are public: send only the owner's id, name and phone, never the password
+  // hash, email, notification tokens or payment ids of their account.
+  const publicOwner = (user: any) => (user ? { id: user.id, username: user.username, phone: user.phone } : user);
+  const withPublicOwner = <T extends { user?: any }>(provider: T): T => ({ ...provider, user: publicOwner(provider.user) });
+
+  const withCostForTwo = async <T extends { id: string; avgCostPerPerson?: number | null }>(providers: T[]) => {
+    const fromMenu = await getMenuCostForTwo().catch(() => ({} as Record<string, number>));
+    return providers.map((p) => ({
+      ...p,
+      costForTwo: p.avgCostPerPerson ? p.avgCostPerPerson * 2 : (fromMenu[p.id] ?? null),
+    }));
+  };
+
+  // Ekadashi (4 Dec 2026): the fasting list for the Upvas page, until 9 pm IST (see shared/ekadashi.ts).
+  const EKADASHI_ITEM_IDS = EKADASHI_ITEMS.map((item) => item.id);
+  const EKADASHI_GROUP: Record<string, string> = Object.fromEntries(EKADASHI_ITEMS.map((item) => [item.id, item.group]));
+  app.get("/api/ekadashi-specials", async (_req: Request, res: Response) => {
+    try {
+      if (!isEkadashiLive()) return res.json({ endsAt: EKADASHI_ENDS_AT, items: [] });
+      const rows = await db.query.restaurantMenuItems.findMany({
+        where: inArray(restaurantMenuItems.id, EKADASHI_ITEM_IDS),
+        with: { provider: true },
+      });
+      const byId = new Map(rows.map((r: any) => [r.id, r]));
+      const items = EKADASHI_ITEM_IDS.map((id) => byId.get(id)).filter((r: any) => r && r.isAvailable !== false)
+        .map((r: any) => ({
+          id: r.id,
+          itemType: "restaurant",
+          group: EKADASHI_GROUP[r.id] || "food",
+          name: r.name,
+          price: r.price,
+          description: r.description,
+          imageUrl: r.imageUrl,
+          isVeg: true,
+          providerId: r.providerId,
+          provider: { id: r.provider.id, businessName: r.provider.businessName, isAvailable: r.provider.isAvailable, rating: r.provider.rating },
+        }));
+      res.json({ endsAt: EKADASHI_ENDS_AT, items });
+    } catch (error: any) {
+      console.error("Ekadashi specials error:", error);
+      res.json({ endsAt: EKADASHI_ENDS_AT, items: [] });
+    }
+  });
+
   app.get("/api/service-providers", async (req: Request, res: Response) => {
     try {
       const { category, lat, lng, radius } = req.query;
@@ -1994,7 +2162,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const longitude = lng ? parseFloat(lng as string) : undefined;
       const searchRadius = radius ? parseInt(radius as string) : 10;
       const providers = await storage.getServiceProviders(category as string, latitude, longitude, searchRadius);
-      res.json(providers);
+      const safe = (providers as any[]).map(withPublicOwner);
+      res.json(category === "restaurants" ? await withCostForTwo(safe) : safe);
     } catch (error: any) {
       console.error("Get service providers error:", error);
       res.status(500).json({ message: error.message || "Error fetching service providers" });
@@ -2020,8 +2189,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       // Handle case where beautyServices might be undefined/null
+      const [withCost] = await withCostForTwo([provider as any]);
       const response = {
-        ...provider,
+        ...withPublicOwner(provider as any),
+        costForTwo: withCost.costForTwo,
         beautyServices: provider.beautyServices || []
       };
 
@@ -2086,14 +2257,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
             // Fetch customer details for richer notification
             const bookingCustomer = await storage.getUser(userId);
-            const customerPhone = booking.userPhone || bookingCustomer?.phone || 'N/A';
-            const customerName = bookingCustomer?.username || 'Customer';
+            // The technician calls Shirur Express, never the customer directly.
+            const customerPhone = SHIRUR_EXPRESS_CALL_NUMBER;
+            const customerName = customerDisplayName(bookingCustomer?.username);
 
             for (const deviceToken of uniqueTokens) {
               const fcmResult = await sendPushNotification(deviceToken, {
                 type: 'ORDER_REQUEST',
                 title: `🔔 New ${booking.serviceType?.charAt(0).toUpperCase()}${booking.serviceType?.slice(1)} Booking!`,
-                body: `📞 ${customerPhone} • 📍 ${booking.userAddress || 'Check App'}`,
+                body: `📍 ${hidePhoneNumbers(booking.userAddress) || 'Check App'} • Call Shirur Express: ${customerPhone}`,
                 data: {
                   orderId: booking.id,
                   orderType: 'service',
@@ -2101,7 +2273,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
                   customerPhone: customerPhone,
                   amount: booking.estimatedCost || 'Check App',
                   itemsSummary: `${booking.serviceType} service booking`,
-                  dropAddress: booking.userAddress || 'Check App',
+                  dropAddress: hidePhoneNumbers(booking.userAddress) || 'Check App',
                   navigateTo: '/provider/dashboard'
                 }
               });
@@ -2246,7 +2418,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         console.error('[FCM] Provider cancel notification failed (non-critical):', notifError);
       }
 
-      res.json(cancelledBooking);
+      res.json(bookingForTechnician(cancelledBooking as any));
 
     } catch (error: any) {
       console.error("Provider cancel booking error:", error);
@@ -2293,7 +2465,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       // -----------------------------
 
-      res.json(acceptedBooking);
+      res.json(bookingForTechnician(acceptedBooking as any));
     } catch (error: any) {
       console.error("Accept booking error:", error);
       res.status(500).json({ message: error.message || "Error accepting booking" });
@@ -2337,7 +2509,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       // -----------------------------
 
-      res.json(declinedBooking);
+      res.json(bookingForTechnician(declinedBooking as any));
     } catch (error: any) {
       console.error("Decline booking error:", error);
       res.status(500).json({ message: error.message || "Error declining booking" });
@@ -2362,7 +2534,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const updatedBooking = await storage.updateBookingStatus(bookingId, 'in_progress');
-      res.json(updatedBooking);
+      res.json(bookingForTechnician(updatedBooking as any));
     } catch (error: any) {
       console.error("Start job error:", error);
       res.status(500).json({ message: error.message || "Error starting job" });
@@ -2381,7 +2553,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         ? "Job marked done! Invoice created automatically. Customer can now pay."
         : "Job marked done successfully! Ab aap bill bana sakte hain.";
 
-      res.json({ message, booking: updatedBooking });
+      res.json({ message, booking: bookingForTechnician(updatedBooking as any) });
     } catch (error: any) {
       console.error("Mark done error:", error);
       res.status(400).json({ message: error.message || "Error marking job done" });
@@ -3029,7 +3201,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // For online payment, create with 'payment_pending' status so it doesn't show in admin/provider panels
       const initialStatus = orderData.paymentMethod === 'online' ? 'payment_pending' : 'pending';
-      const order = await storage.createRestaurantOrder({ ...orderData, userId, status: initialStatus } as any);
+      // With a coupon or coins the server prices the order; otherwise it keeps the checkout's total.
+      const couponCode = couponCodeFrom(req.body);
+      const useCoins = req.body?.useCoins === true;
+      const subtotal = itemsSubtotal(orderData.items);
+      let itemDiscount = 0;
+      let order;
+      if (couponCode || useCoins) {
+        const placed = await placeFoodOrder({
+          userId, orderType: "restaurant", subtotal, couponCode, useCoins,
+          insertOrder: async (tx, pricing, extras) => {
+            const [created] = await tx.insert(restaurantOrders).values({
+              ...(orderData as any), userId, status: initialStatus,
+              totalAmount: pricing.total.toFixed(2), couponCode: extras.couponCode, discountAmount: pricing.discount.toFixed(2),
+              coinsRedeemed: extras.coinsRedeemed,
+            }).returning();
+            return created;
+          },
+        });
+        order = placed.order;
+        itemDiscount = placed.pricing.itemDiscount;
+      } else {
+        order = await storage.createRestaurantOrder({ ...orderData, userId, status: initialStatus } as any);
+      }
+      await recordCoinEarning("restaurant", { id: order.id, userId }, { subtotal, itemDiscount });
       console.log("Created Restaurant Order:", order);
       apiCache.delete('food_collections'); // counters pick up the new order on the next fetch
 
@@ -3039,6 +3234,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       res.status(201).json(order);
     } catch (error: any) {
+      if (error instanceof CouponError || error instanceof CoinError) return res.status(400).json({ code: error.code, message: error.message });
       console.error("Create restaurant order error:", error);
       res.status(400).json({ message: error.message || "Error creating restaurant order" });
     }
@@ -3445,7 +3641,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // --- ALL CAKES FOR CAKE SHOP MAIN PAGE ---
   app.get("/api/cakes", async (req: Request, res: Response) => {
     try {
-      const providerId = req.query.providerId ? parseInt(req.query.providerId as string, 10) : undefined;
+      const providerId = req.query.providerId ? (req.query.providerId as string) : undefined;
       
       // Fetch all active cakes for the main cake shop display
       let query = db.select({ cake: cakeProducts })
@@ -3584,7 +3780,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/customer/active-orders", isLoggedIn, async (req: AuthRequest, res: Response) => {
     try {
       const userId = req.userId!;
-      const active = ['accepted', 'preparing', 'ready_for_pickup', 'assigned', 'arrived_at_pickup', 'out_for_delivery'];
+      // pending / paid: just placed, so the 20-minute countdown shows from the start.
+      const active = ['pending', 'paid', 'accepted', 'preparing', 'ready_for_pickup', 'assigned', 'arrived_at_pickup', 'out_for_delivery'];
       const since = new Date(Date.now() - 24 * 60 * 60 * 1000); // ignore stale orders that never got closed
       const result: any[] = [];
       for (const type of commerceOrderTypes) {
@@ -3600,7 +3797,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
             status: o.status,
             shopName: provider?.businessName || (type === 'grocery' ? 'Store' : 'Restaurant'),
             createdAt: o.createdAt,
+            deliveryMode: o.deliveryMode,
+            readyAt: o.readyAt ?? null,
             etaMinutes: await arrivalMinutesForOrder(o).catch(() => null),
+            serverNow: Date.now(), // lets the app correct for a phone clock that is off
           });
         }
       }
@@ -4039,7 +4239,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const order = { ...trackingInfo.order, rider: rider ? { id: rider.id, username: rider.username, phone: rider.phone } : null };
       // Restaurant / store number for the customer's "Call restaurant" button.
       const shop = order.providerId ? await storage.getServiceProvider(order.providerId).catch(() => undefined) : undefined;
-      res.json({ ...trackingInfo, order, etaMinutes, shopPhone: shop?.user?.phone || null });
+      res.json({ ...trackingInfo, order, etaMinutes, shopPhone: shop?.user?.phone || null, serverNow: Date.now() });
     } catch (error: any) {
       console.error("Track order error:", error);
       res.status(400).json({ message: error.message || "Error tracking order" });
@@ -4116,7 +4316,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // =========================================
   // DEBUG ENDPOINT - FCM Test
   // =========================================
-  app.post("/api/debug/fcm-test", async (req: Request, res: Response) => {
+  // Admin only: it rings any user's phone.
+  app.post("/api/debug/fcm-test", isAdmin, async (req: Request, res: Response) => {
     try {
       const { userId } = req.body;
 
@@ -4188,7 +4389,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // =========================================
   // DIRECT FCM TEST - Bypasses Database Entirely
   // =========================================
-  app.get("/api/test-my-ring", async (req: Request, res: Response) => {
+  // Admin only: it rings any phone token.
+  app.get("/api/test-my-ring", isAdmin, async (req: Request, res: Response) => {
     try {
       const { token } = req.query;
 
@@ -4308,6 +4510,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
           userId: groceryOrders.userId,
           status: groceryOrders.status,
           total: groceryOrders.total,
+          couponCode: groceryOrders.couponCode,
+          discountAmount: groceryOrders.discountAmount,
           deliveryAddress: groceryOrders.deliveryAddress,
           createdAt: groceryOrders.createdAt,
           items: groceryOrders.items,
@@ -4336,6 +4540,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
           userId: streetFoodOrders.userId,
           status: streetFoodOrders.status,
           totalAmount: streetFoodOrders.totalAmount,
+          couponCode: streetFoodOrders.couponCode,
+          discountAmount: streetFoodOrders.discountAmount,
+          coinsRedeemed: streetFoodOrders.coinsRedeemed,
           deliveryAddress: streetFoodOrders.deliveryAddress,
           createdAt: streetFoodOrders.createdAt,
           items: streetFoodOrders.items,
@@ -4364,6 +4571,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
           userId: restaurantOrders.userId,
           status: restaurantOrders.status,
           totalAmount: restaurantOrders.totalAmount,
+          couponCode: restaurantOrders.couponCode,
+          discountAmount: restaurantOrders.discountAmount,
+          coinsRedeemed: restaurantOrders.coinsRedeemed,
           deliveryAddress: restaurantOrders.deliveryAddress,
           createdAt: restaurantOrders.createdAt,
           items: restaurantOrders.items,
@@ -4470,7 +4680,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return dB - dA;
       });
 
-      res.json(merged);
+      // Restaurant (menu card) price of each dish and the restaurant bill, for the admin.
+      res.json(await attachSettlements(merged));
     } catch (error: any) {
       console.error("Admin orders error:", error);
       res.status(500).json({ message: error.message });
@@ -4916,14 +5127,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
           // Fetch customer info for notification
           const bookingCustomer = await storage.getUser(updatedBooking.userId);
-          const customerPhone = updatedBooking.userPhone || bookingCustomer?.phone || 'N/A';
-          const customerName = bookingCustomer?.username || 'Customer';
+          // The technician calls Shirur Express, never the customer directly.
+          const customerPhone = SHIRUR_EXPRESS_CALL_NUMBER;
+          const customerName = customerDisplayName(bookingCustomer?.username);
 
           for (const deviceToken of uniqueTokens) {
             await sendPushNotification(deviceToken, {
               type: 'ORDER_REQUEST',
               title: `🔔 New ${updatedBooking.serviceType} Job Assigned!`,
-              body: `📞 ${customerPhone} • 📍 ${updatedBooking.userAddress || 'Check App'}`,
+              body: `📍 ${hidePhoneNumbers(updatedBooking.userAddress) || 'Check App'} • Call Shirur Express: ${customerPhone}`,
               data: {
                 orderId: updatedBooking.id,
                 orderType: 'service',
@@ -4931,7 +5143,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
                 customerPhone,
                 amount: updatedBooking.estimatedCost || 'Check App',
                 itemsSummary: `${updatedBooking.serviceType} service - assigned by admin`,
-                dropAddress: updatedBooking.userAddress || 'Check App',
+                dropAddress: hidePhoneNumbers(updatedBooking.userAddress) || 'Check App',
                 navigateTo: '/provider/dashboard',
               },
             });
@@ -5041,6 +5253,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Set a provider's map location (used for distance & delivery time estimates)
+  // Reads the exact position from a pasted Google Maps link; the admin then checks it on the map and saves.
+  app.post("/api/admin/maps-link-location", isAdmin, async (req: AuthRequest, res: Response) => {
+    try {
+      res.json(await locationFromMapsLink(String(req.body?.link || "")));
+    } catch (error: any) {
+      res.status(400).json({ message: error.message || "Couldn't read that link" });
+    }
+  });
+
   app.patch("/api/admin/providers/:id/location", isAdmin, async (req: AuthRequest, res: Response) => {
     try {
       const latitude = Number(req.body.latitude);
@@ -5713,9 +5934,33 @@ export async function registerRoutes(app: Express): Promise<Server> {
     return cards.sort((a, b) => Number(a.price) - Number(b.price) || b.orderCount - a.orderCount);
   };
 
+  // Ekadashi: the fasting list, most-ordered first, with today's figures (until 9 pm IST).
+  const ekadashiInsights = () => {
+    if (!isEkadashiLive()) return [];
+    return EKADASHI_ITEMS
+      .map(({ id, figure }) => {
+        const dish = dishById.get(id);
+        return dish && dish.provider.isAvailable !== false ? { ...dish, orderCount: (dish.orderCount || 0) + figure, badge: "Ekadashi Special" } : null;
+      })
+      .filter(Boolean)
+      .sort((a: any, b: any) => b.orderCount - a.orderCount);
+  };
+
   const getInsights = async (tab: string, diet: string) => {
     const inTab = INSIGHT_TABS[tab] || INSIGHT_TABS.all;
     const grouped = await getFoodCollectionItems();
+    if (tab === "upvas") return diet === "non-veg" ? [] : ekadashiInsights();
+    // Today the fasting dishes lead the "All" list.
+    if ((tab === "all" || !INSIGHT_TABS[tab]) && isEkadashiLive() && diet !== "non-veg") {
+      const fasting = ekadashiInsights();
+      const ids = new Set(fasting.map((dish: any) => dish.id));
+      const rest = (await getRegularInsights(tab, diet, grouped, inTab)).filter((dish: any) => !ids.has(dish.id));
+      return [...fasting, ...rest].slice(0, INSIGHT_SIZE);
+    }
+    return getRegularInsights(tab, diet, grouped, inTab);
+  };
+
+  const getRegularInsights = async (tab: string, diet: string, grouped: Map<string, any[]>, inTab: (slug: string) => boolean) => {
     if (CURATED_TABS.has(tab as OrderingTab) && orderingCards.some((card) => card.tab === tab)) {
       return getCuratedInsights(tab as OrderingTab, diet);
     }
@@ -6901,6 +7146,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerSettlementRoutes(app, { isAdmin, isDeliveryPartner });
   registerReviewPromptRoutes(app, isLoggedIn as any);
   registerSnapShareRoutes(app, isLoggedIn as any);
+  registerCouponRoutes(app, isLoggedIn, isAdmin);
+  registerCoinRoutes(app, isLoggedIn);
 
   return httpServer;
 }
