@@ -18,7 +18,33 @@ const cleanCode = (raw: unknown) => {
 const CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const newCode = () => Array.from(randomBytes(5), (b) => CODE_CHARS[b % CODE_CHARS.length]).join("");
 
-const isApple =(ua: string) => /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && /Mobile/i.test(ua));
+const isApple = (ua: string) => /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && /Mobile/i.test(ua));
+
+// Android apps that open links in their own browser (PhonePe, Paytm, Google app, Instagram...).
+// Their cookies are separate from Chrome's, so the same phone could be counted twice.
+// Such visits are sent on to Chrome and only counted there.
+const isInAppAndroid = (ua: string) =>
+  /Android/i.test(ua) && (/; wv\)/.test(ua) || /GSA\/|PhonePe|Paytm|GPay|Instagram|FBAN|FBAV|Snapchat/i.test(ua));
+
+function openInChromePage(code: string, host: string) {
+  const intent = `intent://${host}/z/${encodeURIComponent(code)}#Intent;scheme=https;package=com.android.chrome;end`;
+  return `<!doctype html><html lang="mr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shirur Express</title><meta name="theme-color" content="#0b1f3f">
+<style>*{box-sizing:border-box;margin:0;padding:0}
+body{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center;
+font-family:system-ui,sans-serif;color:#fff;background:linear-gradient(165deg,#0b1f3f,#1d2b5c 60%,#8a1f3a)}
+img{width:96px;height:96px;border-radius:50%;background:#fff}
+h1{font-size:26px;font-weight:800}p{font-size:17px;color:#c9d6f2;line-height:1.4}
+a.b{display:block;width:100%;max-width:340px;padding:17px;border-radius:16px;background:#16a34a;color:#fff;font-size:20px;font-weight:800;text-decoration:none;box-shadow:0 8px 22px rgba(22,163,74,.45)}
+a.s{color:#c9d6f2;font-size:15px}</style></head><body>
+<img src="/shirur-express-logo.png" alt=""><h1>Shirur Express</h1>
+<p>पुढे जाण्यासाठी Chrome मध्ये उघडा</p>
+<a class="b" href="${intent}">Chrome मध्ये उघडा</a>
+<a class="s" href="${PLAY_STORE}">थेट Play Store वर जा</a>
+<script>location.href=${JSON.stringify(intent)};</script>
+</body></html>`;
+}
 
 function deviceId(req: any, res: any): string {
   const m = /(?:^|;\s*)sx_did=([A-Za-z0-9-]{10,64})/.exec(String(req.headers.cookie || ""));
@@ -77,16 +103,18 @@ export function registerQrLandingRoutes(app: Express, isAdmin: RequestHandler) {
   app.get("/z/:code", (req, res) => {
     const code = cleanCode(req.params.code);
     if (!code) return res.redirect(302, "/get-app");
-    const apple = isApple(String(req.headers["user-agent"] || ""));
-    void logScan(code, deviceId(req, res), apple ? "ios" : "android", "view");
+    const ua = String(req.headers["user-agent"] || "");
     res.set("Cache-Control", "no-store");
+    if (isInAppAndroid(ua)) return res.type("html").send(openInChromePage(code, req.get("host") || "shirur-express.onrender.com"));
+    void logScan(code, deviceId(req, res), isApple(ua) ? "ios" : "android", "view");
     res.type("html").send(page(code));
   });
 
   app.get("/z/:code/go", (req, res) => {
     const code = cleanCode(req.params.code);
-    const apple = isApple(String(req.headers["user-agent"] || ""));
-    if (code) void logScan(code, deviceId(req, res), apple ? "ios" : "android", "download");
+    const ua = String(req.headers["user-agent"] || "");
+    const apple = isApple(ua);
+    if (code && !isInAppAndroid(ua)) void logScan(code, deviceId(req, res), apple ? "ios" : "android", "download");
     res.set("Cache-Control", "no-store");
     res.redirect(302, apple ? APP_STORE : PLAY_STORE);
   });
