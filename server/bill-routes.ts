@@ -283,15 +283,50 @@ export function registerBillRoutes(app: Express) {
           ? await draftFromBooking(orderId, user)
           : await draftFromDeliveryOrder(orderType, orderId, user);
 
-      const existing = await findExisting();
-      if (existing) return res.json(toResponse(existing));
-
       const items = draft.items.map((i) => ({ name: i.name, quantity: round2(i.quantity), price: round2(i.price) }));
       const subtotal = round2(items.reduce((sum, i) => sum + i.quantity * i.price, 0));
       const total = round2(draft.total > 0 ? draft.total : subtotal);
       // Whatever the order total adds on top of the items (delivery, platform fee, taxes)
       // or takes off (offers) is shown separately, so the bill matches what was charged.
       const diff = round2(total - subtotal);
+
+      const existing = await findExisting();
+      if (existing) {
+        // The order or its final bill can change after the first print (a service job
+        // re-billed with spare parts, a payment collected). Reprinting must show what
+        // is charged now, so a stale bill is brought up to date; its number stays.
+        const sameItems = JSON.stringify(existing.items) === JSON.stringify(items);
+        const unchanged =
+          sameItems &&
+          toNum(existing.total) === total &&
+          existing.paymentMode === draft.paymentMode &&
+          (existing.details as any)?.completedAt === draft.details.completedAt;
+        if (unchanged) return res.json(toResponse(existing));
+
+        const [updated] = await db
+          .update(deliveryBills)
+          .set({
+            orderRef: draft.orderRef,
+            customerName: draft.customerName?.slice(0, 80) || null,
+            customerPhone: draft.customerPhone?.slice(0, 20) || null,
+            customerAddress: draft.customerAddress?.slice(0, 200) || null,
+            items,
+            subtotal: subtotal.toFixed(2),
+            deliveryCharge: Math.max(diff, 0).toFixed(2),
+            discount: Math.max(-diff, 0).toFixed(2),
+            total: total.toFixed(2),
+            paymentMode: draft.paymentMode,
+            details: draft.details,
+            createdByUserId: user.id,
+            createdByName: user.name,
+            createdByRole: user.role,
+            createdAt: new Date(),
+          })
+          .where(eq(deliveryBills.id, existing.id))
+          .returning();
+        console.log(`[Bills] ${formatBillNumber(existing.billNumber)} refreshed for ${orderType} ${orderId}: ${existing.total} -> ${total.toFixed(2)}`);
+        return res.json(toResponse(updated));
+      }
 
       try {
         const [bill] = await db
