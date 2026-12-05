@@ -124,6 +124,13 @@ export async function checkDatabaseConnection(): Promise<boolean> {
             created_at TIMESTAMP DEFAULT NOW()
           );
           CREATE INDEX IF NOT EXISTS qr_scans_code_idx ON qr_scans (code, created_at);
+          CREATE TABLE IF NOT EXISTS qr_agents (
+            code VARCHAR(12) PRIMARY KEY,
+            name TEXT NOT NULL,
+            phone VARCHAR(15) NOT NULL,
+            place TEXT,
+            created_at TIMESTAMP DEFAULT NOW()
+          );
           CREATE TABLE IF NOT EXISTS snap_shares (
             order_id TEXT PRIMARY KEY,
             user_id VARCHAR NOT NULL,

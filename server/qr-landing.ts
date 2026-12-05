@@ -3,7 +3,7 @@
 // Every scan and download tap is counted per code, so each staff member's ₹ can be worked out.
 
 import type { Express, RequestHandler } from "express";
-import { randomUUID } from "crypto";
+import { randomBytes, randomUUID } from "crypto";
 import { pool } from "./db";
 
 const APP_STORE = "https://apps.apple.com/in/app/shirur-express/id6758577647";
@@ -14,7 +14,11 @@ const cleanCode = (raw: unknown) => {
   return /^[A-Z0-9]{1,12}$/.test(c) ? c : "";
 };
 
-const isApple = (ua: string) => /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && /Mobile/i.test(ua));
+// Short codes without look-alike characters (no 0/O, 1/I/L), e.g. "K7MPX".
+const CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+const newCode = () => Array.from(randomBytes(5), (b) => CODE_CHARS[b % CODE_CHARS.length]).join("");
+
+const isApple =(ua: string) => /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && /Mobile/i.test(ua));
 
 function deviceId(req: any, res: any): string {
   const m = /(?:^|;\s*)sx_did=([A-Za-z0-9-]{10,64})/.exec(String(req.headers.cookie || ""));
@@ -85,6 +89,66 @@ export function registerQrLandingRoutes(app: Express, isAdmin: RequestHandler) {
     if (code) void logScan(code, deviceId(req, res), apple ? "ios" : "android", "download");
     res.set("Cache-Control", "no-store");
     res.redirect(302, apple ? APP_STORE : PLAY_STORE);
+  });
+
+  // People who hold a QR (store staff, shop owners...). Each gets their own code, so every
+  // scan and install tap is counted against their name and phone.
+  app.get("/api/admin/qr-agents", isAdmin, async (_req, res) => {
+    try {
+      const { rows } = await pool.query(
+        `WITH s AS (
+           SELECT code,
+                  COUNT(DISTINCT device_id) FILTER (WHERE event = 'view')     AS scanned,
+                  COUNT(DISTINCT device_id) FILTER (WHERE event = 'download') AS installs,
+                  COUNT(DISTINCT device_id) FILTER (WHERE event = 'download'
+                    AND (created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date
+                        = (NOW() AT TIME ZONE 'Asia/Kolkata')::date)           AS installs_today,
+                  MAX(created_at) AS last_scan
+             FROM qr_scans GROUP BY code)
+         SELECT COALESCE(a.code, s.code) AS code, a.name, a.phone, a.place, a.created_at,
+                COALESCE(s.scanned, 0)::int AS scanned, COALESCE(s.installs, 0)::int AS installs,
+                COALESCE(s.installs_today, 0)::int AS installs_today, s.last_scan
+           FROM qr_agents a FULL JOIN s ON s.code = a.code
+          ORDER BY a.created_at DESC NULLS LAST, code`,
+      );
+      res.json({ agents: rows });
+    } catch (err: any) {
+      console.error("[QR agents]", err?.message || err);
+      res.status(500).json({ message: "Couldn't load QR people." });
+    }
+  });
+
+  app.post("/api/admin/qr-agents", isAdmin, async (req, res) => {
+    const name = String(req.body?.name || "").trim().slice(0, 80);
+    const phone = String(req.body?.phone || "").replace(/\D/g, "").replace(/^91(?=\d{10}$)/, "");
+    const place = String(req.body?.place || "").trim().slice(0, 60) || null;
+    const wanted = cleanCode(req.body?.code);
+    if (!name) return res.status(400).json({ message: "Enter the person's name." });
+    if (!/^\d{10}$/.test(phone)) return res.status(400).json({ message: "Enter a 10-digit phone number." });
+    try {
+      for (let i = 0; i < 6; i++) {
+        const code = wanted || newCode();
+        const { rowCount } = await pool.query(
+          `INSERT INTO qr_agents (code, name, phone, place) VALUES ($1, $2, $3, $4) ON CONFLICT (code) DO NOTHING`,
+          [code, name, phone, place],
+        );
+        if (rowCount) return res.json({ code, name, phone, place });
+        if (wanted) return res.status(409).json({ message: `Code ${wanted} already has a name.` });
+      }
+      res.status(500).json({ message: "Couldn't make a new code, try again." });
+    } catch (err: any) {
+      console.error("[QR agents]", err?.message || err);
+      res.status(500).json({ message: "Couldn't save." });
+    }
+  });
+
+  app.delete("/api/admin/qr-agents/:code", isAdmin, async (req, res) => {
+    try {
+      await pool.query("DELETE FROM qr_agents WHERE code = $1", [cleanCode(req.params.code)]);
+      res.json({ ok: true });
+    } catch (err: any) {
+      res.status(500).json({ message: "Couldn't remove." });
+    }
   });
 
   // Per-code totals, counting each phone once: ?days=7 (default 30).
