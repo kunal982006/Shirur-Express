@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Minus, Plus } from "lucide-react";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
+import { useLocation } from "wouter";
 
 const FALLBACK = "https://images.unsplash.com/photo-1546833999-b9f581a1996d?w=800&auto=format&fit=crop&q=60";
 
@@ -37,7 +38,11 @@ interface SharedDishSheetProps {
   orderCount?: string | null;
 }
 
-export function SharedDishSheet({ dish, open, onOpenChange, shopName, quantity, onAdd, onRemove, closed, badge, orderCount }: SharedDishSheetProps) {
+export function SharedDishSheet({ dish, open, onOpenChange, shopName, quantity, onAdd, closed, badge, orderCount }: SharedDishSheetProps) {
+  // How many to add (starts at 1), and how many were just added.
+  const [count, setCount] = useState(1);
+  const [added, setAdded] = useState(0);
+  const [, navigate] = useLocation();
   if (!dish) return null;
   const isVeg = dish.isVeg !== false;
   return (
@@ -70,18 +75,46 @@ export function SharedDishSheet({ dish, open, onOpenChange, shopName, quantity, 
 
           {closed ? (
             <div className="rounded-xl bg-red-50 p-3 text-center text-sm font-semibold text-red-600">This restaurant is closed right now</div>
-          ) : quantity === 0 ? (
-            <Button className="h-12 w-full rounded-xl bg-green-600 text-base font-extrabold hover:bg-green-700" onClick={onAdd}>
-              Add to cart · ₹{Number(dish.price)}
-            </Button>
-          ) : (
-            <div className="flex items-center gap-3">
-              <div className="flex h-12 flex-1 items-center justify-between rounded-xl border-2 border-green-600 px-2">
-                <Button variant="ghost" size="icon" onClick={onRemove} aria-label="Remove one"><Minus className="h-5 w-5" /></Button>
-                <span className="text-lg font-extrabold text-green-700">{quantity}</span>
-                <Button variant="ghost" size="icon" onClick={onAdd} aria-label="Add one"><Plus className="h-5 w-5 text-green-700" /></Button>
+          ) : added > 0 ? (
+            <div className="space-y-2 pt-1">
+              <div className="rounded-xl bg-green-50 px-3 py-2.5 text-center text-sm font-bold text-green-700">
+                ✓ {added} added · {quantity} in your cart
               </div>
-              <Button className="h-12 flex-1 rounded-xl" onClick={() => onOpenChange(false)}>See full menu</Button>
+              <Button className="h-12 w-full rounded-xl bg-green-600 text-base font-extrabold hover:bg-green-700" onClick={() => navigate("/checkout")}>
+                View cart →
+              </Button>
+              <div className="flex justify-between text-sm font-semibold">
+                <button type="button" className="text-primary" onClick={() => setAdded(0)}>+ Add more</button>
+                <button type="button" className="text-primary" onClick={() => onOpenChange(false)}>See full menu</button>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3 pt-1">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-semibold text-slate-700">Quantity</span>
+                <div className="flex h-11 items-center rounded-xl border-2 border-green-600">
+                  <Button variant="ghost" size="icon" className="h-full w-11" disabled={count <= 1} onClick={() => setCount((c) => Math.max(1, c - 1))} aria-label="One less">
+                    <Minus className="h-5 w-5" />
+                  </Button>
+                  <span className="w-10 text-center text-lg font-extrabold text-green-700">{count}</span>
+                  <Button variant="ghost" size="icon" className="h-full w-11" disabled={count >= 50} onClick={() => setCount((c) => Math.min(50, c + 1))} aria-label="One more">
+                    <Plus className="h-5 w-5 text-green-700" />
+                  </Button>
+                </div>
+              </div>
+              <Button
+                className="h-12 w-full rounded-xl bg-green-600 text-base font-extrabold hover:bg-green-700"
+                onClick={() => {
+                  for (let i = 0; i < count; i++) onAdd();
+                  setAdded(count);
+                  setCount(1);
+                }}
+              >
+                Add {count} to cart · ₹{count * Number(dish.price)}
+              </Button>
+              {quantity > 0 && (
+                <p className="text-center text-xs font-semibold text-green-700">Already {quantity} in your cart</p>
+              )}
             </div>
           )}
         </div>
