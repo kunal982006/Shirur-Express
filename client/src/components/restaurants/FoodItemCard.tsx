@@ -74,6 +74,7 @@ function FoodItemCardInner({ item, quantity, onAdd, onRemove, disabled = false, 
                         item={{
                             kind: shareKind,
                             id: item.id,
+                            providerId: item.providerId,
                             name: item.name,
                             price: `₹${Number(item.price)}`,
                             shop: shopName,

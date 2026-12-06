@@ -129,6 +129,7 @@ function ProductCard({ item, onOpen, onAdd, onUpdate }: { item: any; onOpen: () 
           item={{
             kind: item.itemType === "street_food" ? "street" : "food",
             id: item.id,
+            providerId: item.providerId,
             name: item.name,
             price: `₹${Number(item.price)}`,
             shop: item.provider?.businessName || "Shirur Express",

@@ -14,13 +14,20 @@ export interface ShareableItem {
   description?: string | null;
   imageUrl?: string | null;
   parlorId?: string;        // beauty only
+  providerId?: string;      // restaurant / stall of a dish
 }
 
 // Share links always use the public site, also when the page runs inside the app shell.
 const SITE = "https://shirur-express.onrender.com";
 
+// The item's own app address: every app version opens it, and the server answers browsers and
+// link previews with the share page (server/share-pages.ts).
 export function shareLink(item: ShareableItem): string {
-  if (item.kind === "beauty") return `${SITE}/s/beauty/${encodeURIComponent(item.parlorId || "salon")}/${encodeURIComponent(item.id)}`;
+  if (item.kind === "beauty") return `${SITE}/beauty/${encodeURIComponent(item.parlorId || "salon")}?service=${encodeURIComponent(item.id)}`;
+  if (item.providerId) {
+    const base = item.kind === "street" ? "street-food" : "restaurants";
+    return `${SITE}/${base}/${encodeURIComponent(item.providerId)}?item=${encodeURIComponent(item.id)}`;
+  }
   return `${SITE}/s/${item.kind}/${encodeURIComponent(item.id)}`;
 }
 

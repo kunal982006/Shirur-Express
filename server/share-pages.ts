@@ -92,13 +92,16 @@ function loadBeauty(parlorId: string, serviceId: string): SharedItem | null {
 
 function page(req: Request, item: SharedItem): string {
   const origin = `${req.protocol}://${req.get("host")}`;
-  const shareUrl = `${origin}${req.originalUrl.split("?")[0]}`;
+  const shareUrl = `${origin}${req.originalUrl.replace(/[?&]web=1\b/, "")}`;
   const title = `${item.name}${item.price ? ` · ${item.price}` : ""}`;
   const subtitle = `${item.shop} · Order on Shirur Express`;
   const image = previewImage(item.imageUrl) || `${origin}/icons/icon-512x512.png`;
   const host = req.get("host") || "shirur-express.onrender.com";
   const intentUrl = `intent://${host}${item.path}#Intent;scheme=https;package=${ANDROID_PACKAGE};S.browser_fallback_url=${encodeURIComponent(PLAY_STORE_URL)};end`;
-  const config = JSON.stringify({ path: item.path, intentUrl, play: PLAY_STORE_URL, appStore: appStoreUrl() }).replace(/</g, "\\u003c");
+  // Computers and the iPhone app (which asks the server for pages) get the normal website page:
+  // "web=1" tells the item routes below not to answer with this share page again.
+  const webPath = `${item.path}${item.path.includes("?") ? "&" : "?"}web=1`;
+  const config = JSON.stringify({ path: webPath, intentUrl, play: PLAY_STORE_URL, appStore: appStoreUrl() }).replace(/</g, "\\u003c");
 
   return `<!doctype html>
 <html lang="en"><head>
@@ -125,14 +128,14 @@ a.btn{display:block;text-align:center;padding:14px;border-radius:12px;font-weigh
 .w{color:#2563eb;font-weight:600;font-size:14px;margin-top:10px}a.tap img{cursor:pointer}
 </style></head>
 <body><div class="c">
-${item.imageUrl ? `<a class="tap" href="${esc(item.path)}"><img src="${esc(previewImage(item.imageUrl)!)}" alt="${esc(item.name)}"></a>` : ""}
+${item.imageUrl ? `<a class="tap" href="${esc(webPath)}"><img src="${esc(previewImage(item.imageUrl)!)}" alt="${esc(item.name)}"></a>` : ""}
 <div class="b">
 <p class="n">${esc(item.name)}</p>
 ${item.price ? `<p class="p">${esc(item.price)}</p>` : ""}
 <p class="s">${esc(item.shop)}</p>
 ${item.description ? `<p class="d">${esc(item.description)}</p>` : ""}
 <p class="w" id="wait" style="display:none">Opening Shirur Express…</p>
-<a class="btn pri tap" id="open" href="${esc(item.path)}">Order on Shirur Express</a>
+<a class="btn pri tap" id="open" href="${esc(webPath)}">Order on Shirur Express</a>
 <a class="btn sec" id="store" href="${esc(PLAY_STORE_URL)}" style="display:none">Get the app</a>
 </div></div>
 <script>
@@ -182,6 +185,30 @@ export function registerSharePages(app: Express) {
     if (!item) return res.redirect(302, "/");
     res.set("Cache-Control", "public, max-age=300").type("html").send(page(req, item));
   };
+  // Share links are the item's own app address (/restaurants/<shop>?item=<dish>,
+  // /street-food/<shop>?item=<dish>, /beauty/<parlour>?service=<id>), so every app version can open
+  // them. Browsers and link previews get the share page; "web=1" means "the website, please".
+  const itemLink = (kind: "food" | "street") => async (req: Request, res: Response, next: () => void) => {
+    const itemId = typeof req.query.item === "string" ? req.query.item : "";
+    if (!itemId || req.query.web) return next();
+    try {
+      const item = kind === "food" ? await loadFood(itemId) : await loadStreet(itemId);
+      if (!item || !item.path.startsWith(req.path)) return next();
+      send(req, res, item);
+    } catch {
+      next();
+    }
+  };
+  app.get("/restaurants/:providerId", itemLink("food"));
+  app.get("/street-food/:providerId", itemLink("street"));
+  app.get("/beauty/:parlorId", (req, res, next) => {
+    const serviceId = typeof req.query.service === "string" ? req.query.service : "";
+    if (!serviceId || req.query.web) return next();
+    const item = loadBeauty(req.params.parlorId, serviceId);
+    if (!item) return next();
+    send(req, res, item);
+  });
+
   app.get("/s/food/:id", async (req, res) => {
     try { send(req, res, await loadFood(req.params.id)); } catch { res.redirect(302, "/"); }
   });

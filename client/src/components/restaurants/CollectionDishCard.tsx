@@ -12,6 +12,7 @@ function dishShareItem(dish: any): ShareableItem {
     return {
         kind: dish.itemType === "street_food" ? "street" : "food",
         id: dish.id,
+        providerId: dish.providerId,
         name: dish.name,
         price: `₹${Number(dish.price)}`,
         shop: dish.provider?.businessName || "Shirur Express",
