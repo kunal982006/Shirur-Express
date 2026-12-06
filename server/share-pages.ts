@@ -166,6 +166,18 @@ ${item.description ? `<p class="d">${esc(item.description)}</p>` : ""}
 }
 
 export function registerSharePages(app: Express) {
+  // Inside the Android app a share link is opened by the app's own copy of the website, which
+  // has no /s/ page; the /s/ route in the app asks here where the item lives and goes there.
+  app.get("/api/share-target/:kind/:id", async (req, res) => {
+    try {
+      const { kind, id } = req.params;
+      const item = kind === "food" ? await loadFood(id) : kind === "street" ? await loadStreet(id) : null;
+      res.json({ path: item?.path || "/" });
+    } catch {
+      res.json({ path: "/" });
+    }
+  });
+
   const send = (req: Request, res: Response, item: SharedItem | null) => {
     if (!item) return res.redirect(302, "/");
     res.set("Cache-Control", "public, max-age=300").type("html").send(page(req, item));

@@ -26,6 +26,7 @@ import { useLiveOrderTracking } from "@/hooks/use-live-order-tracking";
 import Home from "@/pages/home";
 
 const NotFound = page(() => import("@/pages/not-found"));
+const ShareRedirect = page(() => import("@/pages/share-redirect"));
 const Electrician = page(() => import("@/pages/electrician"), true);
 const ElectricianBook = page(() => import("@/pages/electrician-detail"));
 const PlumberBook = page(() => import("@/pages/plumber-detail"));
@@ -219,6 +220,10 @@ function RouterComponent() {
         <Route path="/menu/cafe-of-joy" component={CafeOfJoyMenu} />
 
         {/* Fallback for 404 */}
+        {/* Share links opened inside the app (the server page handles browsers) */}
+        <Route path="/s/beauty/:parlorId/:serviceId" component={ShareRedirect} />
+        <Route path="/s/:kind/:id" component={ShareRedirect} />
+
         <Route component={NotFound} />
       </Switch>
     </Suspense>
