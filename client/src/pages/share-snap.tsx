@@ -7,6 +7,7 @@ import { CheckCircle2, Loader2 } from "lucide-react";
 import api from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { drawSnapCard } from "@/lib/snap-card";
+import { SHARE_SNAP_ENABLED } from "@shared/feature-flags";
 
 type SnapInfo = { orderId: string; name: string; deliveredAt: string | null; shared: boolean };
 
@@ -40,7 +41,7 @@ async function shareToSnapchat(blob: Blob): Promise<"shared" | "cancelled" | "un
   return "unsupported";
 }
 
-export default function ShareSnap() {
+function ShareSnapPage() {
   const [, params] = useRoute("/share-snap/:orderId");
   const [, setLocation] = useLocation();
   const queryClient = useQueryClient();
@@ -142,4 +143,13 @@ export default function ShareSnap() {
       </div>
     </div>
   );
+}
+
+// Paused (shared/feature-flags.ts): links from older notifications go to the home screen.
+export default function ShareSnap() {
+  const [, setLocation] = useLocation();
+  useEffect(() => {
+    if (!SHARE_SNAP_ENABLED) setLocation("/");
+  }, [setLocation]);
+  return SHARE_SNAP_ENABLED ? <ShareSnapPage /> : null;
 }

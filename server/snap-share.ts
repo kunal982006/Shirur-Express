@@ -8,6 +8,7 @@ import { db } from "./db";
 import { storage } from "./storage";
 import { sendPushNotification } from "./firebase";
 import { groceryOrders, restaurantOrders, snapShares, streetFoodOrders } from "@shared/schema";
+import { SHARE_SNAP_ENABLED } from "@shared/feature-flags";
 
 const TABLES = [restaurantOrders, streetFoodOrders, groceryOrders] as const;
 // Wait a little after delivery: the customer is opening the bag first.
@@ -31,6 +32,11 @@ export function snapFirstName(username: string | null | undefined): string {
 }
 
 export function registerSnapShareRoutes(app: Express, isLoggedIn: RequestHandler) {
+  // Paused (shared/feature-flags.ts): the snap page shows nothing to share.
+  app.use("/api/snap-share", (_req, res, next) => {
+    if (SHARE_SNAP_ENABLED) return next();
+    res.status(404).json({ message: "Snap sharing is not available right now." });
+  });
   app.get("/api/snap-share/:orderId", isLoggedIn, async (req: any, res) => {
     try {
       const order = await findDeliveredOrder(req.params.orderId, req.userId);
@@ -67,6 +73,7 @@ export function registerSnapShareRoutes(app: Express, isLoggedIn: RequestHandler
 
 /** After delivery, invite the customer to share their snap. Never throws. */
 export function scheduleSnapPrompt(order: { id: string; userId?: string | null }) {
+  if (!SHARE_SNAP_ENABLED) return; // paused: no "share a snap" notification after delivery
   if (!order?.id || !order.userId) return;
   const timer = setTimeout(async () => {
     try {

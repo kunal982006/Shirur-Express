@@ -1,3 +1,4 @@
+import { SHARE_SNAP_ENABLED } from "@shared/feature-flags";
 import React, { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation, useRoute } from "wouter";
@@ -337,12 +338,12 @@ export default function OrderTracking() {
                                     Delivered at {new Date(order.deliveredAt).toLocaleString()}
                                 </p>
                             )}
-                            <Button
+                            {SHARE_SNAP_ENABLED && <Button
                                 onClick={() => setLocation(`/share-snap/${order.id}`)}
                                 className="mt-4 rounded-full bg-[#FFFC00] text-black hover:bg-[#f2ef00] font-semibold"
                             >
                                 Share a snap with friends 👻
-                            </Button>
+                            </Button>}
                         </CardContent>
                     </Card>
                 )}
