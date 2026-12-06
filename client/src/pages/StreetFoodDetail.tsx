@@ -1,3 +1,5 @@
+import { SharedDishSheet, useSharedDish } from "@/components/restaurants/SharedDishSheet";
+import { badgeText, orderCountText, useDishHighlights } from "@/components/restaurants/dish-highlights";
 import { useShareFocus } from "@/hooks/use-share-focus";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import CoinCartStrip from "@/components/coins/CoinCartStrip";
@@ -179,6 +181,9 @@ export default function StreetFoodDetail() {
     queryFn: () => apiRequest("GET", `/api/street-food-items?providerId=${vendorId}`).then(res => res.json()),
     enabled: !!vendorId
   });
+  // Opened from a share link: the shared dish pops up.
+  const shared = useSharedDish(menuItems);
+  const sharedHighlight = useDishHighlights()[shared.dish?.id || ""];
 
   const filteredItems = useMemo(() => {
     const q = searchQuery.toLowerCase();
@@ -278,6 +283,18 @@ export default function StreetFoodDetail() {
 
   return (
     <div className="min-h-screen bg-background pb-20">
+      <SharedDishSheet
+        dish={shared.dish as any}
+        open={shared.open}
+        onOpenChange={shared.setOpen}
+        shopName={vendor.businessName}
+        quantity={shared.dish ? getQuantity(shared.dish.id) : 0}
+        onAdd={() => shared.dish && handleAdd(shared.dish)}
+        onRemove={() => shared.dish && removeItem(shared.dish.id)}
+        closed={vendor.isAvailable === false}
+        badge={sharedHighlight ? badgeText(sharedHighlight) : null}
+        orderCount={orderCountText(sharedHighlight?.orderCount)}
+      />
       {/* Header Image */}
       <div className="relative h-64 md:h-80 w-full">
         <img loading="lazy" decoding="async"

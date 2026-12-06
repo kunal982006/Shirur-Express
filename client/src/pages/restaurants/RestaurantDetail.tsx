@@ -1,3 +1,5 @@
+import { SharedDishSheet, useSharedDish } from "@/components/restaurants/SharedDishSheet";
+import { badgeText, orderCountText, useDishHighlights } from "@/components/restaurants/dish-highlights";
 import { useShareFocus } from "@/hooks/use-share-focus";
 import { useState, useEffect, useRef, useMemo } from "react";
 import CoinCartStrip from "@/components/coins/CoinCartStrip";
@@ -84,6 +86,10 @@ export default function RestaurantDetail() {
         queryFn: () => apiRequest("GET", `/api/restaurant-menu-items?providerId=${id}`).then(res => res.json()),
         enabled: !!id
     });
+
+    // Opened from a share link: the shared dish pops up.
+    const shared = useSharedDish(menuItems);
+    const sharedHighlight = useDishHighlights()[shared.dish?.id || ""];
 
     const hasVeg = useMemo(() => menuItems?.some(i => i.isVeg) ?? false, [menuItems]);
     const hasNonVeg = useMemo(() => menuItems?.some(i => !i.isVeg) ?? false, [menuItems]);
@@ -239,6 +245,22 @@ export default function RestaurantDetail() {
 
     return (
         <div className="min-h-screen bg-background pb-20">
+            <SharedDishSheet
+                dish={shared.dish as any}
+                open={shared.open}
+                onOpenChange={shared.setOpen}
+                shopName={restaurant.businessName}
+                quantity={shared.dish ? getQuantity(shared.dish.id) : 0}
+                onAdd={() => shared.dish && handleAdd(shared.dish)}
+                onRemove={() => {
+                    if (!shared.dish) return;
+                    if (getQuantity(shared.dish.id) === 1) removeItem(shared.dish.id);
+                    else updateQuantity(shared.dish.id, getQuantity(shared.dish.id) - 1);
+                }}
+                closed={isRestaurantClosed}
+                badge={sharedHighlight ? badgeText(sharedHighlight) : null}
+                orderCount={orderCountText(sharedHighlight?.orderCount)}
+            />
             {/* Closed Restaurant Banner */}
             {isRestaurantClosed && (
                 <div className="sticky top-0 z-50 bg-red-600 text-white pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))] px-4 text-center shadow-lg">
