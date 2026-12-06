@@ -5673,6 +5673,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
     return list.filter((dish) => dish.availableUntilMinute == null || minute < dish.availableUntilMinute);
   };
 
+  // "Ordered in last 24 hrs" starting figures that stay the same all day (the owner's numbers);
+  // every real order placed in the last 24 hours is added on top, one by one.
+  const FIXED_ORDER_FIGURES = new Map<string, number>([
+    ["zqfthcl79x580jm1zb2ebm62", 35], // Biryani King: Chicken Dum Biryani (Full)
+  ]);
+
   const getFoodCollectionItems = () => getCachedOrFetch('food_collections', 30 * 1000, async () => {
     const [menuItems, streetItems, ordersToday] = await Promise.all([
       storage.getAvailableRestaurantMenuItems(),
@@ -5723,7 +5729,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const figure = ordering.figures.get(item.id) ?? LOCAL_FAVOURITE_FIGURES.get(item.id) ?? pinned?.figure ?? 0;
       return {
         ...base,
-        orderCount: liveFigure(item.id, figure, now) + realOrders,
+        orderCount: (FIXED_ORDER_FIGURES.get(item.id) ?? liveFigure(item.id, figure, now)) + realOrders,
         isMostlySelling: false,
         badge: null as string | null,
         _realOrders: realOrders,
