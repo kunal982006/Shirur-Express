@@ -1,5 +1,6 @@
 import { useShareFocus } from "@/hooks/use-share-focus";
 import { useState, useEffect, useRef, useMemo } from "react";
+import CoinCartStrip from "@/components/coins/CoinCartStrip";
 import { FAST_DELIVERY_MINUTES } from "@shared/fast-delivery";
 import { useRoute, Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
@@ -616,6 +617,7 @@ export default function RestaurantDetail() {
             {/* Floating Cart Button */}
             {items.length > 0 && (
                 <div className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] left-4 right-4 z-40 md:left-auto md:right-8 md:bottom-8 md:w-96">
+                    <CoinCartStrip cartTotal={items.reduce((a, b) => a + b.price * b.quantity, 0)} />
                     <Link href="/checkout">
                         <Button className="w-full h-14 rounded-xl shadow-2xl bg-green-600 hover:bg-green-700 text-white flex justify-between items-center px-4 animate-in slide-in-from-bottom-5">
                             <div className="flex flex-col items-start">

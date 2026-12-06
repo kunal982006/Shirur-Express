@@ -115,6 +115,27 @@ export async function checkDatabaseConnection(): Promise<boolean> {
           ALTER TABLE delivery_bills ADD COLUMN IF NOT EXISTS source_id TEXT;
           ALTER TABLE delivery_bills ADD COLUMN IF NOT EXISTS details JSONB;
           ALTER TABLE service_providers ADD COLUMN IF NOT EXISTS avg_cost_per_person INTEGER;
+          CREATE TABLE IF NOT EXISTS qr_scans (
+            id SERIAL PRIMARY KEY,
+            code VARCHAR(12) NOT NULL,
+            device_id VARCHAR(64) NOT NULL,
+            platform VARCHAR(10),
+            event VARCHAR(10) NOT NULL,
+            created_at TIMESTAMP DEFAULT NOW()
+          );
+          CREATE INDEX IF NOT EXISTS qr_scans_code_idx ON qr_scans (code, created_at);
+          CREATE TABLE IF NOT EXISTS qr_agents (
+            code VARCHAR(12) PRIMARY KEY,
+            name TEXT NOT NULL,
+            phone VARCHAR(15) NOT NULL,
+            place TEXT,
+            created_at TIMESTAMP DEFAULT NOW()
+          );
+          CREATE TABLE IF NOT EXISTS snap_shares (
+            order_id TEXT PRIMARY KEY,
+            user_id VARCHAR NOT NULL,
+            shared_at TIMESTAMP DEFAULT NOW()
+          );
           CREATE TABLE IF NOT EXISTS menu_item_restaurant_prices (
             id SERIAL PRIMARY KEY,
             item_id TEXT NOT NULL,
@@ -177,6 +198,29 @@ export async function checkDatabaseConnection(): Promise<boolean> {
         console.log("✅ [DB] Coupon tables ensured.");
       } catch (couponErr: any) {
         console.error("❌ [DB] Coupon table setup failed:", couponErr.message);
+      }
+
+      // Express Coins: earned on food orders, spent on free delivery.
+      try {
+        await client.query(`
+          CREATE TABLE IF NOT EXISTS coin_transactions (
+            id TEXT PRIMARY KEY,
+            user_id VARCHAR NOT NULL,
+            kind TEXT NOT NULL,
+            coins INTEGER NOT NULL,
+            order_type TEXT NOT NULL,
+            order_id TEXT NOT NULL,
+            claimed_at TIMESTAMPTZ,
+            created_at TIMESTAMPTZ DEFAULT NOW()
+          );
+          CREATE INDEX IF NOT EXISTS idx_coin_transactions_user ON coin_transactions(user_id, created_at);
+          CREATE UNIQUE INDEX IF NOT EXISTS idx_coin_transactions_order ON coin_transactions(order_type, order_id, kind);
+          ALTER TABLE street_food_orders ADD COLUMN IF NOT EXISTS coins_redeemed INTEGER DEFAULT 0;
+          ALTER TABLE restaurant_orders ADD COLUMN IF NOT EXISTS coins_redeemed INTEGER DEFAULT 0;
+        `);
+        console.log("✅ [DB] Express Coins tables ensured.");
+      } catch (coinErr: any) {
+        console.error("❌ [DB] Express Coins table setup failed:", coinErr.message);
       }
 
       // 20-minute delivery: ready_at records when an order's food was ready. A trigger sets it

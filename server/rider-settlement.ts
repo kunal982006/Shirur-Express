@@ -438,4 +438,22 @@ export function registerSettlementRoutes(app: Express, mw: { isAdmin: Middleware
       res.status(500).json({ message: error.message || "Could not save restaurant price" });
     }
   });
+
+  // Delete one dish from a restaurant's (or street food vendor's) menu.
+  // Past orders keep their own copy of the dish name and price.
+  app.delete("/api/admin/menu-items/:itemId", mw.isAdmin, async (req: any, res: Response) => {
+    try {
+      const { itemId } = req.params;
+      const removed = await db.delete(restaurantMenuItems).where(eq(restaurantMenuItems.id, itemId)).returning({ id: restaurantMenuItems.id });
+      const removedStreet = removed.length
+        ? []
+        : await db.delete(streetFoodItems).where(eq(streetFoodItems.id, itemId)).returning({ id: streetFoodItems.id });
+      if (!removed.length && !removedStreet.length) return res.status(404).json({ message: "Menu item not found" });
+      await db.delete(menuItemRestaurantPrices).where(eq(menuItemRestaurantPrices.itemId, itemId));
+      res.json({ itemId, deleted: true });
+    } catch (error: any) {
+      console.error("Delete menu item error:", error);
+      res.status(500).json({ message: error.message || "Could not delete the dish" });
+    }
+  });
 }

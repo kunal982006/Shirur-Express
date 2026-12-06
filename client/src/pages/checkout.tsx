@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { useCartStore } from "@/hooks/use-cart-store";
 import { useToast } from "@/hooks/use-toast";
 import { ArrowLeft, ShoppingCart, Minus, Plus, Trash2, Loader2, MapPin, AlertCircle, Ban, Clock, CalendarClock, Zap, Tag, X, CheckCircle2 } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 // --- NAYE IMPORTS ---
 import { z } from "zod";
@@ -25,6 +25,9 @@ import { trackEvent, FacebookStandardEvent } from "@/lib/facebook-pixel";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { priceOrder, normalizeCouponCode, type CouponRules } from "@shared/coupons";
+import { COINS_FOR_FREE_DELIVERY, coinsEarnedFor, redeemCoinsForDelivery } from "@shared/coins";
+import { COIN_WALLET_KEY, useCoinWallet } from "@/hooks/use-coins";
+import CoinCheckoutCard from "@/components/coins/CoinCheckoutCard";
 // --- IMPORTS KHATAM ---
 
 // Delivery Address ke liye Schema
@@ -67,6 +70,7 @@ export default function Checkout() {
   const { user } = useAuth(); // Logged in user ko get karo
   const { items, removeItem, updateQuantity, getTotalPrice, clearCart } = useCartStore();
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const [isPlacingOrder, setIsPlacingOrder] = useState(false);
   const [deliveryMode, setDeliveryMode] = useState<"now" | "scheduled">("now");
   const [selectedSlot, setSelectedSlot] = useState<string>("");
@@ -185,7 +189,16 @@ export default function Checkout() {
   // The coupon stays applied if the cart drops below its minimum, but gives nothing until it's met again.
   const couponNeedsMore = appliedCoupon ? Math.max(0, appliedCoupon.minOrderAmount - subtotal) : 0;
   const activeCoupon = appliedCoupon && couponNeedsMore === 0 ? appliedCoupon : null;
-  const pricing = priceOrder(subtotal, activeCoupon);
+  const couponPricing = priceOrder(subtotal, activeCoupon);
+
+  // --- EXPRESS COINS (restaurant & street food only) ---
+  const { data: coinWallet } = useCoinWallet();
+  const coinBalance = coinWallet?.balance ?? 0;
+  const [useCoinsWanted, setUseCoinsWanted] = useState(false);
+  const deliveryFreeByCoupon = couponPricing.deliveryDiscount >= couponPricing.deliveryFee;
+  const useCoins = hasFoodItems && useCoinsWanted && !deliveryFreeByCoupon && coinBalance >= COINS_FOR_FREE_DELIVERY;
+  const pricing = useCoins ? redeemCoinsForDelivery(couponPricing) : couponPricing;
+  const coinsToEarn = hasFoodItems ? coinsEarnedFor(pricing) : 0;
   const convenienceFee = pricing.convenienceFee; // Flat convenience fee on every order
 
 
@@ -335,6 +348,7 @@ export default function Checkout() {
           deliveryMode: finalDeliveryMode,
           scheduledDeliveryTime: finalDeliveryMode === "scheduled" ? finalScheduledTime : undefined,
           couponCode: activeCoupon?.code, // The server re-checks it and sets the final total
+          useCoins: useCoins || undefined, // 1000 Express Coins for free delivery; checked again on the server
           // runnerId will be assigned by backend
         };
       } else {
@@ -399,6 +413,7 @@ export default function Checkout() {
           currency: 'INR',
         });
         clearCart();
+        queryClient.invalidateQueries({ queryKey: COIN_WALLET_KEY }); // the claim-coins popup picks up this order
         const orderTypeQuery = isStreetFood || isRestaurant ? 'orders' : 'grocery';
         setLocation(`/order-success?type=${orderTypeQuery}&orderId=${databaseOrderId}&payment=cod`, { replace: true });
         return;
@@ -425,6 +440,7 @@ export default function Checkout() {
           currency: 'INR',
         });
         clearCart();
+        queryClient.invalidateQueries({ queryKey: COIN_WALLET_KEY }); // the claim-coins popup picks up this order
         const orderTypeQuery = isStreetFood || isRestaurant ? 'orders' : 'grocery';
         setLocation(`/order-success?type=${orderTypeQuery}&orderId=${databaseOrderId}&payment=online`, { replace: true }); // Success page par bhejo
       };
@@ -574,6 +590,17 @@ export default function Checkout() {
         setCouponError(error.response.data.message);
         toast({
           title: "Coupon removed",
+          description: `${error.response.data.message} Please check the new total and place your order again.`,
+          variant: "destructive",
+        });
+        setIsPlacingOrder(false);
+        return;
+      }
+      if (error.response?.data?.code === "COINS_INVALID") {
+        setUseCoinsWanted(false);
+        queryClient.invalidateQueries({ queryKey: COIN_WALLET_KEY });
+        toast({
+          title: "Coins not used",
           description: `${error.response.data.message} Please check the new total and place your order again.`,
           variant: "destructive",
         });
@@ -1007,6 +1034,19 @@ export default function Checkout() {
                   </CardContent>
                 </Card>
 
+                {/* --- EXPRESS COINS --- */}
+                {hasFoodItems && user && coinWallet && (
+                  <CoinCheckoutCard
+                    balance={coinBalance}
+                    earn={coinsToEarn}
+                    useCoins={useCoins}
+                    onUseCoinsChange={setUseCoinsWanted}
+                    deliveryFee={deliveryFee}
+                    deliveryAlreadyFree={deliveryFreeByCoupon}
+                    disabled={isPlacingOrder}
+                  />
+                )}
+
                 {/* --- COUPONS & OFFERS --- */}
                 <Card className="mb-3">
                   <CardHeader className="p-3 pb-1">
@@ -1121,7 +1161,7 @@ export default function Checkout() {
                       {pricing.deliveryDiscount > 0 ? (
                         <span>
                           <span className="line-through text-muted-foreground mr-1.5">₹{deliveryFee.toFixed(2)}</span>
-                          <span className="text-green-600 font-semibold">FREE 🎉</span>
+                          <span className="text-green-600 font-semibold">{useCoins ? "FREE 🪙" : "FREE 🎉"}</span>
                         </span>
                       ) : (
                         <span>₹{deliveryFee.toFixed(2)}</span>
@@ -1145,6 +1185,16 @@ export default function Checkout() {
                     {pricing.discount > 0 && (
                       <p className="text-right text-xs font-semibold text-green-700 dark:text-green-400">
                         🎉 You're saving ₹{pricing.discount.toFixed(2)} on this order
+                      </p>
+                    )}
+                    {useCoins && (
+                      <p className="text-right text-xs font-semibold text-amber-700 dark:text-amber-400">
+                        🪙 {COINS_FOR_FREE_DELIVERY} Express Coins used for free delivery
+                      </p>
+                    )}
+                    {coinsToEarn > 0 && (
+                      <p className="text-right text-xs font-semibold text-amber-700 dark:text-amber-400">
+                        🪙 +{coinsToEarn} Express Coins with this order
                       </p>
                     )}
                   </CardContent>

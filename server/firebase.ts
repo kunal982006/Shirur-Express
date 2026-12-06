@@ -137,7 +137,8 @@ export async function sendPushNotification(fcmToken: string, payload: {
                 defaultVibrateTimings: true,
                 visibility: 'public',
                 // Broadcasts open the app's main screen on tap, which then goes to data.navigateTo.
-                ...(isBroadcast ? {} : { clickAction: 'OPEN_PROVIDER_DASHBOARD' }),
+                // The snap invite opens the same way, so a tap lands on its share page.
+                ...(isBroadcast || payload.data?.type === 'SHARE_SNAP' ? {} : { clickAction: 'OPEN_PROVIDER_DASHBOARD' }),
             };
         }
 

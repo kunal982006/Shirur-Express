@@ -12,6 +12,7 @@ import { db } from "./db";
 import { storage } from "./storage";
 import { sendPushNotification } from "./firebase";
 import { isApnsToken } from "./apns";
+import { scheduleSnapPrompt } from "./snap-share";
 import { groceryOrders, restaurantOrders, streetFoodOrders } from "@shared/schema";
 import { parseDeliveryAddress } from "@shared/delivery-address";
 
@@ -189,6 +190,7 @@ export async function pushOrderStatusToCustomer(p: { orderId: string; orderType?
     if (eta) lastEtaSent.set(p.orderId, eta);
     if (["delivered", "cancelled", "declined"].includes(status)) lastEtaSent.delete(p.orderId);
     await send(order, p.orderType, status, eta, false);
+    if (status === "delivered") scheduleSnapPrompt(order as any);
   } catch (err: any) {
     console.error("[Order Status Push]", err?.message || err);
   }

@@ -70,6 +70,7 @@ import {
     EyeOff,
     Bike,
     Wallet,
+    QrCode,
     TicketPercent,
 } from "lucide-react";
 
@@ -99,10 +100,12 @@ import AdminPhoneListings from "@/components/admin/admin-phone-listings";
 import AdminUserAnalytics from "@/components/admin/admin-user-analytics";
 import AdminRestaurantPricing from "@/components/admin/admin-restaurant-pricing";
 import AdminRiderSettlements from "@/components/admin/admin-rider-settlements";
+import AdminQrAgents from "@/components/admin/admin-qr-agents";
 import AdminCoupons from "@/components/admin/admin-coupons";
 import { ProviderLocationDialog } from "@/components/admin/ProviderLocationDialog";
 import { ProviderPhoneDialog } from "@/components/admin/ProviderPhoneDialog";
 import { deliveryMapsUrl, displayDeliveryAddress } from "@shared/delivery-address";
+import { DELIVERY_FEE } from "@shared/coupons";
 
 // ─── Types ──────────────────────────────────────────────────────────
 
@@ -136,6 +139,7 @@ interface Order {
     scheduledDeliveryTime?: string | null;
     couponCode?: string | null;
     discountAmount?: string | null;
+    coinsRedeemed?: number | null; // Express Coins spent on free delivery
 }
 
 /** The assigned delivery partner's progress on an order, for the admin's order list. */
@@ -300,7 +304,7 @@ export default function AdminDashboard() {
     const [, setLocation] = useLocation();
     const { toast } = useToast();
     const queryClient = useQueryClient(); // ADDED
-    const [activeTab, setActiveTab] = useState<"overview" | "analytics" | "orders" | "bookings" | "providers" | "users" | "broadcast" | "featured" | "street_food" | "promotions" | "display_order" | "properties" | "phone_listings" | "restaurant_pricing" | "rider_settlements" | "coupons">(
+    const [activeTab, setActiveTab] = useState<"overview" | "analytics" | "orders" | "bookings" | "providers" | "users" | "broadcast" | "featured" | "street_food" | "promotions" | "display_order" | "properties" | "phone_listings" | "restaurant_pricing" | "rider_settlements" | "coupons" | "qr_people">(
         user?.username === "streetfood_admin" ? "street_food" : "overview"
     );
 
@@ -773,6 +777,7 @@ export default function AdminDashboard() {
         { id: "featured", label: "Featured", icon: Star },
         { id: "restaurant_pricing", label: "⚡ Restaurant Pricing", icon: UtensilsCrossed },
         { id: "rider_settlements", label: "Rider Settlements", icon: Wallet },
+        { id: "qr_people", label: "QR People", icon: QrCode },
         { id: "coupons", label: "Coupons", icon: TicketPercent },
         { id: "properties", label: "Properties", icon: Home },
         { id: "phone_listings", label: "Phone Listings", icon: Smartphone },
@@ -1151,7 +1156,7 @@ export default function AdminDashboard() {
                 )}
 
                 {/* ═══ NON-OVERVIEW TABS: Search Bar (Exclude Broadcast and Featured) ═══ */}
-                {activeTab !== "overview" && activeTab !== "broadcast" && activeTab !== "featured" && activeTab !== "street_food" && activeTab !== "display_order" && activeTab !== "promotions" && activeTab !== "analytics" && activeTab !== "rider_settlements" && activeTab !== "restaurant_pricing" && activeTab !== "coupons" && (
+                {activeTab !== "overview" && activeTab !== "broadcast" && activeTab !== "featured" && activeTab !== "street_food" && activeTab !== "display_order" && activeTab !== "promotions" && activeTab !== "analytics" && activeTab !== "rider_settlements" && activeTab !== "restaurant_pricing" && activeTab !== "coupons" && activeTab !== "qr_people" && (
                     <div className="relative max-w-5xl mx-auto mb-6">
                         <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
                         <input
@@ -1348,7 +1353,13 @@ export default function AdminDashboard() {
                                                 )}
                                                 {o.couponCode && (
                                                     <p className="text-[11px] font-semibold text-pink-300" title="Coupon used on this order">
-                                                        🎟️ {o.couponCode} −₹{parseFloat(o.discountAmount || "0").toFixed(0)}
+                                                        {/* discountAmount also holds the delivery fee paid for with coins */}
+                                                        🎟️ {o.couponCode} −₹{Math.max(0, parseFloat(o.discountAmount || "0") - (o.coinsRedeemed ? DELIVERY_FEE : 0)).toFixed(0)}
+                                                    </p>
+                                                )}
+                                                {!!o.coinsRedeemed && (
+                                                    <p className="text-[11px] font-semibold text-amber-300" title="Customer paid the delivery fee with Express Coins">
+                                                        🪙 Free delivery ({o.coinsRedeemed} coins)
                                                     </p>
                                                 )}
                                                 <p className="text-[11px] text-gray-500 mt-0.5">{timeAgo(o.createdAt)}</p>
@@ -2594,6 +2605,7 @@ export default function AdminDashboard() {
                 )}
 
                 {activeTab === "rider_settlements" && <AdminRiderSettlements />}
+                {activeTab === "qr_people" && <AdminQrAgents />}
                 {activeTab === "coupons" && <AdminCoupons />}
 
                 {/* ═══ STREET FOOD TAB ═══ */}

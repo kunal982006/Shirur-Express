@@ -43,6 +43,7 @@ import {
   Store,
   ArrowUpDown,
   Filter,
+  Trash2,
 } from "lucide-react";
 
 interface MenuItem {
@@ -105,6 +106,21 @@ export default function AdminRestaurantPricing() {
     },
     onError: (err: any) => {
       toast({ title: "Could not save", description: err.response?.data?.message || err.message, variant: "destructive" });
+    },
+  });
+
+  // Delete a dish from the menu (asks first).
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string; providerName: string } | null>(null);
+  const deleteItemMutation = useMutation({
+    mutationFn: async (itemId: string) => api.delete(`/admin/menu-items/${itemId}`),
+    onSuccess: () => {
+      toast({ title: "Dish deleted", description: deleteTarget ? `${deleteTarget.name} removed from ${deleteTarget.providerName}` : undefined, duration: 2500 });
+      setDeleteTarget(null);
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/restaurants-pricing"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/restaurant-prices"] });
+    },
+    onError: (err: any) => {
+      toast({ title: "Could not delete", description: err.response?.data?.message || err.message, variant: "destructive" });
     },
   });
 
@@ -473,6 +489,7 @@ export default function AdminRestaurantPricing() {
                       Restaurant Price (₹)
                       <span className="block text-[10px] font-normal normal-case text-gray-500">What the partner pays</span>
                     </TableHead>
+                    <TableHead className="text-gray-400 font-semibold w-[80px]">Delete</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -500,6 +517,7 @@ export default function AdminRestaurantPricing() {
                         saveRestaurantPriceMutation.isPending &&
                         saveRestaurantPriceMutation.variables?.itemId === item.id
                       }
+                      onDelete={() => setDeleteTarget({ id: item.id, name: item.name, providerName: item.providerName })}
                     />
                   ))}
                 </TableBody>
@@ -738,6 +756,30 @@ export default function AdminRestaurantPricing() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Confirm delete dish */}
+      <Dialog open={!!deleteTarget} onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete this dish?</DialogTitle>
+            <DialogDescription>
+              {deleteTarget?.name} will be permanently removed from {deleteTarget?.providerName}'s menu. This cannot be undone. Past orders are not affected.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setDeleteTarget(null)} disabled={deleteItemMutation.isPending}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => deleteTarget && deleteItemMutation.mutate(deleteTarget.id)}
+              disabled={deleteItemMutation.isPending}
+            >
+              {deleteItemMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Delete"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -750,6 +792,7 @@ function AdminPriceRow({
   restaurantPrice,
   onSaveRestaurantPrice,
   isSavingRestaurantPrice,
+  onDelete,
 }: {
   item: MenuItem & { providerName: string; categorySlug: string };
   onUpdatePrice: (newPrice: string) => void;
@@ -757,6 +800,7 @@ function AdminPriceRow({
   restaurantPrice: number | null;
   onSaveRestaurantPrice: (value: string) => void;
   isSavingRestaurantPrice: boolean;
+  onDelete: () => void;
 }) {
   const savedCost = restaurantPrice === null ? "" : String(restaurantPrice);
   const [cost, setCost] = useState(savedCost);
@@ -934,6 +978,20 @@ function AdminPriceRow({
             <span className="text-[10px] text-amber-400">Missing</span>
           )}
         </div>
+      </TableCell>
+
+      {/* Delete dish */}
+      <TableCell>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={onDelete}
+          className="h-9 px-3 bg-red-500/10 border-red-500/30 text-red-400 hover:bg-red-500/20 hover:text-red-300"
+          title="Delete this dish"
+        >
+          <Trash2 className="h-4 w-4" />
+        </Button>
       </TableCell>
     </TableRow>
   );

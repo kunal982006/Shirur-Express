@@ -1,5 +1,6 @@
 import { useShareFocus } from "@/hooks/use-share-focus";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import CoinCartStrip from "@/components/coins/CoinCartStrip";
 import { useLocation, useRoute } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -477,6 +478,7 @@ export default function StreetFoodDetail() {
       {cartHasThisVendor && (
         <div className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] md:bottom-0 left-0 right-0 p-4 bg-background border-t z-40">
           <div className="max-w-4xl mx-auto">
+            <CoinCartStrip cartTotal={items.reduce((a, b) => a + (b.price * b.quantity), 0)} />
             <Button className="w-full h-12 text-lg font-bold flex justify-between items-center" onClick={() => navigate('/checkout')}>
               <span>{items.reduce((a, b) => a + b.quantity, 0)} items | ₹{items.reduce((a, b) => a + (b.price * b.quantity), 0)}</span>
               <span>View Cart</span>

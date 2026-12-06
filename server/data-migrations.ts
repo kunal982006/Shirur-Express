@@ -5,6 +5,7 @@
 import { db, pool } from "./db";
 import { menuItemRestaurantPrices, restaurantMenuItems, serviceProviders, streetFoodItems } from "../shared/schema";
 import { and, eq, ilike } from "drizzle-orm";
+import { updateGangaGrandMenuCard } from "./ganga-menu-card-2026-12";
 
 type Migration = { name: string; run: () => Promise<void> };
 
@@ -325,6 +326,7 @@ const MIGRATIONS: Migration[] = [
   { name: "2026-12-03-main-branch-logout-all-devices", run: logoutMainBranchEverywhere },
   { name: "2026-12-04-sadguru-khichadi-photo", run: fixSadguruKhichadiPhoto },
   { name: "2026-12-04-restaurant-prices-card-plus-12pct", run: restaurantPricesCardPlus12 },
+  { name: "2026-12-05-ganga-grand-menu-card-plus-12pct", run: updateGangaGrandMenuCard },
 ];
 
 export async function runDataMigrations() {

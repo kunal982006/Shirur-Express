@@ -667,7 +667,8 @@ export const streetFoodOrders = pgTable("street_food_orders", {
   deliveryMode: text("delivery_mode").default("now"), // "now" or "scheduled"
   scheduledDeliveryTime: text("scheduled_delivery_time"), // e.g. "2:00 PM", "Custom: 5:45 PM"
   couponCode: text("coupon_code"), // Set by the server when a coupon was applied
-  discountAmount: decimal("discount_amount", { precision: 10, scale: 2 }).default("0"), // Coupon discount (items + delivery)
+  discountAmount: decimal("discount_amount", { precision: 10, scale: 2 }).default("0"), // Coupon discount (items + delivery), plus delivery paid for with coins
+  coinsRedeemed: integer("coins_redeemed").default(0), // Express Coins spent on free delivery
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -699,8 +700,16 @@ export const restaurantOrders = pgTable("restaurant_orders", {
   deliveryMode: text("delivery_mode").default("now"), // "now" or "scheduled"
   scheduledDeliveryTime: text("scheduled_delivery_time"), // e.g. "2:00 PM", "Custom: 5:45 PM"
   couponCode: text("coupon_code"), // Set by the server when a coupon was applied
-  discountAmount: decimal("discount_amount", { precision: 10, scale: 2 }).default("0"), // Coupon discount (items + delivery)
+  discountAmount: decimal("discount_amount", { precision: 10, scale: 2 }).default("0"), // Coupon discount (items + delivery), plus delivery paid for with coins
+  coinsRedeemed: integer("coins_redeemed").default(0), // Express Coins spent on free delivery
   createdAt: timestamp("created_at").defaultNow(),
+});
+
+// One "Share Snap" per delivered order (see server/snap-share.ts).
+export const snapShares = pgTable("snap_shares", {
+  orderId: text("order_id").primaryKey(),
+  userId: varchar("user_id").notNull(),
+  sharedAt: timestamp("shared_at").defaultNow(),
 });
 
 export const insertRestaurantOrderSchema = createInsertSchema(restaurantOrders).pick({
@@ -922,3 +931,23 @@ export const couponRedemptions = pgTable("coupon_redemptions", {
 });
 
 export type CouponRedemption = typeof couponRedemptions.$inferSelect;
+
+// =========================================
+// EXPRESS COINS
+// =========================================
+
+// Coins earned on food orders and spent on free delivery. The balance is worked out from
+// these rows and their orders: an order that is cancelled or declined no longer counts, so
+// coins it earned are taken back and coins spent on it are returned.
+export const coinTransactions = pgTable("coin_transactions", {
+  id: text("id").$defaultFn(() => createId()).primaryKey(),
+  userId: varchar("user_id").notNull(),
+  kind: text("kind").notNull().$type<"earn" | "redeem">(),
+  coins: integer("coins").notNull(), // Always positive
+  orderType: text("order_type").notNull().$type<"restaurant" | "street_food">(),
+  orderId: text("order_id").notNull(),
+  claimedAt: timestamp("claimed_at", { withTimezone: true }), // Earned coins: when the customer tapped Claim
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+});
+
+export type CoinTransaction = typeof coinTransactions.$inferSelect;

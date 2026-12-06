@@ -337,6 +337,12 @@ export default function OrderTracking() {
                                     Delivered at {new Date(order.deliveredAt).toLocaleString()}
                                 </p>
                             )}
+                            <Button
+                                onClick={() => setLocation(`/share-snap/${order.id}`)}
+                                className="mt-4 rounded-full bg-[#FFFC00] text-black hover:bg-[#f2ef00] font-semibold"
+                            >
+                                Share a snap with friends 👻
+                            </Button>
                         </CardContent>
                     </Card>
                 )}

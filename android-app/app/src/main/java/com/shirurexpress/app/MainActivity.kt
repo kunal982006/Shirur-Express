@@ -829,6 +829,33 @@ class MainActivity : AppCompatActivity(), PaymentResultWithDataListener {
             }
         }
 
+        // "Share Snap" (since 1.5.4): the website draws the snap and hands it over as base64 JPEG.
+        // Opens Snapchat's send screen with the image; without Snapchat, the normal share sheet.
+        @android.webkit.JavascriptInterface
+        fun shareImageToSnapchat(base64Jpeg: String): Boolean {
+            return try {
+                val dir = File(cacheDir, "snaps").apply { mkdirs() }
+                val file = File(dir, "shirur-express-snap.jpg")
+                file.writeBytes(android.util.Base64.decode(base64Jpeg, android.util.Base64.DEFAULT))
+                val uri = FileProvider.getUriForFile(this@MainActivity, "${BuildConfig.APPLICATION_ID}.fileprovider", file)
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "image/jpeg"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                runOnUiThread {
+                    try {
+                        startActivity(Intent(send).setPackage("com.snapchat.android"))
+                    } catch (e: android.content.ActivityNotFoundException) {
+                        startActivity(Intent.createChooser(send, "Share your snap"))
+                    }
+                }
+                true
+            } catch (e: Exception) {
+                false
+            }
+        }
+
         @android.webkit.JavascriptInterface
         fun showToast(message: String) {
             runOnUiThread { Toast.makeText(this@MainActivity, message, Toast.LENGTH_SHORT).show() }
