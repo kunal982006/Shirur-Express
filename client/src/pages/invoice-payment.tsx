@@ -125,7 +125,7 @@ export default function InvoicePayment() {
           <AlertCircle className="h-12 w-12 text-destructive mx-auto mb-4" />
           <h2 className="text-2xl font-bold mb-2">Authentication Required</h2>
           <p className="text-muted-foreground mb-4">Please log in to view and pay this invoice</p>
-          <Button onClick={() => setLocation("/login")}>Log In</Button>
+          <Button onClick={() => setLocation("/login?mode=login")}>Log In</Button>
         </div>
       </div>
     );

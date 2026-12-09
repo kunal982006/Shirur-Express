@@ -644,6 +644,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
   };
 
   // Step 1: OTP verified on the client -> log in, or ask for signup details / account choice
+  // Signup screen: is this number already registered? Then the app offers Login instead.
+  // Limited per IP so it can't be used to check lists of numbers.
+  const phoneCheckHits = new Map<string, { count: number; resetAt: number }>();
+  app.post("/api/auth/phone/check", async (req: Request, res: Response) => {
+    try {
+      const ip = req.ip || "unknown";
+      const now = Date.now();
+      const hit = phoneCheckHits.get(ip);
+      if (!hit || hit.resetAt < now) phoneCheckHits.set(ip, { count: 1, resetAt: now + 60 * 60 * 1000 });
+      else if (++hit.count > 20) return res.status(429).json({ message: "Too many tries. Please try again later." });
+      if (phoneCheckHits.size > 10000) phoneCheckHits.clear();
+
+      const phone = String(req.body?.phone || "").replace(/\D/g, "").slice(-10);
+      if (!/^[6-9]\d{9}$/.test(phone)) return res.status(400).json({ message: "Enter a valid 10-digit mobile number." });
+      const [found] = await db.select({ id: users.id }).from(users).where(eq(users.phone, phone)).limit(1);
+      res.json({ registered: !!found });
+    } catch (error: any) {
+      console.error("Phone check error:", error);
+      res.json({ registered: false });
+    }
+  });
+
   app.post("/api/auth/phone/verify", async (req: Request, res: Response) => {
     try {
       const { idToken } = req.body;

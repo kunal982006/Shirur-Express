@@ -346,7 +346,7 @@ export default function AdminDashboard() {
             setLocation("/");
         } else if (!user && !authLoading) {
             // Session ended (e.g. logged out elsewhere): sign in again.
-            setLocation("/login");
+            setLocation("/login?mode=login");
         }
     }, [user, authLoading, setLocation]);
 
@@ -706,7 +706,7 @@ export default function AdminDashboard() {
     const handleLogout = async () => {
         try {
             await logout();
-            setLocation("/login");
+            setLocation("/login?mode=login");
         } catch (e) { }
     };
 

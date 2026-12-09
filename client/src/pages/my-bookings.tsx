@@ -291,7 +291,7 @@ export default function MyBookings() {
           <AlertCircle className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
           <h2 className="text-2xl font-bold mb-2">Please Log In</h2>
           <p className="text-muted-foreground mb-4">You need to be logged in to view your bookings</p>
-          <Button onClick={() => setLocation("/login")}>Log In</Button>
+          <Button onClick={() => setLocation("/login?mode=login")}>Log In</Button>
         </div>
       </div>
     );

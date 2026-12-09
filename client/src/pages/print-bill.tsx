@@ -64,7 +64,7 @@ export default function PrintBillPage() {
   const [lastBill, setLastBill] = useState<Bill | null>(null);
 
   useEffect(() => {
-    if (!authLoading && !user) setLocation("/login");
+    if (!authLoading && !user) setLocation("/login?mode=login");
   }, [authLoading, user, setLocation]);
 
   const billsQuery = useQuery<Bill[]>({

@@ -10,6 +10,7 @@ import { Loader2, ArrowLeft, User as UserIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { useToast } from "@/hooks/use-toast";
 import { API_BASE_URL } from "@/lib/api";
@@ -33,13 +34,26 @@ async function postJson(url: string, body: unknown) {
   return data;
 }
 
-export function PhoneOtpAuth() {
+interface PhoneOtpAuthProps {
+  /** "signup": checks first whether the number is already registered and offers Login. */
+  mode?: "signup" | "login";
+  /** Number to start with (e.g. carried over from the signup form). */
+  initialPhone?: string;
+  /** Signup form: the customer chose "Login" for an already registered number. */
+  onSwitchToLogin?: (phone: string) => void;
+  /** Send the OTP straight away for initialPhone. */
+  autoSend?: boolean;
+}
+
+export function PhoneOtpAuth({ mode = "login", initialPhone = "", onSwitchToLogin, autoSend = false }: PhoneOtpAuthProps = {}) {
   const { toast } = useToast();
   const [, setLocation] = useLocation();
   const queryClient = useQueryClient();
 
   const [step, setStep] = useState<Step>("phone");
-  const [phone, setPhone] = useState("");
+  const [phone, setPhone] = useState(initialPhone);
+  // Signup form: this number already has an account.
+  const [alreadyRegistered, setAlreadyRegistered] = useState(false);
   const [otp, setOtp] = useState("");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -47,6 +61,12 @@ export function PhoneOtpAuth() {
   const [confirmation, setConfirmation] = useState<ConfirmationResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [resendIn, setResendIn] = useState(0);
+
+  // Coming from "Login" in the signup popup: send the OTP right away.
+  useEffect(() => {
+    if (autoSend && initialPhone && isPhoneAuthConfigured) handleSendOtp();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (resendIn <= 0) return;
@@ -75,6 +95,13 @@ export function PhoneOtpAuth() {
     }
     setLoading(true);
     try {
+      if (mode === "signup" && onSwitchToLogin) {
+        const check = await postJson("/api/auth/phone/check", { phone }).catch(() => ({ registered: false }));
+        if (check.registered) {
+          setAlreadyRegistered(true);
+          return;
+        }
+      }
       const result = await sendOtp(phone, RECAPTCHA_CONTAINER_ID);
       setConfirmation(result);
       setOtp("");
@@ -152,6 +179,33 @@ export function PhoneOtpAuth() {
       {/* Invisible reCAPTCHA host required by Firebase Phone Auth */}
       <div id={RECAPTCHA_CONTAINER_ID} />
 
+      <Dialog open={alreadyRegistered} onOpenChange={setAlreadyRegistered}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader className="items-center text-center">
+            <div className="mx-auto mb-1 flex h-12 w-12 items-center justify-center rounded-full bg-blue-100 text-2xl">👋</div>
+            <DialogTitle>This number is already registered</DialogTitle>
+            <DialogDescription>
+              +91 {phone} already has a Shirur Express account. Tap Login to sign in with OTP.
+            </DialogDescription>
+          </DialogHeader>
+          <Button
+            className="h-11 w-full text-base font-bold"
+            onClick={() => { setAlreadyRegistered(false); onSwitchToLogin?.(phone); }}
+            data-testid="button-registered-login"
+          >
+            Login
+          </Button>
+          <button
+            type="button"
+            className="h-11 w-full rounded-md border border-slate-300 bg-white text-sm font-semibold"
+            style={{ color: "#334155" }}
+            onClick={() => setAlreadyRegistered(false)}
+          >
+            Use another number
+          </button>
+        </DialogContent>
+      </Dialog>
+
       {step === "phone" && (
         <>
           <div className="space-y-2">
@@ -176,7 +230,7 @@ export function PhoneOtpAuth() {
           </div>
           <Button className="w-full" onClick={handleSendOtp} disabled={loading || phone.length !== 10} data-testid="button-send-otp">
             {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            {loading ? "Sending OTP..." : "Send OTP"}
+            {loading ? (mode === "signup" ? "Please wait..." : "Sending OTP...") : mode === "signup" ? "Sign up · Send OTP" : "Login · Send OTP"}
           </Button>
         </>
       )}

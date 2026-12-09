@@ -214,7 +214,7 @@ export default function Header() {
         title: "👋 Logged Out!",
         description: "You have been successfully logged out.",
       });
-      setLocation("/login"); // Logout poora hone ke baad, aaram se redirect hoga
+      setLocation("/login?mode=login"); // after logout: a returning user, so open on Login
     } catch (error) {
       toast({
         title: "Logout Failed",
