@@ -37,20 +37,16 @@ import {
     Package,
     Search,
     AlertCircle,
-    TrendingUp,
     Activity,
     BarChart3,
     CheckCircle,
     Clock,
     Truck,
-    LogOut,
     ReceiptText,
     Smartphone,
     ChevronRight,
     ChevronDown,
     ChevronUp,
-    Signal,
-    Crown,
     Star,
     Home,
     Utensils,
@@ -103,6 +99,7 @@ import AdminRiderSettlements from "@/components/admin/admin-rider-settlements";
 import AdminQrAgents from "@/components/admin/admin-qr-agents";
 import AdminCoupons from "@/components/admin/admin-coupons";
 import { ProviderLocationDialog } from "@/components/admin/ProviderLocationDialog";
+import { AdminShell, type AdminNavGroup } from "@/components/admin/admin-shell";
 import { ProviderPhoneDialog } from "@/components/admin/ProviderPhoneDialog";
 import { deliveryMapsUrl, displayDeliveryAddress } from "@shared/delivery-address";
 import { DELIVERY_FEE } from "@shared/coupons";
@@ -236,21 +233,98 @@ function statusColor(s: string | null): string {
     return map[status] || "bg-gray-500/15 text-gray-400 border-gray-500/30";
 }
 
-// ─── Mini Bar Chart ────────────────────────────────────────────────
+// ─── Sections ───────────────────────────────────────────────────────
 
-function MiniBarChart({ data, color }: { data: number[]; color: string }) {
-    const max = Math.max(...data, 1);
-    return (
-        <div className="flex items-end gap-[3px] h-10">
-            {data.map((val, i) => (
-                <div
-                    key={i}
-                    className={`w-2 rounded-t-sm ${color} transition-all duration-500`}
-                    style={{ height: `${(val / max) * 100}%`, minHeight: '2px', opacity: 0.4 + (i / data.length) * 0.6 }}
-                />
-            ))}
-        </div>
+const ADMIN_TAB_IDS = [
+    "overview", "analytics", "orders", "bookings", "providers", "users", "broadcast", "featured",
+    "street_food", "promotions", "display_order", "properties", "phone_listings", "restaurant_pricing",
+    "rider_settlements", "coupons", "qr_people",
+] as const;
+type AdminTab = typeof ADMIN_TAB_IDS[number];
+
+function isAdminTab(id: string): id is AdminTab {
+    return (ADMIN_TAB_IDS as readonly string[]).includes(id);
+}
+
+/** Title and one line of help shown at the top of each section. */
+const SECTION_META: Record<AdminTab, { title: string; description: string }> = {
+    overview: { title: "Overview", description: "Today at a glance: services switch, orders and activity" },
+    analytics: { title: "User Analytics", description: "How customers use the app" },
+    orders: { title: "Orders", description: "Grocery, street food and restaurant orders, newest first" },
+    bookings: { title: "Bookings", description: "Electrician, plumber, beauty and other service bookings" },
+    providers: { title: "Providers", description: "Shops, restaurants and service partners" },
+    users: { title: "Users", description: "Everyone with an account" },
+    broadcast: { title: "Broadcast", description: "Send a push notification" },
+    featured: { title: "Featured", description: "Pick the items customers see first" },
+    street_food: { title: "Street Food", description: "Street food vendors and their menus" },
+    promotions: { title: "Promotions", description: "Banners and offers in the app" },
+    display_order: { title: "Display Order", description: "The order shops appear in each category" },
+    properties: { title: "Properties", description: "No-brokerage house rental listings" },
+    phone_listings: { title: "Phone Listings", description: "Phones listed for sale" },
+    restaurant_pricing: { title: "Restaurant Pricing", description: "Menu card prices and what customers pay" },
+    rider_settlements: { title: "Rider Settlements", description: "What each delivery partner collected and is owed" },
+    coupons: { title: "Coupons", description: "Discount codes" },
+    qr_people: { title: "QR People", description: "Agents who sign customers up with a QR code" },
+};
+
+// ─── Order status buckets ───────────────────────────────────────────
+
+const DONE_STATUSES = ["delivered", "completed"];
+const CANCELLED_STATUSES = ["cancelled", "declined"];
+const WAITING_STATUSES = ["pending", "paid", "confirmed", "awaiting_otp"];
+const PREPARING_STATUSES = ["accepted", "preparing", "ready_for_pickup", "arrived_at_pickup"];
+
+type OrderFilter = "all" | "active" | "waiting" | "preparing" | "on_the_way" | "no_rider" | "done" | "cancelled";
+
+function isActiveOrder(o: { status: string | null }): boolean {
+    const st = o.status || "pending";
+    return !DONE_STATUSES.includes(st) && !CANCELLED_STATUSES.includes(st);
+}
+
+function orderMatchesFilter(o: { status: string | null; rider?: unknown }, f: OrderFilter): boolean {
+    const st = o.status || "pending";
+    switch (f) {
+        case "all": return true;
+        case "active": return isActiveOrder(o);
+        case "waiting": return WAITING_STATUSES.includes(st);
+        case "preparing": return PREPARING_STATUSES.includes(st);
+        case "on_the_way": return st === "out_for_delivery";
+        case "no_rider": return isActiveOrder(o) && !o.rider;
+        case "done": return DONE_STATUSES.includes(st);
+        case "cancelled": return CANCELLED_STATUSES.includes(st);
+    }
+}
+
+// ─── Stat Card ──────────────────────────────────────────────────────
+
+function StatCard({ icon: Icon, tone, value, label, sub, onClick }: {
+    icon: typeof Users;
+    tone: "blue" | "orange" | "emerald" | "purple";
+    value: string | number;
+    label: string;
+    sub?: string;
+    onClick?: () => void;
+}) {
+    const tones = {
+        blue: "bg-blue-500/15 text-blue-400",
+        orange: "bg-orange-500/15 text-orange-400",
+        emerald: "bg-emerald-500/15 text-emerald-400",
+        purple: "bg-purple-500/15 text-purple-400",
+    } as const;
+    const body = (
+        <>
+            <div className={`w-10 h-10 rounded-xl flex items-center justify-center mb-3 ${tones[tone]}`}>
+                <Icon className="h-5 w-5" />
+            </div>
+            <p className="text-2xl font-bold tabular-nums">{value}</p>
+            <p className="text-xs text-gray-400 mt-0.5">{label}</p>
+            {sub && <p className="text-[11px] text-gray-600 mt-0.5">{sub}</p>}
+        </>
     );
+    const cls = "rounded-2xl bg-[#111827] border border-white/5 p-5 text-left";
+    return onClick
+        ? <button type="button" onClick={onClick} className={`${cls} hover:border-white/15 transition-colors`}>{body}</button>
+        : <div className={cls}>{body}</div>;
 }
 
 // ─── Donut Chart ────────────────────────────────────────────────────
@@ -304,9 +378,13 @@ export default function AdminDashboard() {
     const [, setLocation] = useLocation();
     const { toast } = useToast();
     const queryClient = useQueryClient(); // ADDED
-    const [activeTab, setActiveTab] = useState<"overview" | "analytics" | "orders" | "bookings" | "providers" | "users" | "broadcast" | "featured" | "street_food" | "promotions" | "display_order" | "properties" | "phone_listings" | "restaurant_pricing" | "rider_settlements" | "coupons" | "qr_people">(
-        user?.username === "streetfood_admin" ? "street_food" : "overview"
-    );
+    const [activeTab, setActiveTab] = useState<AdminTab>(() => {
+        if (user?.username === "streetfood_admin") return "street_food";
+        // Reopen the section in the address (e.g. /admin#orders), so a refresh stays put.
+        const fromHash = typeof window !== "undefined" ? window.location.hash.slice(1) : "";
+        return isAdminTab(fromHash) ? fromHash : "overview";
+    });
+    const [orderFilter, setOrderFilter] = useState<OrderFilter>("all");
 
     // Display Order Tab State
     const [displayOrderCategory, setDisplayOrderCategory] = useState("restaurants");
@@ -766,30 +844,62 @@ export default function AdminDashboard() {
         u.email.toLowerCase().includes(searchQuery.toLowerCase())
     );
 
-    const baseTabs = [
-        { id: "overview", label: "Overview", icon: BarChart3 },
-        { id: "analytics", label: "User Analytics & Behavior", icon: Activity },
-        { id: "orders", label: "Orders", icon: ShoppingCart },
-        { id: "bookings", label: "Bookings", icon: CalendarCheck },
-        { id: "providers", label: "Providers", icon: Store },
-        { id: "users", label: "Users", icon: Users },
-        { id: "broadcast", label: "Broadcast", icon: Send },
-        { id: "featured", label: "Featured", icon: Star },
-        { id: "restaurant_pricing", label: "⚡ Restaurant Pricing", icon: UtensilsCrossed },
-        { id: "rider_settlements", label: "Rider Settlements", icon: Wallet },
-        { id: "qr_people", label: "QR People", icon: QrCode },
-        { id: "coupons", label: "Coupons", icon: TicketPercent },
-        { id: "properties", label: "Properties", icon: Home },
-        { id: "phone_listings", label: "Phone Listings", icon: Smartphone },
-        { id: "street_food", label: "Street Food", icon: Sandwich },
-        { id: "promotions", label: "Promotions", icon: Megaphone },
-        { id: "display_order", label: "Display Order", icon: ArrowUpDown },
-    ] as const;
+    const isStreetFoodAdmin = user?.username === "streetfood_admin";
+    const activeOrderCount = orders?.filter(isActiveOrder).length || 0;
+    const activeBookingCount = allBookings?.filter(b => !["completed", "cancelled", "declined"].includes(b.status || "pending")).length || 0;
 
-    const tabs = user?.username === "streetfood_admin" 
-        ? [{ id: "street_food", label: "Street Food Dashboard", icon: Sandwich }] as const
-        : baseTabs;
+    const navGroups: AdminNavGroup[] = isStreetFoodAdmin
+        ? [{ label: "Street Food", items: [{ id: "street_food", label: "Street Food Dashboard", icon: Sandwich }] }]
+        : [
+            { label: "Dashboard", items: [
+                { id: "overview", label: "Overview", icon: BarChart3 },
+                { id: "analytics", label: "User Analytics", icon: Activity },
+            ] },
+            { label: "Operations", items: [
+                { id: "orders", label: "Orders", icon: ShoppingCart, badge: activeOrderCount },
+                { id: "bookings", label: "Bookings", icon: CalendarCheck, badge: activeBookingCount },
+                { id: "rider_settlements", label: "Rider Settlements", icon: Wallet },
+            ] },
+            { label: "Catalogue", items: [
+                { id: "providers", label: "Providers", icon: Store },
+                { id: "restaurant_pricing", label: "Restaurant Pricing", icon: UtensilsCrossed },
+                { id: "street_food", label: "Street Food", icon: Sandwich },
+                { id: "featured", label: "Featured", icon: Star },
+                { id: "display_order", label: "Display Order", icon: ArrowUpDown },
+                { id: "properties", label: "Properties", icon: Home },
+                { id: "phone_listings", label: "Phone Listings", icon: Smartphone },
+            ] },
+            { label: "People", items: [
+                { id: "users", label: "Users", icon: Users },
+                { id: "qr_people", label: "QR People", icon: QrCode },
+            ] },
+            { label: "Marketing", items: [
+                { id: "broadcast", label: "Broadcast", icon: Send },
+                { id: "promotions", label: "Promotions", icon: Megaphone },
+                { id: "coupons", label: "Coupons", icon: TicketPercent },
+            ] },
+        ];
 
+    const goToTab = (id: string, filter: OrderFilter = "all") => {
+        if (!isAdminTab(id)) return;
+        setActiveTab(id);
+        setSearchQuery("");
+        setOrderFilter(filter);
+        window.history.replaceState(null, "", `#${id}`);
+        window.scrollTo({ top: 0 });
+    };
+
+    const visibleOrders = filteredOrders?.filter(o => orderMatchesFilter(o, orderFilter));
+    const ordersNow = {
+        waiting: orders?.filter(o => orderMatchesFilter(o, "waiting")).length || 0,
+        preparing: orders?.filter(o => orderMatchesFilter(o, "preparing")).length || 0,
+        onTheWay: orders?.filter(o => orderMatchesFilter(o, "on_the_way")).length || 0,
+        noRider: orders?.filter(o => orderMatchesFilter(o, "no_rider")).length || 0,
+    };
+
+    const section = isStreetFoodAdmin && activeTab === "street_food"
+        ? { title: "Street Food Dashboard", description: "Street food vendors and their menus" }
+        : SECTION_META[activeTab];
 
     if (!user || user.role !== 'admin') {
         return (
@@ -803,60 +913,17 @@ export default function AdminDashboard() {
     }
 
     return (
-        <div className="min-h-screen bg-[#0a0e1a] text-white">
-
-            {/* ─── Top Nav ─────────────────────────────────────── */}
-            {/* Header and tabs stick together, below the iPhone status bar / notch. */}
-            <div className="sticky top-0 z-50 bg-[#0d1220]/90 backdrop-blur-xl pt-[env(safe-area-inset-top)]">
-            <header className="border-b border-white/5">
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-3">
-                        <div className="w-9 h-9 shrink-0 rounded-lg bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center">
-                            <Crown className="h-5 w-5 text-white" />
-                        </div>
-                        <div className="min-w-0">
-                            <h1 className="truncate text-lg font-bold tracking-tight">Shirur Express</h1>
-                            <p className="truncate text-[10px] text-gray-500 uppercase tracking-widest">{user?.username === "streetfood_admin" ? "Street Food Vendor Manager" : "Admin Console"}</p>
-                        </div>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-                        <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20">
-                            <Signal className="h-3 w-3 text-emerald-400" />
-                            <span className="text-xs text-emerald-400 font-medium">Live</span>
-                        </div>
-                        <button onClick={() => setLocation("/billing")} className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-blue-500/10 border border-blue-500/20 hover:bg-blue-500/20 text-blue-300 hover:text-white transition-colors text-sm">
-                            <ReceiptText className="h-4 w-4" />
-                            <span>Print Bill</span>
-                        </button>
-                        <button onClick={handleLogout} className="flex items-center gap-2 px-3 py-1.5 rounded-lg hover:bg-white/5 text-gray-400 hover:text-white transition-colors text-sm">
-                            <LogOut className="h-4 w-4" />
-                            <span className="hidden sm:inline">Logout</span>
-                        </button>
-                    </div>
-                </div>
-            </header>
-
-            {/* ─── Tab Nav ─────────────────────────────────────── */}
-            <nav className="border-b border-white/5 overflow-x-auto">
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 flex gap-1">
-                    {tabs.map((t) => (
-                        <button
-                            key={t.id}
-                            onClick={() => { setActiveTab(t.id); setSearchQuery(""); }}
-                            className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap transition-all ${activeTab === t.id
-                                ? 'border-blue-500 text-white'
-                                : 'border-transparent text-gray-500 hover:text-gray-300'
-                                }`}
-                        >
-                            <t.icon className="h-4 w-4" />
-                            {t.label}
-                        </button>
-                    ))}
-                </div>
-            </nav>
-            </div>
-
-            <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+        <AdminShell
+            groups={navGroups}
+            activeId={activeTab}
+            onSelect={goToTab}
+            title={section.title}
+            description={section.description}
+            roleLabel={isStreetFoodAdmin ? "Street Food Vendor Manager" : "Admin Console"}
+            bottomNavIds={["overview", "orders", "bookings", "providers"]}
+            onPrintBill={() => setLocation("/billing")}
+            onLogout={handleLogout}
+        >
 
                 {/* ═══ FOOD PAUSE: order attempts while food is paused ═══ */}
                 {foodPause && (foodPause.active || foodPause.attempts.length > 0) && (
@@ -973,76 +1040,53 @@ export default function AdminDashboard() {
                         </div>
 
                         {/* Stat Cards */}
-                        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                             {statsLoading ? (
                                 Array(4).fill(0).map((_, i) => (
                                     <div key={i} className="rounded-2xl bg-[#111827] border border-white/5 p-5 animate-pulse">
-                                        <div className="h-16 bg-white/5 rounded-lg" />
+                                        <div className="h-20 bg-white/5 rounded-lg" />
                                     </div>
                                 ))
                             ) : stats ? (
                                 <>
-                                    {/* Users */}
-                                    <div className="rounded-2xl bg-gradient-to-br from-[#111827] to-[#0f172a] border border-white/5 p-5 relative overflow-hidden group">
-                                        <div className="absolute -right-6 -top-6 w-20 h-20 rounded-full bg-blue-500/10 group-hover:bg-blue-500/20 transition-colors" />
-                                        <div className="relative">
-                                            <div className="flex items-center justify-between mb-3">
-                                                <div className="w-10 h-10 rounded-xl bg-blue-500/15 flex items-center justify-center">
-                                                    <Users className="h-5 w-5 text-blue-400" />
-                                                </div>
-                                                <MiniBarChart data={[3, 5, 4, 7, 6, 8, stats.totalUsers % 10 || 5]} color="bg-blue-400" />
-                                            </div>
-                                            <p className="text-2xl font-bold">{stats.totalUsers}</p>
-                                            <p className="text-xs text-gray-500 mt-0.5">Total Users</p>
-                                        </div>
-                                    </div>
-
-                                    {/* Orders Today */}
-                                    <div className="rounded-2xl bg-gradient-to-br from-[#111827] to-[#0f172a] border border-white/5 p-5 relative overflow-hidden group">
-                                        <div className="absolute -right-6 -top-6 w-20 h-20 rounded-full bg-orange-500/10 group-hover:bg-orange-500/20 transition-colors" />
-                                        <div className="relative">
-                                            <div className="flex items-center justify-between mb-3">
-                                                <div className="w-10 h-10 rounded-xl bg-orange-500/15 flex items-center justify-center">
-                                                    <ShoppingCart className="h-5 w-5 text-orange-400" />
-                                                </div>
-                                                <MiniBarChart data={[2, 4, 3, 5, stats.ordersToday % 10 || 2, 6, 4]} color="bg-orange-400" />
-                                            </div>
-                                            <p className="text-2xl font-bold">{stats.ordersToday}</p>
-                                            <p className="text-xs text-gray-500 mt-0.5">Orders Today <span className="text-gray-600">/ {stats.totalOrders} total</span></p>
-                                        </div>
-                                    </div>
-
-                                    {/* Revenue */}
-                                    <div className="rounded-2xl bg-gradient-to-br from-[#111827] to-[#0f172a] border border-white/5 p-5 relative overflow-hidden group">
-                                        <div className="absolute -right-6 -top-6 w-20 h-20 rounded-full bg-emerald-500/10 group-hover:bg-emerald-500/20 transition-colors" />
-                                        <div className="relative">
-                                            <div className="flex items-center justify-between mb-3">
-                                                <div className="w-10 h-10 rounded-xl bg-emerald-500/15 flex items-center justify-center">
-                                                    <IndianRupee className="h-5 w-5 text-emerald-400" />
-                                                </div>
-                                                <TrendingUp className="h-5 w-5 text-emerald-400" />
-                                            </div>
-                                            <p className="text-2xl font-bold">₹{parseFloat(stats.revenueToday).toLocaleString("en-IN")}</p>
-                                            <p className="text-xs text-gray-500 mt-0.5">Revenue Today</p>
-                                        </div>
-                                    </div>
-
-                                    {/* Providers */}
-                                    <div className="rounded-2xl bg-gradient-to-br from-[#111827] to-[#0f172a] border border-white/5 p-5 relative overflow-hidden group">
-                                        <div className="absolute -right-6 -top-6 w-20 h-20 rounded-full bg-purple-500/10 group-hover:bg-purple-500/20 transition-colors" />
-                                        <div className="relative">
-                                            <div className="flex items-center justify-between mb-3">
-                                                <div className="w-10 h-10 rounded-xl bg-purple-500/15 flex items-center justify-center">
-                                                    <Store className="h-5 w-5 text-purple-400" />
-                                                </div>
-                                                <MiniBarChart data={[1, 3, 2, 4, 5, stats.totalProviders % 10 || 3, 6]} color="bg-purple-400" />
-                                            </div>
-                                            <p className="text-2xl font-bold">{stats.totalProviders}</p>
-                                            <p className="text-xs text-gray-500 mt-0.5">Providers <span className="text-gray-600">/ {stats.bookingsToday} bookings today</span></p>
-                                        </div>
-                                    </div>
+                                    <StatCard icon={ShoppingCart} tone="orange" value={stats.ordersToday} label="Orders today" sub={`${stats.totalOrders} in total`} onClick={() => goToTab("orders")} />
+                                    <StatCard icon={IndianRupee} tone="emerald" value={`₹${parseFloat(stats.revenueToday).toLocaleString("en-IN")}`} label="Revenue today" />
+                                    <StatCard icon={CalendarCheck} tone="purple" value={stats.bookingsToday} label="Bookings today" sub={`${stats.totalBookings} in total`} onClick={() => goToTab("bookings")} />
+                                    <StatCard icon={Users} tone="blue" value={stats.totalUsers} label="Users" sub={`${stats.totalProviders} providers`} onClick={() => goToTab("users")} />
                                 </>
                             ) : null}
+                        </div>
+
+                        {/* Orders right now: tap a box to see those orders */}
+                        <div className="rounded-2xl bg-[#111827] border border-white/5 p-5">
+                            <div className="flex items-center justify-between mb-4">
+                                <h3 className="text-sm font-semibold text-gray-300 flex items-center gap-2">
+                                    <Truck className="h-4 w-4 text-gray-500" /> Orders right now
+                                </h3>
+                                <button onClick={() => goToTab("orders", "active")} className="text-xs text-blue-400 hover:text-blue-300 flex items-center gap-1">
+                                    All active <ChevronRight className="h-3 w-3" />
+                                </button>
+                            </div>
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                                {([
+                                    { key: "waiting", label: "Waiting", value: ordersNow.waiting, icon: Clock, cls: "text-amber-300 bg-amber-500/10 border-amber-500/20" },
+                                    { key: "preparing", label: "Being prepared", value: ordersNow.preparing, icon: Package, cls: "text-violet-300 bg-violet-500/10 border-violet-500/20" },
+                                    { key: "on_the_way", label: "On the way", value: ordersNow.onTheWay, icon: Truck, cls: "text-sky-300 bg-sky-500/10 border-sky-500/20" },
+                                    { key: "no_rider", label: "No rider yet", value: ordersNow.noRider, icon: Bike, cls: ordersNow.noRider > 0 ? "text-red-300 bg-red-500/10 border-red-500/30" : "text-gray-400 bg-white/[0.03] border-white/5" },
+                                ] as const).map(b => (
+                                    <button
+                                        key={b.key}
+                                        type="button"
+                                        onClick={() => goToTab("orders", b.key)}
+                                        className={`rounded-xl border px-4 py-3 text-left transition-colors hover:brightness-125 ${b.cls}`}
+                                    >
+                                        <div className="flex items-center gap-2 text-xs font-medium">
+                                            <b.icon className="h-3.5 w-3.5" /> {b.label}
+                                        </div>
+                                        <p className="text-2xl font-bold mt-1 tabular-nums">{b.value}</p>
+                                    </button>
+                                ))}
+                            </div>
                         </div>
 
                         {/* Charts + Activity Row */}
@@ -1090,7 +1134,7 @@ export default function AdminDashboard() {
                                     <h3 className="text-sm font-semibold text-gray-300 flex items-center gap-2">
                                         <Activity className="h-4 w-4 text-gray-500" /> Recent Activity
                                     </h3>
-                                    <button onClick={() => setActiveTab("orders")} className="text-xs text-blue-400 hover:text-blue-300 flex items-center gap-1">
+                                    <button onClick={() => goToTab("orders")} className="text-xs text-blue-400 hover:text-blue-300 flex items-center gap-1">
                                         View All <ChevronRight className="h-3 w-3" />
                                     </button>
                                 </div>
@@ -1128,7 +1172,7 @@ export default function AdminDashboard() {
 
                         {/* Quick Actions */}
                         <div className="grid sm:grid-cols-3 gap-4">
-                            <button onClick={() => setActiveTab("analytics")} className="rounded-2xl bg-gradient-to-r from-blue-600/20 via-indigo-600/20 to-purple-600/20 border border-indigo-500/30 p-5 text-left hover:border-indigo-500/60 transition-all group shadow-md">
+                            <button onClick={() => goToTab("analytics")} className="rounded-2xl bg-gradient-to-r from-blue-600/20 via-indigo-600/20 to-purple-600/20 border border-indigo-500/30 p-5 text-left hover:border-indigo-500/60 transition-all group shadow-md">
                                 <Activity className="h-6 w-6 text-indigo-400 mb-3 group-hover:scale-110 transition-transform" />
                                 <h4 className="font-semibold text-sm text-white flex items-center gap-1.5">
                                   User Behavior Analytics
@@ -1136,17 +1180,17 @@ export default function AdminDashboard() {
                                 </h4>
                                 <p className="text-xs text-gray-400 mt-1">Dwell time, search queries, service popularity & navigation heatmaps</p>
                             </button>
-                            <button onClick={() => setActiveTab("broadcast")} className="rounded-2xl bg-gradient-to-r from-blue-600/20 to-purple-600/20 border border-blue-500/20 p-5 text-left hover:border-blue-500/40 transition-all group">
+                            <button onClick={() => goToTab("broadcast")} className="rounded-2xl bg-gradient-to-r from-blue-600/20 to-purple-600/20 border border-blue-500/20 p-5 text-left hover:border-blue-500/40 transition-all group">
                                 <Send className="h-6 w-6 text-blue-400 mb-3 group-hover:translate-x-1 transition-transform" />
                                 <h4 className="font-semibold text-sm">Send Notification</h4>
                                 <p className="text-xs text-gray-500 mt-1">Broadcast to customers & providers</p>
                             </button>
-                            <button onClick={() => setActiveTab("providers")} className="rounded-2xl bg-gradient-to-r from-purple-600/20 to-pink-600/20 border border-purple-500/20 p-5 text-left hover:border-purple-500/40 transition-all group">
+                            <button onClick={() => goToTab("providers")} className="rounded-2xl bg-gradient-to-r from-purple-600/20 to-pink-600/20 border border-purple-500/20 p-5 text-left hover:border-purple-500/40 transition-all group">
                                 <Store className="h-6 w-6 text-purple-400 mb-3 group-hover:translate-x-1 transition-transform" />
                                 <h4 className="font-semibold text-sm">Manage Providers</h4>
                                 <p className="text-xs text-gray-500 mt-1">View & verify service providers</p>
                             </button>
-                            <button onClick={() => setActiveTab("users")} className="rounded-2xl bg-gradient-to-r from-emerald-600/20 to-teal-600/20 border border-emerald-500/20 p-5 text-left hover:border-emerald-500/40 transition-all group">
+                            <button onClick={() => goToTab("users")} className="rounded-2xl bg-gradient-to-r from-emerald-600/20 to-teal-600/20 border border-emerald-500/20 p-5 text-left hover:border-emerald-500/40 transition-all group">
                                 <Users className="h-6 w-6 text-emerald-400 mb-3 group-hover:translate-x-1 transition-transform" />
                                 <h4 className="font-semibold text-sm">User Management</h4>
                                 <p className="text-xs text-gray-500 mt-1">View all registered users</p>
@@ -1157,13 +1201,14 @@ export default function AdminDashboard() {
 
                 {/* ═══ NON-OVERVIEW TABS: Search Bar (Exclude Broadcast and Featured) ═══ */}
                 {activeTab !== "overview" && activeTab !== "broadcast" && activeTab !== "featured" && activeTab !== "street_food" && activeTab !== "display_order" && activeTab !== "promotions" && activeTab !== "analytics" && activeTab !== "rider_settlements" && activeTab !== "restaurant_pricing" && activeTab !== "coupons" && activeTab !== "qr_people" && (
-                    <div className="relative max-w-5xl mx-auto mb-6">
-                        <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
+                    <div className="relative max-w-5xl mx-auto">
+                        <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-500" />
                         <input
-                            placeholder={`Search ${activeTab}...`}
+                            type="search"
+                            placeholder={`Search ${section.title.toLowerCase()}...`}
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
-                            className="w-full pl-12 pr-4 py-4 rounded-xl bg-[#111827] border border-white/5 text-base text-white placeholder-gray-500 focus:outline-none focus:border-blue-500/50 transition-colors shadow-sm"
+                            className="w-full pl-11 pr-4 py-3 rounded-xl bg-[#111827] border border-white/10 text-base text-white placeholder-gray-500 focus:outline-none focus:border-blue-500/60 transition-colors"
                         />
                     </div>
                 )}
@@ -1181,7 +1226,7 @@ export default function AdminDashboard() {
                                 <ShoppingCart className="h-5 w-5 text-gray-400" /> All Orders
                             </h3>
                             <div className="flex items-center gap-3">
-                                <span className="text-sm text-gray-500 px-3 py-1 bg-white/5 rounded-full">{filteredOrders?.length || 0} results</span>
+                                <span className="text-sm text-gray-500 px-3 py-1 bg-white/5 rounded-full">{visibleOrders?.length || 0} results</span>
                                 <AlertDialog>
                                     <AlertDialogTrigger asChild>
                                         <Button
@@ -1219,10 +1264,39 @@ export default function AdminDashboard() {
                                 </AlertDialog>
                             </div>
                         </div>
+                        {/* Status filter */}
+                        <div className="px-4 sm:px-6 py-3 border-b border-white/5 flex gap-2 overflow-x-auto">
+                            {([
+                                ["all", "All"],
+                                ["active", "Active"],
+                                ["waiting", "Waiting"],
+                                ["preparing", "Being prepared"],
+                                ["on_the_way", "On the way"],
+                                ["no_rider", "No rider"],
+                                ["done", "Delivered"],
+                                ["cancelled", "Cancelled"],
+                            ] as const).map(([id, label]) => {
+                                const count = filteredOrders?.filter(o => orderMatchesFilter(o, id)).length || 0;
+                                const on = orderFilter === id;
+                                return (
+                                    <button
+                                        key={id}
+                                        type="button"
+                                        onClick={() => setOrderFilter(id)}
+                                        className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${on
+                                            ? "bg-blue-600 border-blue-500 text-white"
+                                            : "bg-white/[0.03] border-white/10 text-gray-400 hover:text-white"
+                                            }`}
+                                    >
+                                        {label} <span className={on ? "text-blue-100" : "text-gray-600"}>{count}</span>
+                                    </button>
+                                );
+                            })}
+                        </div>
                         <div className="divide-y divide-white/5">
-                            {!filteredOrders || filteredOrders.length === 0 ? (
+                            {!visibleOrders || visibleOrders.length === 0 ? (
                                 <p className="text-center text-gray-600 py-12">No orders found</p>
-                            ) : filteredOrders.map(o => (
+                            ) : visibleOrders.map(o => (
                                 <div key={o.id} className="group">
                                     <div 
                                         className="flex items-center gap-4 px-6 py-4 hover:bg-white/[0.02] transition-colors cursor-pointer"
@@ -2640,8 +2714,7 @@ export default function AdminDashboard() {
                     />
                 )}
 
-            </main>
-        </div>
+        </AdminShell>
     );
 }
 
