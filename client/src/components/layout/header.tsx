@@ -42,7 +42,7 @@ const TAB_ICONS: Record<NativeNavIcon, typeof Home> = {
  * popup, sheet or a page's own bottom bar is currently covering this spot (the
  * app's bar then steps aside, exactly as the website's bar would be covered).
  */
-function NativeBottomNavSlot({ items, active }: { items: NativeNavItem[]; active: string | null }) {
+function NativeBottomNavSlot({ items, active, hidden = false }: { items: NativeNavItem[]; active: string | null; hidden?: boolean }) {
   const slotRef = useRef<HTMLDivElement>(null);
   const probeRef = useRef<HTMLSpanElement>(null);
   const [location, setLocation] = useLocation();
@@ -95,7 +95,9 @@ function NativeBottomNavSlot({ items, active }: { items: NativeNavItem[]; active
   }, [itemsKey, active, location]);
 
   return (
-    <div ref={slotRef} className="fixed bottom-0 left-0 right-0 z-50 h-16 text-foreground md:hidden" aria-hidden="true">
+    // hidden: the page draws its own bottom bar, so the slot steps out of the way
+    // (no taps caught) and the sync above tells the app to hide its bar.
+    <div ref={slotRef} className={`fixed bottom-0 left-0 right-0 z-50 h-16 text-foreground md:hidden ${hidden ? "hidden" : ""}`} aria-hidden="true">
       <span ref={probeRef} className="hidden bg-background text-primary border-border" />
     </div>
   );
@@ -227,6 +229,10 @@ export default function Header() {
   // Check if we're on the homepage - only hide top header, keep bottom nav
   const isHomePage = location === "/" || location === "";
   const hideTopHeader = isHomePage || location.startsWith("/admin") || location.startsWith("/search");
+  // The admin console has its own bottom bar on phones (Overview, Orders, ...),
+  // so the app's bar stays out of the way there. The street food admin's console
+  // has no bar of its own and keeps the app's.
+  const pageHasOwnBottomBar = location.startsWith("/admin") && user?.role === "admin" && user?.username !== "streetfood_admin";
 
   // One list of bottom tabs, drawn either by the website or by the Android app.
   const bottomTabs: NativeNavItem[] = [
@@ -423,8 +429,8 @@ export default function Header() {
       {/* Bottom Navigation for Mobile - ALWAYS VISIBLE */}
       {hasNativeBottomNav() ? (
         // The Android app draws this bar itself, exactly over this placeholder.
-        <NativeBottomNavSlot items={bottomTabs} active={activeTab} />
-      ) : (
+        <NativeBottomNavSlot items={bottomTabs} active={activeTab} hidden={pageHasOwnBottomBar} />
+      ) : pageHasOwnBottomBar ? null : (
         <IslandBottomNav items={bottomTabs} active={activeTab} onSelect={setLocation} />
       )}
     </>
