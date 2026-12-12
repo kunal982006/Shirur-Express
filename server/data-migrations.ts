@@ -300,6 +300,54 @@ async function restaurantPricesCardPlus12() {
   console.log(`[data-migration] Restaurant prices card +15% -> +12%: ${result.rowCount} dishes lowered`);
 }
 
+// ---------------------------------------------------------------------------
+// Dec 12 2026: restaurant prices go back from menu card +12% to menu card +15%.
+// Undoes the +12% change above (and the Ganga Grand card at +12%):
+// - Dish with a menu card price: only if it is at card +12% right now
+//   (price = card x 1.12, rounded), it becomes card x 1.15. Dishes at another
+//   price (card price, +10%, a price the restaurant set later) are left alone.
+// - Dish without one: its price was lowered by price / 1.15 x 1.12, so it goes
+//   back up by price / 1.12 x 1.15.
+// Rounded to the whole rupee (half up). A price is only ever raised, never lowered.
+// Left out, same as the +12% change: Biryani King and Yash Biryani (own prices),
+// dishes without a card price in Ganga Grand and Abhiruchi, and street food.
+// What Shirur Express pays the restaurants is not changed.
+// ---------------------------------------------------------------------------
+export const CARD_PLUS_15_PLAN_SQL = `
+  WITH card AS (
+    SELECT DISTINCT ON (item_id) item_id, restaurant_price AS card
+    FROM menu_item_restaurant_prices
+    WHERE effective_from <= now()
+    ORDER BY item_id, effective_from DESC
+  ),
+  plan AS (
+    SELECT m.id, m.provider_id, sp.business_name, m.name, m.price AS old_price,
+      COALESCE(c.card > 0, false) AS from_card, c.card,
+      CASE WHEN c.card > 0 THEN GREATEST(1, ROUND(c.card * 1.15))
+           ELSE GREATEST(1, ROUND(m.price / 1.12 * 1.15)) END AS new_price
+    FROM restaurant_menu_items m
+    JOIN service_providers sp ON sp.id = m.provider_id
+    LEFT JOIN card c ON c.item_id = m.id
+    WHERE m.price > 0
+      AND m.provider_id NOT IN ('wa9xz5qu39gynck3nv4t448a', 'g8o1gj9mx1pg8xshkcwu5vkj') -- Biryani King, Yash Biryani
+      AND (
+        (c.card > 0 AND m.price = GREATEST(1, ROUND(c.card * 1.12))) -- at card +12% now
+        OR (COALESCE(c.card, 0) <= 0
+            AND m.provider_id NOT IN ('s7f2xhvq5tdzcpoi89stmdjq', 'bqmtxfria70cy3eze4ls88qt')) -- Ganga Grand, Abhiruchi
+      )
+  )
+  SELECT * FROM plan WHERE new_price > old_price
+`;
+
+async function restaurantPricesCardPlus15() {
+  const result = await pool.query(
+    `UPDATE restaurant_menu_items m SET price = p.new_price
+     FROM (${CARD_PLUS_15_PLAN_SQL}) p
+     WHERE m.id = p.id`,
+  );
+  console.log(`[data-migration] Restaurant prices card +12% -> +15%: ${result.rowCount} dishes raised`);
+}
+
 // Sadguru: "Sabudana Khichadi" showed a photo of parathas. It gets the sabudana khichadi photo
 // (the one on its "Sabudana Vada"). Only changed if it still has the paratha photo.
 async function fixSadguruKhichadiPhoto() {
@@ -327,6 +375,7 @@ const MIGRATIONS: Migration[] = [
   { name: "2026-12-04-sadguru-khichadi-photo", run: fixSadguruKhichadiPhoto },
   { name: "2026-12-04-restaurant-prices-card-plus-12pct", run: restaurantPricesCardPlus12 },
   { name: "2026-12-05-ganga-grand-menu-card-plus-12pct", run: updateGangaGrandMenuCard },
+  { name: "2026-12-12-restaurant-prices-card-plus-15pct", run: restaurantPricesCardPlus15 },
 ];
 
 export async function runDataMigrations() {

@@ -1,5 +1,6 @@
 // Ganga Grand Hotel: price update from the printed menu card (Dec 2026).
-// Customer price = card price x 1.12 (rounded to the whole rupee).
+// Customer price = card price x 1.15 (rounded to the whole rupee). It was x 1.12 when this
+// first ran on Dec 5 2026; the Dec 12 migration in data-migrations.ts moves those dishes to +15%.
 // What Shirur Express pays the hotel (menu_item_restaurant_prices) = the card price.
 // Dishes already in the app are matched by their English name and get the new price;
 // dishes on the card that are not in the app are added. Dishes in the app that are
@@ -290,7 +291,8 @@ function key(name: string): string {
 }
 
 export function gangaCustomerPrice(card: number): number {
-  return Math.round(card * 1.12);
+  // card x 1.15 in whole paise first, so a price ending in .5 rounds up (same as the database).
+  return Math.round((card * 115) / 100);
 }
 
 export async function updateGangaGrandMenuCard() {
