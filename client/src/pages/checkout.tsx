@@ -641,26 +641,26 @@ export default function Checkout() {
   // Phone-first layout: everything (address, time, cart, payment, bill) fits on one
   // screen above a fixed pay bar, so most orders need no scrolling.
   return (
-    <div className="min-h-[calc(100dvh-4rem)] bg-muted/30 pt-1 pb-[4.5rem] md:min-h-screen lg:pb-8">
-      <div className="max-w-4xl mx-auto px-3 sm:px-6 lg:px-8">
+    <div className="-mb-16 flex min-h-[100dvh] flex-col bg-muted/30 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[5.25rem] short:pb-[4.25rem] md:mb-0 md:min-h-screen lg:pb-8">
+      <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col px-4 sm:px-6 lg:px-8">
         {/* Header */}
-        <div className="mb-1 flex items-center gap-1">
+        <div className="mb-3 flex items-center gap-1.5 short:mb-1.5">
           <Button
             variant="ghost"
             size="icon"
-            className="h-8 w-8 shrink-0"
+            className="-ml-2 h-10 w-10 shrink-0"
             onClick={() => (window.history.length > 1 ? window.history.back() : setLocation("/"))}
             data-testid="button-back"
             disabled={isPlacingOrder}
             aria-label="Back"
           >
-            <ArrowLeft className="h-5 w-5" />
+            <ArrowLeft className="h-6 w-6" />
           </Button>
-          <h1 className="flex-1 text-lg font-bold">Checkout</h1>
+          <h1 className="flex-1 text-xl font-bold">Checkout</h1>
           {items.length > 0 && (
-            <Button asChild variant="outline" size="sm" className="h-8 gap-1 border-green-600 px-2.5 text-xs font-bold text-green-700 dark:text-green-400">
+            <Button asChild variant="outline" size="sm" className="h-9 gap-1 border-green-600 px-3 text-sm font-bold text-green-700 dark:text-green-400">
               <Link href={menuPathForCart(items)} data-testid="link-add-items">
-                <Plus className="h-3.5 w-3.5" /> Add items
+                <Plus className="h-4 w-4" /> Add items
               </Link>
             </Button>
           )}
@@ -699,25 +699,25 @@ export default function Checkout() {
         )}
 
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)}>
-            <div className="grid grid-cols-1 gap-1.5 lg:grid-cols-2 lg:gap-4">
+          <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-1 flex-col">
+            <div className="flex flex-1 flex-col justify-between gap-3 short:gap-1.5 lg:grid lg:flex-none lg:grid-cols-2 lg:gap-4">
 
               {/* Left: address, time, cart */}
-              <div className="space-y-1.5">
+              <div className="contents lg:block lg:space-y-4">
                 {/* Address + delivery time */}
-                <div className="rounded-xl border bg-card p-2.5 shadow-sm">
+                <div className="rounded-2xl border bg-card p-3.5 shadow-sm short:p-2.5">
                   {savedAddress ? (
-                    <div className="flex items-center gap-2">
-                      <MapPin className="h-4 w-4 shrink-0 text-primary" />
+                    <div className="flex items-center gap-3">
+                      <MapPin className="h-5 w-5 shrink-0 text-primary" />
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold">{savedAddress.label} · {shortAddress(savedAddress)}</p>
+                        <p className="truncate text-base font-semibold">{savedAddress.label} · {shortAddress(savedAddress)}</p>
                         {deliveryEstimate && (
-                          <p className="truncate text-xs font-medium text-green-700 dark:text-green-400">
+                          <p className="truncate text-sm font-medium text-green-700 dark:text-green-400">
                             ~{deliveryEstimate.minutes} mins · {formatDistance(deliveryEstimate.distanceKm)} away
                           </p>
                         )}
                       </div>
-                      <Button type="button" variant="outline" size="sm" className="h-7 shrink-0 px-2.5 text-xs" onClick={() => openAddressSheet()}>
+                      <Button type="button" variant="outline" size="sm" className="h-9 shrink-0 px-3 text-sm" onClick={() => openAddressSheet()}>
                         Change
                       </Button>
                     </div>
@@ -728,24 +728,24 @@ export default function Checkout() {
                   )}
 
                   {/* Order now / schedule */}
-                  <div className="mt-2 flex gap-1 rounded-lg bg-muted p-0.5">
+                  <div className="mt-3 flex gap-1 rounded-xl bg-muted p-1 short:mt-2">
                     <Button
                       type="button"
                       variant={deliveryMode === "now" ? "default" : "ghost"}
                       size="sm"
-                      className={`h-7 flex-1 text-xs ${deliveryMode === "now" ? "bg-green-600 text-white hover:bg-green-700" : ""}`}
+                      className={`h-9 flex-1 text-sm short:h-8 ${deliveryMode === "now" ? "bg-green-600 text-white hover:bg-green-700" : ""}`}
                       onClick={() => { setDeliveryMode("now"); setSelectedSlot(""); setCustomTime(""); }}
                     >
-                      <Zap className="mr-1 h-3.5 w-3.5" /> Deliver now
+                      <Zap className="mr-1.5 h-4 w-4" /> Deliver now
                     </Button>
                     <Button
                       type="button"
                       variant={deliveryMode === "scheduled" ? "default" : "ghost"}
                       size="sm"
-                      className={`h-7 flex-1 text-xs ${deliveryMode === "scheduled" ? "bg-amber-600 text-white hover:bg-amber-700" : ""}`}
+                      className={`h-9 flex-1 text-sm short:h-8 ${deliveryMode === "scheduled" ? "bg-amber-600 text-white hover:bg-amber-700" : ""}`}
                       onClick={() => setDeliveryMode("scheduled")}
                     >
-                      <CalendarClock className="mr-1 h-3.5 w-3.5" /> Schedule
+                      <CalendarClock className="mr-1.5 h-4 w-4" /> Schedule
                     </Button>
                   </div>
 
@@ -791,46 +791,46 @@ export default function Checkout() {
                 </div>
 
                 {/* Cart */}
-                <div className="rounded-xl border bg-card p-2.5 shadow-sm">
+                <div className="rounded-2xl border bg-card p-3.5 shadow-sm short:p-2.5">
                   <div className="divide-y">
                     {items.map((item) => (
-                      <div key={item.id} className="flex items-center justify-between gap-2 py-1 first:pt-0 last:pb-0">
+                      <div key={item.id} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0 short:py-1">
                         <div className="min-w-0">
-                          <p className="truncate text-sm font-medium">{item.name}</p>
-                          <p className="text-xs text-muted-foreground">₹{item.price.toFixed(0)}{item.quantity > 1 ? ` × ${item.quantity} = ₹${(item.price * item.quantity).toFixed(0)}` : ""}</p>
+                          <p className="truncate text-base font-medium short:text-[15px]">{item.name}</p>
+                          <p className="text-sm text-muted-foreground">₹{item.price.toFixed(0)}{item.quantity > 1 ? ` × ${item.quantity} = ₹${(item.price * item.quantity).toFixed(0)}` : ""}</p>
                         </div>
-                        <div className="flex shrink-0 items-center rounded-lg border border-green-600/60">
+                        <div className="flex shrink-0 items-center rounded-xl border border-green-600/60">
                           <Button
-                            variant="ghost" size="icon" className="h-7 w-7 text-green-700 dark:text-green-400"
+                            variant="ghost" size="icon" className="h-9 w-9 text-green-700 short:h-8 short:w-8 dark:text-green-400"
                             onClick={() => (item.quantity <= 1 ? removeItem(item.id) : updateQuantity(item.id, -1))}
                             aria-label={item.quantity <= 1 ? "Remove item" : "Decrease quantity"} type="button"
                             disabled={isPlacingOrder}
                           >
-                            {item.quantity <= 1 ? <Trash2 className="h-3.5 w-3.5" /> : <Minus className="h-3.5 w-3.5" />}
+                            {item.quantity <= 1 ? <Trash2 className="h-4 w-4" /> : <Minus className="h-4 w-4" />}
                           </Button>
-                          <span className="w-5 text-center text-sm font-bold tabular-nums">{item.quantity}</span>
+                          <span className="w-6 text-center text-base font-bold tabular-nums">{item.quantity}</span>
                           <Button
-                            variant="ghost" size="icon" className="h-7 w-7 text-green-700 dark:text-green-400"
+                            variant="ghost" size="icon" className="h-9 w-9 text-green-700 short:h-8 short:w-8 dark:text-green-400"
                             onClick={() => updateQuantity(item.id, 1)}
                             aria-label="Increase quantity" type="button"
                             disabled={isPlacingOrder}
                           >
-                            <Plus className="h-3.5 w-3.5" />
+                            <Plus className="h-4 w-4" />
                           </Button>
                         </div>
                       </div>
                     ))}
                   </div>
-                  <SmallOrderFeeNudge subtotal={subtotal} items={items} className="mt-2" />
+                  <SmallOrderFeeNudge subtotal={subtotal} items={items} className="mt-3 short:mt-2" />
                 </div>
               </div>
 
               {/* Right: offers, payment, bill */}
-              <div className="space-y-1.5">
+              <div className="contents lg:block lg:space-y-4">
                 {/* Coupon + coins share one row while the coupon is folded */}
-                <div className={`grid gap-1.5 ${hasFoodItems && user && coinWallet && !couponOpen && !appliedCoupon ? "grid-cols-2" : "grid-cols-1"}`}>
+                <div className={`grid gap-3 short:gap-2 ${hasFoodItems && user && coinWallet && !couponOpen && !appliedCoupon ? "grid-cols-2" : "grid-cols-1"}`}>
                 {/* Coupon (folded into one row until opened) */}
-                  <div className="rounded-xl border bg-card px-2.5 py-2 shadow-sm">
+                  <div className="rounded-2xl border bg-card px-3 py-3 shadow-sm short:py-2">
                     {appliedCoupon ? (
                       <div className="flex items-center justify-between gap-2">
                         <p className="min-w-0 truncate text-sm">
@@ -846,9 +846,9 @@ export default function Checkout() {
                       </div>
                     ) : !couponOpen ? (
                       <button type="button" className="flex w-full items-center justify-between gap-2 text-left" onClick={() => setCouponOpen(true)} data-testid="button-open-coupon">
-                        <span className="flex min-w-0 items-center gap-1.5 truncate text-sm font-semibold"><Tag className="h-4 w-4 shrink-0" /> Coupon</span>
-                        <span className="text-xs font-semibold text-green-700 dark:text-green-400">
-                          {visibleOffers.length > 0 ? `${visibleOffers.length} offer${visibleOffers.length > 1 ? "s" : ""} ›` : "Apply ›"}
+                        <span className="flex shrink-0 items-center gap-1.5 text-[15px] font-semibold"><Tag className="h-4 w-4 shrink-0" /> Coupon</span>
+                        <span className="whitespace-nowrap text-xs font-bold text-green-700 dark:text-green-400">
+                          {visibleOffers.length > 0 ? `${visibleOffers.length} offer${visibleOffers.length > 1 ? "s" : ""}` : "Apply"}
                         </span>
                       </button>
                     ) : (
@@ -927,8 +927,8 @@ export default function Checkout() {
                 </div>
 
                 {/* Payment method */}
-                <div className="rounded-xl border bg-card p-2.5 shadow-sm">
-                  <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="Payment method">
+                <div className="rounded-2xl border bg-card p-3.5 shadow-sm short:p-2">
+                  <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Payment method">
                     {payOptions.map((option) => (
                       <button
                         key={option.value}
@@ -936,14 +936,14 @@ export default function Checkout() {
                         role="radio"
                         aria-checked={paymentMethod === option.value}
                         onClick={() => setPaymentMethod(option.value)}
-                        className={`relative rounded-lg border-2 px-1 py-1.5 text-center transition-colors ${
+                        className={`relative rounded-xl border-2 px-1 py-3 text-center short:py-1.5 transition-colors ${
                           paymentMethod === option.value
                             ? "border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40"
                             : "border-border hover:border-emerald-300"
                         }`}
                         data-testid={`pay-${option.value}`}
                       >
-                        <span className="block text-sm font-bold leading-5">{option.icon} {option.label}</span>
+                        <span className="block text-base font-bold leading-5">{option.icon} {option.label}</span>
                       </button>
                     ))}
                   </div>
@@ -958,7 +958,7 @@ export default function Checkout() {
                   )}
 
                   {paymentMethod === "cod" && (
-                    <label className="mt-2 flex cursor-pointer items-center gap-2 rounded-lg bg-orange-50 px-2 py-1.5 dark:bg-orange-950/30">
+                    <label className="mt-3 flex cursor-pointer items-center gap-2 rounded-lg bg-orange-50 px-3 py-2 dark:bg-orange-950/30">
                       <input
                         type="checkbox"
                         className="h-4 w-4 shrink-0 rounded border-gray-300"
@@ -966,14 +966,14 @@ export default function Checkout() {
                         onChange={(e) => setCodConfirmed(e.target.checked)}
                         data-testid="checkbox-cod-confirm"
                       />
-                      <span className="text-xs font-medium text-orange-900 dark:text-orange-200">I'll pay cash when the order arrives</span>
+                      <span className="text-sm font-medium text-orange-900 dark:text-orange-200">I'll pay cash when the order arrives</span>
                     </label>
                   )}
                 </div>
 
                 {/* Bill */}
-                <div className="rounded-xl border bg-card px-2.5 py-2 text-sm shadow-sm">
-                  <div className="space-y-0.5">
+                <div className="rounded-2xl border bg-card px-3.5 py-3 text-[15px] shadow-sm short:py-1.5">
+                  <div className="space-y-1.5 short:space-y-0.5">
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">Item total</span>
                       <span>₹{subtotal.toFixed(2)}</span>
@@ -1031,15 +1031,15 @@ export default function Checkout() {
             </div>
 
             {/* Pay bar: fixed at the bottom on phones, in place on big screens */}
-            <div className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 px-3 pt-2 backdrop-blur pb-[calc(0.5rem+env(safe-area-inset-bottom))] lg:static lg:mt-3 lg:border-0 lg:bg-transparent lg:p-0">
+            <div className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 px-4 pt-2.5 backdrop-blur pb-[calc(0.625rem+env(safe-area-inset-bottom))] lg:static lg:mt-3 lg:border-0 lg:bg-transparent lg:p-0">
               <div className="mx-auto flex max-w-4xl items-center gap-3">
                 <div className="shrink-0 leading-tight">
-                  <p className="text-lg font-extrabold tabular-nums">₹{total.toFixed(0)}</p>
-                  <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Total</p>
+                  <p className="text-xl font-extrabold tabular-nums">₹{total.toFixed(0)}</p>
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Total</p>
                 </div>
                 <Button
                   type="submit"
-                  className="h-12 flex-1 bg-green-600 text-base font-bold text-white hover:bg-green-700"
+                  className="h-14 flex-1 rounded-xl bg-green-600 text-lg short:h-12 font-bold text-white hover:bg-green-700"
                   disabled={payDisabled}
                   data-testid="button-place-order"
                 >

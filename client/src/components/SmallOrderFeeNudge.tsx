@@ -61,26 +61,26 @@ export function SmallOrderFeeNudge({ subtotal, items, className = "" }: { subtot
   const menuPath = menuPathForCart(items);
 
   return (
-    <div className={`rounded-lg bg-amber-50 px-2 py-1.5 dark:bg-amber-950/40 ${className}`} data-testid="small-order-fee-nudge">
+    <div className={`rounded-xl bg-amber-50 px-3 py-2.5 short:py-2 dark:bg-amber-950/40 ${className}`} data-testid="small-order-fee-nudge">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold text-amber-900 dark:text-amber-200">Add ₹{addMore} more & save ₹{fee}</span>
-        <Link href={menuPath} className="flex shrink-0 items-center text-xs font-bold text-amber-900 underline-offset-2 hover:underline dark:text-amber-200" data-testid="link-view-menu">
-          View menu <ChevronRight className="h-3.5 w-3.5" />
+        <span className="text-sm font-semibold text-amber-900 dark:text-amber-200">Add ₹{addMore} more & save ₹{fee}</span>
+        <Link href={menuPath} className="flex shrink-0 items-center text-sm font-bold text-amber-900 underline-offset-2 hover:underline dark:text-amber-200" data-testid="link-view-menu">
+          View menu <ChevronRight className="h-4 w-4" />
         </Link>
       </div>
       {suggestions.length > 0 && (
-        <div className="-mx-1 mt-1.5 flex gap-1.5 overflow-x-auto px-1 [scrollbar-width:none]">
+        <div className="-mx-1 mt-2 flex gap-2 overflow-x-auto px-1 [scrollbar-width:none]">
           {suggestions.map((dish) => (
-            <div key={dish.id} className="w-[92px] shrink-0 overflow-hidden rounded-lg border border-amber-200 bg-white dark:border-amber-900 dark:bg-slate-900" data-testid={`suggestion-${dish.id}`}>
+            <div key={dish.id} className="w-[104px] shrink-0 overflow-hidden rounded-lg border border-amber-200 bg-white dark:border-amber-900 dark:bg-slate-900" data-testid={`suggestion-${dish.id}`}>
               {dish.imageUrl ? (
-                <img src={dish.imageUrl} alt="" loading="lazy" className="h-11 w-full object-cover" />
+                <img src={dish.imageUrl} alt="" loading="lazy" className="h-14 w-full object-cover short:h-9" />
               ) : (
-                <div className="flex h-11 w-full items-center justify-center bg-amber-100 text-xl dark:bg-amber-900/40">🍽️</div>
+                <div className="flex h-14 w-full items-center justify-center bg-amber-100 text-2xl short:h-9 dark:bg-amber-900/40">🍽️</div>
               )}
-              <div className="px-1.5 pb-1.5 pt-1">
-                <p className="truncate text-[11px] font-semibold leading-4">{dish.name}</p>
-                <div className="mt-0.5 flex items-center justify-between">
-                  <span className="text-[11px] font-bold">₹{dish.priceNum}</span>
+              <div className="px-2 pb-2 pt-1.5">
+                <p className="truncate text-xs font-semibold leading-4">{dish.name}</p>
+                <div className="mt-1 flex items-center justify-between">
+                  <span className="text-xs font-bold">₹{dish.priceNum}</span>
                   <button
                     type="button"
                     onClick={() => addItem({
@@ -88,10 +88,10 @@ export function SmallOrderFeeNudge({ subtotal, items, className = "" }: { subtot
                       id: dish.id, name: dish.name, price: dish.priceNum, imageUrl: dish.imageUrl || undefined,
                       providerId: shopId, itemType: shopType!,
                     })}
-                    className="flex h-5 items-center gap-0.5 rounded border border-green-600 px-1 text-[10px] font-extrabold text-green-700 active:scale-95 dark:text-green-400"
+                    className="flex h-6 items-center gap-0.5 rounded-md border border-green-600 px-1.5 text-[11px] font-extrabold text-green-700 active:scale-95 dark:text-green-400"
                     data-testid={`button-add-suggestion-${dish.id}`}
                   >
-                    <Plus className="h-2.5 w-2.5" /> ADD
+                    <Plus className="h-3 w-3" /> ADD
                   </button>
                 </div>
               </div>
