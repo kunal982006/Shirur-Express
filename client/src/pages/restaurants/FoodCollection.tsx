@@ -7,7 +7,6 @@ import { apiRequest } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useCartStore } from "@/hooks/use-cart-store";
-import SmallOrderFeeNudge from "@/components/SmallOrderFeeNudge";
 import { useDeliveryAddress } from "@/hooks/use-delivery-address";
 import { estimateDelivery, formatDistance } from "@/lib/location";
 import { DishQuantityControl, VegMark, DISH_FALLBACK_IMAGE } from "@/components/restaurants/CollectionDishCard";
@@ -200,7 +199,6 @@ export default function FoodCollection() {
 
             {cartItems.length > 0 && (
                 <div className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] left-3 right-3 z-40 mx-auto max-w-md">
-                    <SmallOrderFeeNudge subtotal={getTotalPrice()} />
                     <Button className="h-14 w-full justify-between rounded-xl bg-slate-900 px-4 text-white shadow-xl hover:bg-slate-800" onClick={() => setLocation("/checkout")}>
                         <span className="text-left">
                             <span className="block text-[10px] font-semibold uppercase tracking-wider text-white/70">{cartCount} item{cartCount !== 1 ? "s" : ""}</span>
