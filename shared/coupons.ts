@@ -12,8 +12,8 @@ export const CONVENIENCE_FEE = 2;
  * Tiers are checked in order: the first one whose `below` the item subtotal is under applies.
  */
 export const SMALL_ORDER_FEE_TIERS = [
-  { below: 150, fee: 20 },
-  { below: 250, fee: 10 },
+  { below: 100, fee: 15 },
+  { below: 170, fee: 8 },
 ] as const;
 
 /** Small order fee for an item subtotal (0 once the cart is big enough). */

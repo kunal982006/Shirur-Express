@@ -24,7 +24,7 @@ import { withDeliveryPin } from "@shared/delivery-address";
 import { trackEvent, FacebookStandardEvent } from "@/lib/facebook-pixel";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { priceOrder, normalizeCouponCode, type CouponRules } from "@shared/coupons";
+import { priceOrder, normalizeCouponCode, SMALL_ORDER_FEE_TIERS, type CouponRules } from "@shared/coupons";
 import SmallOrderFeeNudge from "@/components/SmallOrderFeeNudge";
 import { COINS_FOR_FREE_DELIVERY, coinsEarnedFor, redeemCoinsForDelivery } from "@shared/coins";
 import { COIN_WALLET_KEY, useCoinWallet } from "@/hooks/use-coins";
@@ -1174,7 +1174,7 @@ export default function Checkout() {
                     </div>
                     {pricing.smallOrderFee > 0 && (
                       <div className="flex justify-between text-sm">
-                        <span className="text-muted-foreground">Small Order Fee <span className="text-xs">(below ₹{pricing.smallOrderFee >= 20 ? 150 : 250})</span></span>
+                        <span className="text-muted-foreground">Small Order Fee <span className="text-xs">(below ₹{SMALL_ORDER_FEE_TIERS.find((tier) => subtotal < tier.below)?.below})</span></span>
                         <span>₹{pricing.smallOrderFee.toFixed(2)}</span>
                       </div>
                     )}
