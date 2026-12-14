@@ -71,21 +71,31 @@ export function SmallOrderFeeNudge({ subtotal, items, className = "" }: { subtot
       {suggestions.length > 0 && (
         <div className="-mx-1 mt-1.5 flex gap-1.5 overflow-x-auto px-1 [scrollbar-width:none]">
           {suggestions.map((dish) => (
-            <button
-              key={dish.id}
-              type="button"
-              onClick={() => addItem({
-                addOn: shopType === "street_food" && isAddOnCategory(dish.category) ? true : undefined,
-                id: dish.id, name: dish.name, price: dish.priceNum, imageUrl: dish.imageUrl || undefined,
-                providerId: shopId, itemType: shopType!,
-              })}
-              className="flex h-8 max-w-[160px] shrink-0 items-center gap-1 rounded-full border border-green-600/70 bg-white pl-2.5 pr-1.5 text-xs font-semibold active:scale-95 dark:bg-slate-900"
-              data-testid={`button-add-suggestion-${dish.id}`}
-            >
-              <span className="truncate">{dish.name}</span>
-              <span className="shrink-0 text-muted-foreground">₹{dish.priceNum}</span>
-              <Plus className="h-3.5 w-3.5 shrink-0 text-green-700 dark:text-green-400" />
-            </button>
+            <div key={dish.id} className="w-[92px] shrink-0 overflow-hidden rounded-lg border border-amber-200 bg-white dark:border-amber-900 dark:bg-slate-900" data-testid={`suggestion-${dish.id}`}>
+              {dish.imageUrl ? (
+                <img src={dish.imageUrl} alt="" loading="lazy" className="h-11 w-full object-cover" />
+              ) : (
+                <div className="flex h-11 w-full items-center justify-center bg-amber-100 text-xl dark:bg-amber-900/40">🍽️</div>
+              )}
+              <div className="px-1.5 pb-1.5 pt-1">
+                <p className="truncate text-[11px] font-semibold leading-4">{dish.name}</p>
+                <div className="mt-0.5 flex items-center justify-between">
+                  <span className="text-[11px] font-bold">₹{dish.priceNum}</span>
+                  <button
+                    type="button"
+                    onClick={() => addItem({
+                      addOn: shopType === "street_food" && isAddOnCategory(dish.category) ? true : undefined,
+                      id: dish.id, name: dish.name, price: dish.priceNum, imageUrl: dish.imageUrl || undefined,
+                      providerId: shopId, itemType: shopType!,
+                    })}
+                    className="flex h-5 items-center gap-0.5 rounded border border-green-600 px-1 text-[10px] font-extrabold text-green-700 active:scale-95 dark:text-green-400"
+                    data-testid={`button-add-suggestion-${dish.id}`}
+                  >
+                    <Plus className="h-2.5 w-2.5" /> ADD
+                  </button>
+                </div>
+              </div>
+            </div>
           ))}
         </div>
       )}

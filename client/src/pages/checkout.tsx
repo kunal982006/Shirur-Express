@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useLocation } from "wouter";
+import { Link, useLocation } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -25,7 +25,7 @@ import { trackEvent, FacebookStandardEvent } from "@/lib/facebook-pixel";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { priceOrder, normalizeCouponCode, SMALL_ORDER_FREE_FROM, type CouponRules } from "@shared/coupons";
-import SmallOrderFeeNudge from "@/components/SmallOrderFeeNudge";
+import SmallOrderFeeNudge, { menuPathForCart } from "@/components/SmallOrderFeeNudge";
 import { COINS_FOR_FREE_DELIVERY, coinsEarnedFor, redeemCoinsForDelivery } from "@shared/coins";
 import { COIN_WALLET_KEY, useCoinWallet } from "@/hooks/use-coins";
 import CoinCheckoutCard from "@/components/coins/CoinCheckoutCard";
@@ -633,9 +633,9 @@ export default function Checkout() {
     : paymentMethod === "upi" ? "⚡ Pay via UPI"
     : "Pay Securely";
   const payOptions = [
-    { value: "upi" as const, label: "UPI", icon: "⚡", note: "Recommended" },
-    { value: "online" as const, label: "Card", icon: "💳", note: "Wallet · Bank" },
-    { value: "cod" as const, label: "Cash", icon: "💵", note: "On delivery" },
+    { value: "upi" as const, label: "UPI", icon: "⚡" },
+    { value: "online" as const, label: "Card", icon: "💳" },
+    { value: "cod" as const, label: "Cash", icon: "💵" },
   ];
 
   // Phone-first layout: everything (address, time, cart, payment, bill) fits on one
@@ -656,7 +656,14 @@ export default function Checkout() {
           >
             <ArrowLeft className="h-5 w-5" />
           </Button>
-          <h1 className="text-lg font-bold">Checkout</h1>
+          <h1 className="flex-1 text-lg font-bold">Checkout</h1>
+          {items.length > 0 && (
+            <Button asChild variant="outline" size="sm" className="h-8 gap-1 border-green-600 px-2.5 text-xs font-bold text-green-700 dark:text-green-400">
+              <Link href={menuPathForCart(items)} data-testid="link-add-items">
+                <Plus className="h-3.5 w-3.5" /> Add items
+              </Link>
+            </Button>
+          )}
         </div>
         <CurrentLocationPrompt />
 
@@ -787,7 +794,7 @@ export default function Checkout() {
                 <div className="rounded-xl border bg-card p-2.5 shadow-sm">
                   <div className="divide-y">
                     {items.map((item) => (
-                      <div key={item.id} className="flex items-center justify-between gap-2 py-1.5 first:pt-0 last:pb-0">
+                      <div key={item.id} className="flex items-center justify-between gap-2 py-1 first:pt-0 last:pb-0">
                         <div className="min-w-0">
                           <p className="truncate text-sm font-medium">{item.name}</p>
                           <p className="text-xs text-muted-foreground">₹{item.price.toFixed(0)}{item.quantity > 1 ? ` × ${item.quantity} = ₹${(item.price * item.quantity).toFixed(0)}` : ""}</p>
@@ -820,100 +827,104 @@ export default function Checkout() {
 
               {/* Right: offers, payment, bill */}
               <div className="space-y-1.5">
+                {/* Coupon + coins share one row while the coupon is folded */}
+                <div className={`grid gap-1.5 ${hasFoodItems && user && coinWallet && !couponOpen && !appliedCoupon ? "grid-cols-2" : "grid-cols-1"}`}>
                 {/* Coupon (folded into one row until opened) */}
-                <div className="rounded-xl border bg-card px-2.5 py-2 shadow-sm">
-                  {appliedCoupon ? (
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="min-w-0 truncate text-sm">
-                        <CheckCircle2 className={`mr-1 inline h-4 w-4 align-[-3px] ${activeCoupon ? "text-green-600" : "text-amber-600"}`} />
-                        <b className="font-mono">{appliedCoupon.code}</b>{" "}
-                        {activeCoupon
-                          ? <span className="font-semibold text-green-700 dark:text-green-400">saves ₹{pricing.discount.toFixed(0)}</span>
-                          : <span className="text-amber-700 dark:text-amber-400">add ₹{couponNeedsMore.toFixed(0)} more</span>}
-                      </p>
-                      <Button type="button" variant="ghost" size="sm" className="h-7 shrink-0 px-2 text-xs text-destructive" onClick={removeCoupon} disabled={isPlacingOrder}>
-                        <X className="mr-0.5 h-3.5 w-3.5" /> Remove
-                      </Button>
-                    </div>
-                  ) : !couponOpen ? (
-                    <button type="button" className="flex w-full items-center justify-between gap-2 text-left" onClick={() => setCouponOpen(true)} data-testid="button-open-coupon">
-                      <span className="flex items-center gap-1.5 text-sm font-semibold"><Tag className="h-4 w-4" /> Apply coupon</span>
-                      <span className="text-xs font-semibold text-green-700 dark:text-green-400">
-                        {visibleOffers.length > 0 ? `${visibleOffers.length} offer${visibleOffers.length > 1 ? "s" : ""} ›` : "›"}
-                      </span>
-                    </button>
-                  ) : (
-                    <div className="space-y-2">
-                      <div className="flex gap-2">
-                        <Input
-                          value={couponInput}
-                          onChange={(e) => { setCouponInput(e.target.value.toUpperCase()); setCouponError(null); }}
-                          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); applyCoupon(couponInput); } }}
-                          placeholder="Enter coupon code"
-                          className="h-8 font-mono uppercase"
-                          autoCapitalize="characters"
-                          autoComplete="off"
-                          maxLength={30}
-                          disabled={isApplyingCoupon || isPlacingOrder}
-                          data-testid="input-coupon"
-                        />
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          className="h-8"
-                          onClick={() => applyCoupon(couponInput)}
-                          disabled={!couponInput.trim() || isApplyingCoupon || isPlacingOrder}
-                          data-testid="button-apply-coupon"
-                        >
-                          {isApplyingCoupon ? <Loader2 className="h-4 w-4 animate-spin" /> : "Apply"}
+                  <div className="rounded-xl border bg-card px-2.5 py-2 shadow-sm">
+                    {appliedCoupon ? (
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="min-w-0 truncate text-sm">
+                          <CheckCircle2 className={`mr-1 inline h-4 w-4 align-[-3px] ${activeCoupon ? "text-green-600" : "text-amber-600"}`} />
+                          <b className="font-mono">{appliedCoupon.code}</b>{" "}
+                          {activeCoupon
+                            ? <span className="font-semibold text-green-700 dark:text-green-400">saves ₹{pricing.discount.toFixed(0)}</span>
+                            : <span className="text-amber-700 dark:text-amber-400">add ₹{couponNeedsMore.toFixed(0)} more</span>}
+                        </p>
+                        <Button type="button" variant="ghost" size="sm" className="h-7 shrink-0 px-2 text-xs text-destructive" onClick={removeCoupon} disabled={isPlacingOrder}>
+                          <X className="mr-0.5 h-3.5 w-3.5" /> Remove
                         </Button>
                       </div>
-                      {visibleOffers.map((offer) => {
-                        const needs = Math.max(0, offer.minOrderAmount - subtotal);
-                        const saving = needs === 0 ? priceOrder(subtotal, offer).discount : 0;
-                        return (
-                          <div key={offer.code} className="flex items-center justify-between gap-2 rounded-lg border px-2 py-1.5">
-                            <div className="min-w-0">
-                              <p className="truncate text-xs"><b className="font-mono">{offer.code}</b> · {offer.description}</p>
-                              {needs > 0 ? (
-                                <p className="text-[11px] text-amber-700 dark:text-amber-400">Add ₹{needs.toFixed(0)} more to unlock</p>
-                              ) : saving > 0 ? (
-                                <p className="text-[11px] font-medium text-green-700 dark:text-green-400">Save ₹{saving.toFixed(0)}</p>
-                              ) : null}
+                    ) : !couponOpen ? (
+                      <button type="button" className="flex w-full items-center justify-between gap-2 text-left" onClick={() => setCouponOpen(true)} data-testid="button-open-coupon">
+                        <span className="flex min-w-0 items-center gap-1.5 truncate text-sm font-semibold"><Tag className="h-4 w-4 shrink-0" /> Coupon</span>
+                        <span className="text-xs font-semibold text-green-700 dark:text-green-400">
+                          {visibleOffers.length > 0 ? `${visibleOffers.length} offer${visibleOffers.length > 1 ? "s" : ""} ›` : "Apply ›"}
+                        </span>
+                      </button>
+                    ) : (
+                      <div className="space-y-2">
+                        <div className="flex gap-2">
+                          <Input
+                            value={couponInput}
+                            onChange={(e) => { setCouponInput(e.target.value.toUpperCase()); setCouponError(null); }}
+                            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); applyCoupon(couponInput); } }}
+                            placeholder="Enter coupon code"
+                            className="h-8 font-mono uppercase"
+                            autoCapitalize="characters"
+                            autoComplete="off"
+                            maxLength={30}
+                            disabled={isApplyingCoupon || isPlacingOrder}
+                            data-testid="input-coupon"
+                          />
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            className="h-8"
+                            onClick={() => applyCoupon(couponInput)}
+                            disabled={!couponInput.trim() || isApplyingCoupon || isPlacingOrder}
+                            data-testid="button-apply-coupon"
+                          >
+                            {isApplyingCoupon ? <Loader2 className="h-4 w-4 animate-spin" /> : "Apply"}
+                          </Button>
+                        </div>
+                        {visibleOffers.map((offer) => {
+                          const needs = Math.max(0, offer.minOrderAmount - subtotal);
+                          const saving = needs === 0 ? priceOrder(subtotal, offer).discount : 0;
+                          return (
+                            <div key={offer.code} className="flex items-center justify-between gap-2 rounded-lg border px-2 py-1.5">
+                              <div className="min-w-0">
+                                <p className="truncate text-xs"><b className="font-mono">{offer.code}</b> · {offer.description}</p>
+                                {needs > 0 ? (
+                                  <p className="text-[11px] text-amber-700 dark:text-amber-400">Add ₹{needs.toFixed(0)} more to unlock</p>
+                                ) : saving > 0 ? (
+                                  <p className="text-[11px] font-medium text-green-700 dark:text-green-400">Save ₹{saving.toFixed(0)}</p>
+                                ) : null}
+                              </div>
+                              <Button
+                                type="button" size="sm" variant="outline"
+                                className="h-7 shrink-0 border-green-600 px-2.5 text-xs text-green-700 dark:text-green-400"
+                                disabled={needs > 0 || isApplyingCoupon || isPlacingOrder}
+                                onClick={() => applyCoupon(offer.code)}
+                              >
+                                Apply
+                              </Button>
                             </div>
-                            <Button
-                              type="button" size="sm" variant="outline"
-                              className="h-7 shrink-0 border-green-600 px-2.5 text-xs text-green-700 dark:text-green-400"
-                              disabled={needs > 0 || isApplyingCoupon || isPlacingOrder}
-                              onClick={() => applyCoupon(offer.code)}
-                            >
-                              Apply
-                            </Button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                  {couponError && (
-                    <p className="mt-1 flex items-start gap-1 text-xs text-destructive">
-                      <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {couponError}
-                    </p>
-                  )}
-                </div>
-
+                          );
+                        })}
+                      </div>
+                    )}
+                    {couponError && (
+                      <p className="mt-1 flex items-start gap-1 text-xs text-destructive">
+                        <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {couponError}
+                      </p>
+                    )}
+                  </div>
+  
                 {/* --- EXPRESS COINS --- */}
-                {hasFoodItems && user && coinWallet && (
-                  <CoinCheckoutCard
-                    compact
-                    balance={coinBalance}
-                    earn={coinsToEarn}
-                    useCoins={useCoins}
-                    onUseCoinsChange={setUseCoinsWanted}
-                    deliveryFee={deliveryFee}
-                    deliveryAlreadyFree={deliveryFreeByCoupon}
-                    disabled={isPlacingOrder}
-                  />
-                )}
+                  {hasFoodItems && user && coinWallet && (
+                    <CoinCheckoutCard
+                      compact
+                      balance={coinBalance}
+                      earn={coinsToEarn}
+                      useCoins={useCoins}
+                      onUseCoinsChange={setUseCoinsWanted}
+                      deliveryFee={deliveryFee}
+                      deliveryAlreadyFree={deliveryFreeByCoupon}
+                      disabled={isPlacingOrder}
+                    />
+                  )}
+  
+                </div>
 
                 {/* Payment method */}
                 <div className="rounded-xl border bg-card p-2.5 shadow-sm">
@@ -925,7 +936,7 @@ export default function Checkout() {
                         role="radio"
                         aria-checked={paymentMethod === option.value}
                         onClick={() => setPaymentMethod(option.value)}
-                        className={`rounded-lg border-2 px-1 py-1.5 text-center transition-colors ${
+                        className={`relative rounded-lg border-2 px-1 py-1.5 text-center transition-colors ${
                           paymentMethod === option.value
                             ? "border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40"
                             : "border-border hover:border-emerald-300"
@@ -933,7 +944,6 @@ export default function Checkout() {
                         data-testid={`pay-${option.value}`}
                       >
                         <span className="block text-sm font-bold leading-5">{option.icon} {option.label}</span>
-                        <span className={`block text-[10px] leading-4 ${option.value === "upi" ? "font-semibold text-emerald-700 dark:text-emerald-400" : "text-muted-foreground"}`}>{option.note}</span>
                       </button>
                     ))}
                   </div>
@@ -998,8 +1008,9 @@ export default function Checkout() {
                       </div>
                     )}
                   </div>
-                  <Separator className="my-1.5" />
-                  <div className="flex justify-between text-base font-bold">
+                  <Separator className="my-1.5 hidden lg:block" />
+                  {/* On phones the pay bar below shows the total */}
+                  <div className="hidden justify-between text-base font-bold lg:flex">
                     <span>To pay</span>
                     <span>₹{total.toFixed(2)}</span>
                   </div>

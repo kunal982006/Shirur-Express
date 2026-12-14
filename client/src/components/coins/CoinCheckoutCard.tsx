@@ -55,15 +55,11 @@ export function CoinCheckoutCard({
 
   if (compact) {
     return (
-      <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-300/70 bg-gradient-to-r from-amber-50 to-yellow-50 px-2.5 py-1.5 shadow-sm dark:border-amber-700/60 dark:from-amber-950/50 dark:to-yellow-950/30" data-testid="coins-compact">
+      <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-300/70 bg-gradient-to-r from-amber-50 to-yellow-50 px-2.5 py-2 shadow-sm dark:border-amber-700/60 dark:from-amber-950/50 dark:to-yellow-950/30" data-testid="coins-compact">
         <Link href="/coins" className="flex min-w-0 items-center gap-1.5">
           <ExpressCoin size={20} spin />
           <span className="min-w-0 truncate text-xs font-bold text-amber-900 dark:text-amber-200">
-            {useCoins
-              ? `FREE delivery with ${formatCoins(COINS_FOR_FREE_DELIVERY)} coins`
-              : canRedeem
-                ? `Use ${formatCoins(COINS_FOR_FREE_DELIVERY)} coins for FREE delivery`
-                : `${formatCoins(balance)} coins${earn > 0 ? ` · +${formatCoins(earn)} on this order` : ""}`}
+            {useCoins ? "FREE delivery 🎉" : canRedeem ? "Free delivery" : `${formatCoins(balance)} coins`}
           </span>
         </Link>
         {canRedeem ? (
@@ -76,8 +72,8 @@ export function CoinCheckoutCard({
             data-testid="switch-use-coins"
           />
         ) : (
-          <span className="shrink-0 text-[11px] font-semibold tabular-nums text-amber-700 dark:text-amber-300">
-            {formatCoins(progress.towardNext)}/{formatCoins(COINS_FOR_FREE_DELIVERY)}
+          <span className="shrink-0 text-[11px] font-bold tabular-nums text-amber-700 dark:text-amber-300">
+            {earn > 0 ? `+${formatCoins(earn)}` : `${formatCoins(progress.towardNext)}/${formatCoins(COINS_FOR_FREE_DELIVERY)}`}
           </span>
         )}
       </div>
