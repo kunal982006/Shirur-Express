@@ -6,7 +6,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { useCartStore } from "@/hooks/use-cart-store";
 import { SMALL_ORDER_FEE_TIERS, smallOrderFeeFor } from "@shared/coupons";
 import { isAddOnCategory } from "@shared/add-ons";
-import { isSuggestibleDish } from "@shared/upsell-filter";
+import { sideKindOf, sideKindsFor } from "@shared/upsell-filter";
 
 type CartLine = { id: string; itemType?: string; providerId?: string };
 type MenuDish = { id: string; name: string; price: string | number; imageUrl?: string | null; category?: string | null; isVeg?: boolean | null; isAvailable?: boolean | null };
@@ -41,13 +41,21 @@ export function SmallOrderFeeNudge({ subtotal, items, className = "" }: { subtot
     if (!Array.isArray(menu) || addMore <= 0) return [];
     const inCart = new Set(items.map((item) => item.id));
     const dishes = menu
-      .map((dish) => ({ ...dish, priceNum: Number(dish.price) }))
-      .filter((dish) => dish.isAvailable !== false && dish.priceNum > 0 && !inCart.has(dish.id)
-        && isSuggestibleDish(dish) && !isAddOnCategory(dish.category));
+      .map((dish) => ({ ...dish, priceNum: Number(dish.price), side: sideKindOf(dish) }))
+      .filter((dish) => dish.isAvailable !== false && dish.priceNum > 0 && !inCart.has(dish.id));
+    // Extras and sides only next to a dish they go with (extra pav with pav bhaji, cheese with pizza…).
+    const cartDishes = menu.filter((dish) => inCart.has(dish.id));
+    const wanted = sideKindsFor(cartDishes);
+    // Extras from the same menu section first (Extra Cheese under Pizza for a pizza).
+    const cartCategories = new Set(cartDishes.map((dish) => dish.category));
+    const pairs = dishes.filter((dish) => dish.side && dish.side !== "other" && wanted.has(dish.side))
+      .sort((a, b) => Number(cartCategories.has(b.category)) - Number(cartCategories.has(a.category)) || a.priceNum - b.priceNum)
+      .slice(0, 2);
+    const mains = dishes.filter((dish) => dish.side === null);
     // Cheapest dishes that clear the gap on their own first, then the dearest ones just under it.
-    const clears = dishes.filter((dish) => dish.priceNum >= addMore).sort((a, b) => a.priceNum - b.priceNum);
-    const under = dishes.filter((dish) => dish.priceNum < addMore && dish.priceNum >= addMore / 2).sort((a, b) => b.priceNum - a.priceNum);
-    return [...clears, ...under].slice(0, SUGGESTION_COUNT);
+    const clears = mains.filter((dish) => dish.priceNum >= addMore).sort((a, b) => a.priceNum - b.priceNum);
+    const under = mains.filter((dish) => dish.priceNum < addMore && dish.priceNum >= addMore / 2).sort((a, b) => b.priceNum - a.priceNum);
+    return [...pairs, ...clears, ...under].slice(0, SUGGESTION_COUNT);
   }, [menu, items, addMore]);
 
   if (fee <= 0 || subtotal <= 0 || tierIndex < 0) return null;
@@ -78,6 +86,7 @@ export function SmallOrderFeeNudge({ subtotal, items, className = "" }: { subtot
                   <button
                     type="button"
                     onClick={() => addItem({
+                      addOn: shopType === "street_food" && isAddOnCategory(dish.category) ? true : undefined,
                       id: dish.id, name: dish.name, price: dish.priceNum, imageUrl: dish.imageUrl || undefined,
                       providerId: shopId, itemType: shopType!,
                     })}
