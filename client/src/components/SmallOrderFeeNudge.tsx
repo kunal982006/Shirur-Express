@@ -14,7 +14,7 @@ type MenuDish = { id: string; name: string; price: string | number; imageUrl?: s
 const SUGGESTION_COUNT = 4;
 
 /**
- * Checkout only: "Add ₹108 more to remove this fee", a row of dishes from the same shop
+ * Checkout only: "Add ₹108 more & save ₹10", a row of dishes from the same shop
  * (one tap adds them, and every one lowers the fee), and "View menu" back to the shop.
  * Renders nothing once the cart is big enough.
  */
@@ -63,7 +63,7 @@ export function SmallOrderFeeNudge({ subtotal, items, className = "" }: { subtot
   return (
     <div className={`rounded-lg bg-amber-50 px-2 py-1.5 dark:bg-amber-950/40 ${className}`} data-testid="small-order-fee-nudge">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold text-amber-900 dark:text-amber-200">Add ₹{addMore} more to remove this fee</span>
+        <span className="text-xs font-semibold text-amber-900 dark:text-amber-200">Add ₹{addMore} more & save ₹{fee}</span>
         <Link href={menuPath} className="flex shrink-0 items-center text-xs font-bold text-amber-900 underline-offset-2 hover:underline dark:text-amber-200" data-testid="link-view-menu">
           View menu <ChevronRight className="h-3.5 w-3.5" />
         </Link>
