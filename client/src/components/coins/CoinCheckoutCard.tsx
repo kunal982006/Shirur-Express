@@ -33,7 +33,7 @@ export function CoinCheckoutCard({
   disabled?: boolean;
   /** One slim row (balance, what this order earns, the free-delivery switch) for the one-screen checkout. */
   compact?: boolean;
-  /** Small pill for the checkout header (top right): balance, or the free-delivery switch. */
+  /** Slim strip for the foot of the checkout receipt: coins left for free delivery, or the switch. */
   chip?: boolean;
 }) {
   const [burst, setBurst] = useState(0);
@@ -57,27 +57,40 @@ export function CoinCheckoutCard({
   };
 
   if (chip) {
+    // Slim strip at the foot of the checkout receipt.
     return (
-      <div className="flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-white/95 pl-1 pr-2 text-amber-900 shadow-sm" data-testid="coins-chip">
-        <Link href="/coins" className="flex items-center gap-1" aria-label="Express Coins">
-          <ExpressCoin size={22} spin />
-          <span className="text-[13px] font-black tabular-nums">
-            {canRedeem ? (useCoins ? "FREE delivery" : "Free delivery?") : formatCoins(balance)}
-          </span>
-          {!canRedeem && earn > 0 && (
-            <span className="text-[11px] font-bold text-green-700">+{formatCoins(earn)}</span>
+      <div className="flex items-center gap-2.5 bg-gradient-to-r from-amber-50 to-yellow-50 px-4 py-2 dark:from-amber-950/50 dark:to-yellow-950/30" data-testid="coins-strip">
+        <Link href="/coins" className="shrink-0" aria-label="Express Coins"><ExpressCoin size={26} spin /></Link>
+        <div className="min-w-0 flex-1">
+          {canRedeem ? (
+            <p className="text-[13px] font-bold leading-tight text-amber-900 dark:text-amber-200">
+              {useCoins ? "🎉 FREE delivery with 1,000 coins" : "Use 1,000 coins for FREE delivery"}
+            </p>
+          ) : unlocksNext ? (
+            <p className="text-[13px] font-bold leading-tight text-amber-900 short:text-xs dark:text-amber-200">🎉 This order unlocks FREE delivery next time</p>
+          ) : (
+            <p className="whitespace-nowrap text-[13px] leading-tight text-amber-900 short:text-xs dark:text-amber-200">
+              Only <b>{formatCoins(progress.neededForNext)} coins</b> left for <b>FREE delivery</b>
+            </p>
           )}
-        </Link>
-        {canRedeem && (
+          {!canRedeem && (
+            <div className="mt-1 flex h-1.5 overflow-hidden rounded-full bg-amber-200/70 dark:bg-amber-900/60" title={earn > 0 ? `+${formatCoins(earn)} coins with this order` : undefined}>
+              <div className="h-full bg-gradient-to-r from-amber-400 to-orange-500" style={{ width: `${(progress.towardNext / COINS_FOR_FREE_DELIVERY) * 100}%` }} />
+              {/* What this order adds */}
+              <div className="h-full animate-pulse bg-green-500" style={{ width: `${(Math.min(earn, progress.neededForNext) / COINS_FOR_FREE_DELIVERY) * 100}%` }} />
+            </div>
+          )}
+        </div>
+        {canRedeem ? (
           <Switch
             checked={useCoins}
             onCheckedChange={toggle}
             disabled={disabled || deliveryAlreadyFree}
-            className="h-5 w-9 shrink-0 data-[state=checked]:bg-green-600 [&>span]:h-4 [&>span]:w-4 [&>span]:data-[state=checked]:translate-x-4"
+            className="shrink-0 data-[state=checked]:bg-green-600"
             aria-label="Use coins for free delivery"
             data-testid="switch-use-coins"
           />
-        )}
+        ) : null}
       </div>
     );
   }
