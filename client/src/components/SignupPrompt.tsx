@@ -1,5 +1,5 @@
 // New visitors often don't notice the small Login button at the top. When someone who isn't
-// logged in opens the app, a popup invites them to sign up (at most once a day).
+// logged in opens the app, a popup invites them to sign up (once per app opening).
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { Bike, Gift, MapPin } from "lucide-react";
@@ -7,16 +7,20 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
 
-const SNOOZE_KEY = "signup-prompt-snoozed-until";
-const SNOOZE_MS = 24 * 60 * 60 * 1000;
+// Shown once each time the app is opened (sessionStorage lasts until the app is closed), and
+// again after a logout.
+const SHOWN_KEY = "signup-prompt-shown";
 // Pages where the popup would get in the way.
 const HIDDEN_ON = ["/login", "/signup", "/checkout", "/order-success", "/menu/", "/s/", "/share-snap", "/privacy", "/delete-account", "/admin", "/provider", "/delivery-partner"];
 
 function snoozed(): boolean {
-  try { return Number(localStorage.getItem(SNOOZE_KEY) || 0) > Date.now(); } catch { return false; }
+  try { return sessionStorage.getItem(SHOWN_KEY) === "1"; } catch { return false; }
 }
 function snooze() {
-  try { localStorage.setItem(SNOOZE_KEY, String(Date.now() + SNOOZE_MS)); } catch { /* private mode */ }
+  try { sessionStorage.setItem(SHOWN_KEY, "1"); } catch { /* private mode */ }
+}
+function unsnooze() {
+  try { sessionStorage.removeItem(SHOWN_KEY); } catch { /* private mode */ }
 }
 
 export function SignupPrompt() {
@@ -25,9 +29,16 @@ export function SignupPrompt() {
   const [open, setOpen] = useState(false);
   const eligible = !isLoading && !user && !HIDDEN_ON.some((p) => location.startsWith(p));
 
+  // Logged out: the popup may show again on the next screen.
+  const [wasLoggedIn, setWasLoggedIn] = useState(false);
+  useEffect(() => {
+    if (user) setWasLoggedIn(true);
+    else if (!isLoading && wasLoggedIn) { unsnooze(); setWasLoggedIn(false); }
+  }, [user, isLoading, wasLoggedIn]);
+
   useEffect(() => {
     if (!eligible || snoozed()) return;
-    const timer = setTimeout(() => setOpen(true), 2500);
+    const timer = setTimeout(() => { snooze(); setOpen(true); }, 2500);
     return () => clearTimeout(timer);
   }, [eligible]);
 

@@ -177,16 +177,17 @@ const Login: React.FC = () => {
               mode="signup"
               onSwitchToLogin={(phone) => { setLoginPhone(phone); setUsePassword(false); setMode("login"); }}
             />
-            {divider("Already have an account?")}
-            <Button
-              type="button"
-              variant="outline"
-              className="w-full h-12 text-base font-bold border-2 border-primary text-primary hover:bg-primary hover:text-primary-foreground"
-              onClick={() => { setLoginPhone(""); setMode("login"); }}
-              data-testid="button-show-login"
-            >
-              Login
-            </Button>
+            <p className="text-center text-sm text-muted-foreground">
+              Already have an account?{" "}
+              <button
+                type="button"
+                className="font-extrabold text-primary underline-offset-2 hover:underline"
+                onClick={() => { setLoginPhone(""); setMode("login"); }}
+                data-testid="button-show-login"
+              >
+                Login
+              </button>
+            </p>
           </>
         ) : (
           <>
