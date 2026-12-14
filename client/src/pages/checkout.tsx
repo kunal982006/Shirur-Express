@@ -1174,7 +1174,7 @@ export default function Checkout() {
                     </div>
                     {pricing.smallOrderFee > 0 && (
                       <div className="flex justify-between text-sm">
-                        <span className="text-muted-foreground">Small Order Fee <span className="text-xs">(below ₹150)</span></span>
+                        <span className="text-muted-foreground">Small Order Fee <span className="text-xs">(below ₹{pricing.smallOrderFee >= 20 ? 150 : 250})</span></span>
                         <span>₹{pricing.smallOrderFee.toFixed(2)}</span>
                       </div>
                     )}
