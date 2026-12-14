@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, Plus } from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
 import { useCartStore } from "@/hooks/use-cart-store";
-import { SMALL_ORDER_FEE_TIERS, smallOrderFeeFor } from "@shared/coupons";
+import { SMALL_ORDER_FREE_FROM, smallOrderFeeFor } from "@shared/coupons";
 import { isAddOnCategory } from "@shared/add-ons";
 import { sideKindOf, sideKindsFor } from "@shared/upsell-filter";
 
@@ -14,8 +14,8 @@ type MenuDish = { id: string; name: string; price: string | number; imageUrl?: s
 const SUGGESTION_COUNT = 4;
 
 /**
- * Checkout only: "Add ₹44 more to save ₹7", a row of dishes from the same shop priced
- * around that amount (one tap adds them), and "View menu" back to the shop.
+ * Checkout only: "Add ₹108 more to remove this fee", a row of dishes from the same shop
+ * (one tap adds them, and every one lowers the fee), and "View menu" back to the shop.
  * Renders nothing once the cart is big enough.
  */
 export function SmallOrderFeeNudge({ subtotal, items, className = "" }: { subtotal: number; items: CartLine[]; className?: string }) {
@@ -34,8 +34,7 @@ export function SmallOrderFeeNudge({ subtotal, items, className = "" }: { subtot
     staleTime: 5 * 60 * 1000,
   });
 
-  const tierIndex = SMALL_ORDER_FEE_TIERS.findIndex((tier) => subtotal < tier.below);
-  const addMore = tierIndex < 0 ? 0 : Math.ceil(SMALL_ORDER_FEE_TIERS[tierIndex].below - subtotal);
+  const addMore = Math.max(0, Math.ceil(SMALL_ORDER_FREE_FROM - subtotal));
 
   const suggestions = useMemo(() => {
     if (!Array.isArray(menu) || addMore <= 0) return [];
@@ -52,20 +51,19 @@ export function SmallOrderFeeNudge({ subtotal, items, className = "" }: { subtot
       .sort((a, b) => Number(cartCategories.has(b.category)) - Number(cartCategories.has(a.category)) || a.priceNum - b.priceNum)
       .slice(0, 2);
     const mains = dishes.filter((dish) => dish.side === null);
-    // Cheapest dishes that clear the gap on their own first, then the dearest ones just under it.
-    const clears = mains.filter((dish) => dish.priceNum >= addMore).sort((a, b) => a.priceNum - b.priceNum);
-    const under = mains.filter((dish) => dish.priceNum < addMore && dish.priceNum >= addMore / 2).sort((a, b) => b.priceNum - a.priceNum);
-    return [...pairs, ...clears, ...under].slice(0, SUGGESTION_COUNT);
+    // Every rupee added lowers the fee, so suggest proper dishes (₹40+, or the whole gap if less), cheapest first.
+    const floor = Math.min(40, addMore);
+    const picks = mains.filter((dish) => dish.priceNum >= floor).sort((a, b) => a.priceNum - b.priceNum);
+    return [...pairs, ...picks].slice(0, SUGGESTION_COUNT);
   }, [menu, items, addMore]);
 
-  if (fee <= 0 || subtotal <= 0 || tierIndex < 0) return null;
-  const saving = fee - (SMALL_ORDER_FEE_TIERS[tierIndex + 1]?.fee ?? 0);
+  if (fee <= 0 || subtotal <= 0) return null;
   const menuPath = menuPathForCart(items);
 
   return (
     <div className={`rounded-lg bg-amber-50 px-2.5 py-2 dark:bg-amber-950/40 ${className}`} data-testid="small-order-fee-nudge">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold text-amber-900 dark:text-amber-200">Add ₹{addMore} more to save ₹{saving}</span>
+        <span className="text-xs font-semibold text-amber-900 dark:text-amber-200">Add ₹{addMore} more to remove this fee</span>
         <Link href={menuPath} className="flex shrink-0 items-center text-xs font-bold text-amber-900 underline-offset-2 hover:underline dark:text-amber-200" data-testid="link-view-menu">
           View menu <ChevronRight className="h-3.5 w-3.5" />
         </Link>

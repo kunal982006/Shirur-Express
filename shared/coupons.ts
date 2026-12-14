@@ -9,27 +9,18 @@ export const CONVENIENCE_FEE = 2;
 
 /**
  * Extra fee on small carts, so every order still covers the rider's pay.
- * Tiers are checked in order: the first one whose `below` the item subtotal is under applies.
+ * It starts at SMALL_ORDER_FEE_MAX and drops by ₹1 for every ₹10 of food, reaching 0 at
+ * SMALL_ORDER_FREE_FROM — so every item the customer adds lowers it straight away.
+ * With the usual 12% markup the order then always earns at least ₹40 for the rider.
  */
-export const SMALL_ORDER_FEE_TIERS = [
-  { below: 100, fee: 15 },
-  { below: 170, fee: 8 },
-] as const;
+export const SMALL_ORDER_FEE_MAX = 20;
+export const SMALL_ORDER_FREE_FROM = 200;
 
-/** Small order fee for an item subtotal (0 once the cart is big enough). */
+/** Small order fee for an item subtotal (0 once the cart reaches SMALL_ORDER_FREE_FROM). */
 export function smallOrderFeeFor(subtotal: number): number {
-  return SMALL_ORDER_FEE_TIERS.find((tier) => subtotal < tier.below)?.fee ?? 0;
-}
-
-/** How much more to add to the cart to lower the small order fee, and what it becomes then. */
-export function smallOrderFeeNextStep(subtotal: number): { addMore: number; feeAfter: number } | null {
-  const tierIndex = SMALL_ORDER_FEE_TIERS.findIndex((tier) => subtotal < tier.below);
-  if (tierIndex < 0) return null;
-  const tier = SMALL_ORDER_FEE_TIERS[tierIndex];
-  return {
-    addMore: Math.round((tier.below - subtotal + Number.EPSILON) * 100) / 100,
-    feeAfter: SMALL_ORDER_FEE_TIERS[tierIndex + 1]?.fee ?? 0,
-  };
+  if (!(subtotal > 0) || subtotal >= SMALL_ORDER_FREE_FROM) return 0;
+  const fee = SMALL_ORDER_FEE_MAX * (1 - subtotal / SMALL_ORDER_FREE_FROM);
+  return Math.min(SMALL_ORDER_FEE_MAX, Math.max(1, Math.ceil(Math.round(fee * 100) / 100)));
 }
 
 export const COUPON_DISCOUNT_TYPES = ["percent", "flat", "free_delivery"] as const;
