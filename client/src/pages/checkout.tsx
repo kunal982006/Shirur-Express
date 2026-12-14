@@ -24,7 +24,7 @@ import { withDeliveryPin } from "@shared/delivery-address";
 import { trackEvent, FacebookStandardEvent } from "@/lib/facebook-pixel";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { priceOrder, normalizeCouponCode, type CouponRules } from "@shared/coupons";
+import { priceOrder, normalizeCouponCode, smallOrderFeeNextStep, type CouponRules } from "@shared/coupons";
 import { COINS_FOR_FREE_DELIVERY, coinsEarnedFor, redeemCoinsForDelivery } from "@shared/coins";
 import { COIN_WALLET_KEY, useCoinWallet } from "@/hooks/use-coins";
 import CoinCheckoutCard from "@/components/coins/CoinCheckoutCard";
@@ -200,6 +200,7 @@ export default function Checkout() {
   const pricing = useCoins ? redeemCoinsForDelivery(couponPricing) : couponPricing;
   const coinsToEarn = hasFoodItems ? coinsEarnedFor(pricing) : 0;
   const convenienceFee = pricing.convenienceFee; // Flat convenience fee on every order
+  const smallOrderStep = smallOrderFeeNextStep(subtotal);
 
 
   // Determine Delivery Fee directly based on item type
@@ -362,7 +363,7 @@ export default function Checkout() {
             imageUrl: item.imageUrl // NEW: Support images for combos/products
           })),
           subtotal: subtotal.toFixed(2),
-          platformFee: convenienceFee.toFixed(2), // Stored in the platform_fee column
+          platformFee: (convenienceFee + pricing.smallOrderFee).toFixed(2), // Stored in the platform_fee column
           deliveryFee: deliveryFee.toFixed(2),
           total: total.toFixed(2),
           deliveryAddress,
@@ -1171,6 +1172,19 @@ export default function Checkout() {
                       <span className="text-muted-foreground">Convenience Fee</span>
                       <span>₹{convenienceFee.toFixed(2)}</span>
                     </div>
+                    {pricing.smallOrderFee > 0 && (
+                      <div className="flex justify-between text-sm">
+                        <span className="text-muted-foreground">Small Order Fee</span>
+                        <span>₹{pricing.smallOrderFee.toFixed(2)}</span>
+                      </div>
+                    )}
+                    {smallOrderStep && (
+                      <p className="rounded-md bg-amber-50 px-2 py-1 text-xs font-medium text-amber-800 dark:bg-amber-950/40 dark:text-amber-300" data-testid="small-order-fee-hint">
+                        {smallOrderStep.feeAfter === 0
+                          ? `Add items worth ₹${Math.ceil(smallOrderStep.addMore)} more to remove the small order fee`
+                          : `Add items worth ₹${Math.ceil(smallOrderStep.addMore)} more to lower the small order fee to ₹${smallOrderStep.feeAfter}`}
+                      </p>
+                    )}
                     {activeCoupon && pricing.itemDiscount > 0 && (
                       <div className="flex justify-between text-sm text-green-700 dark:text-green-400 font-medium">
                         <span>Coupon ({activeCoupon.code})</span>

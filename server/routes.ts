@@ -500,7 +500,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
                 items: orderData.items, deliveryAddress: orderData.deliveryAddress, providerId: orderData.providerId,
                 paymentMethod: orderData.paymentMethod, deliveryMode: orderData.deliveryMode,
                 scheduledDeliveryTime: orderData.scheduledDeliveryTime, userId, status: initialStatus,
-                subtotal: pricing.subtotal.toFixed(2), platformFee: pricing.convenienceFee.toFixed(2),
+                subtotal: pricing.subtotal.toFixed(2), platformFee: (pricing.convenienceFee + pricing.smallOrderFee).toFixed(2),
                 deliveryFee: pricing.deliveryFee.toFixed(2), total: pricing.total.toFixed(2),
                 couponCode: code, discountAmount: pricing.discount.toFixed(2),
               }).returning();
