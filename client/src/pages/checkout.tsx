@@ -644,7 +644,7 @@ export default function Checkout() {
   // "The counter": a branded hero (shop, address, time), one receipt (items, bill),
   // offers, payment and a big pay button. Everything fits one phone screen.
   return (
-    <div className="-mb-16 flex min-h-[100dvh] flex-col bg-slate-100 pb-[5.75rem] short:pb-[4.75rem] dark:bg-slate-950 md:mb-0 md:min-h-screen lg:pb-10">
+    <div className="-mb-16 flex min-h-[100dvh] flex-col bg-slate-100 pb-[calc(4.75rem+env(safe-area-inset-bottom))] short:pb-[calc(4.25rem+env(safe-area-inset-bottom))] dark:bg-slate-950 md:mb-0 md:min-h-screen lg:pb-10">
       {/* Hero */}
       <div className="relative overflow-hidden rounded-b-[28px] bg-gradient-to-br from-emerald-700 via-green-600 to-emerald-500 pb-9 pt-[max(0.5rem,env(safe-area-inset-top))] text-white shadow-lg short:pb-7">
         <div aria-hidden className="pointer-events-none absolute -right-10 -top-12 h-40 w-40 rounded-full bg-white/10" />
@@ -1032,10 +1032,10 @@ export default function Checkout() {
             </div>
 
             {/* Pay bar: fixed at the bottom on phones, in place on big screens */}
-            <div className="fixed inset-x-0 bottom-0 z-40 rounded-t-3xl bg-card px-4 pt-3 shadow-[0_-8px_30px_rgba(15,23,42,0.12)] pb-[calc(0.75rem+env(safe-area-inset-bottom))] short:pt-2 short:pb-[calc(0.5rem+env(safe-area-inset-bottom))] lg:static lg:rounded-none lg:bg-transparent lg:p-0 lg:shadow-none">
+            <div className="fixed inset-x-0 bottom-0 z-40 rounded-t-3xl bg-card px-4 pt-2 shadow-[0_-8px_30px_rgba(15,23,42,0.12)] pb-[calc(0.5rem+env(safe-area-inset-bottom))] lg:static lg:rounded-none lg:bg-transparent lg:p-0 lg:shadow-none">
               <button
                 type="submit"
-                className={`mx-auto flex h-14 w-full max-w-lg items-center justify-between rounded-2xl px-5 text-white transition-all active:scale-[0.98] short:h-[3.25rem] ${
+                className={`mx-auto flex h-12 w-full max-w-lg items-center justify-between rounded-xl px-4 text-white transition-all active:scale-[0.98] short:h-11 ${
                   payReady
                     ? "bg-gradient-to-r from-green-600 via-emerald-600 to-green-500 shadow-lg shadow-green-600/40"
                     : "bg-slate-400 dark:bg-slate-700"
@@ -1044,13 +1044,13 @@ export default function Checkout() {
                 data-testid="button-place-order"
               >
                 <span className="text-left leading-tight">
-                  <span className="block text-xl font-extrabold tabular-nums">₹{total.toFixed(0)}</span>
-                  <span className="block text-[10px] font-bold uppercase tracking-wider text-white/80">Total</span>
+                  <span className="block text-lg font-extrabold tabular-nums">₹{total.toFixed(0)}</span>
+                  <span className="block text-[9px] font-bold uppercase tracking-wider text-white/80">Total</span>
                 </span>
-                <span className="flex items-center gap-1.5 text-[17px] font-extrabold">
+                <span className="flex items-center gap-1 text-base font-bold">
                   {isPlacingOrder && <Loader2 className="h-4 w-4 animate-spin" />}
                   {payLabel}
-                  {payReady && <ChevronRight className="h-5 w-5" />}
+                  {payReady && <ChevronRight className="h-4 w-4" />}
                 </span>
               </button>
             </div>

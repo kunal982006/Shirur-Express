@@ -6,8 +6,10 @@ export default {
   theme: {
     extend: {
       screens: {
-        // Short phones (e.g. 360x740): tighten one-screen layouts like checkout.
-        short: { raw: "(max-height: 780px)" },
+        // Phones up to iPhone 14 size (844 tall, minus notch and home bar): tighten one-screen layouts like checkout.
+        short: { raw: "(max-height: 860px)" },
+        // Very short screens (e.g. 360x740 Android).
+        xshort: { raw: "(max-height: 760px)" },
       },
       borderRadius: {
         lg: "var(--radius)",

@@ -73,9 +73,9 @@ export function SmallOrderFeeNudge({ subtotal, items, className = "" }: { subtot
           {suggestions.map((dish) => (
             <div key={dish.id} className="w-[104px] shrink-0 overflow-hidden rounded-lg border border-amber-200 bg-white dark:border-amber-900 dark:bg-slate-900" data-testid={`suggestion-${dish.id}`}>
               {dish.imageUrl ? (
-                <img src={dish.imageUrl} alt="" loading="lazy" className="h-14 w-full object-cover short:hidden" />
+                <img src={dish.imageUrl} alt="" loading="lazy" className="h-14 w-full object-cover short:h-10 xshort:hidden" />
               ) : (
-                <div className="flex h-14 w-full items-center justify-center bg-amber-100 text-2xl short:hidden dark:bg-amber-900/40">🍽️</div>
+                <div className="flex h-14 w-full items-center justify-center bg-amber-100 text-2xl short:h-10 xshort:hidden dark:bg-amber-900/40">🍽️</div>
               )}
               <div className="px-2 pb-2 pt-1.5">
                 <p className="truncate text-xs font-semibold leading-4">{dish.name}</p>
