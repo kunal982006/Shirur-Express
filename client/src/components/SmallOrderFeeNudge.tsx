@@ -6,13 +6,12 @@ import { apiRequest } from "@/lib/queryClient";
 import { useCartStore } from "@/hooks/use-cart-store";
 import { SMALL_ORDER_FEE_TIERS, smallOrderFeeFor } from "@shared/coupons";
 import { isAddOnCategory } from "@shared/add-ons";
+import { isSuggestibleDish } from "@shared/upsell-filter";
 
 type CartLine = { id: string; itemType?: string; providerId?: string };
 type MenuDish = { id: string; name: string; price: string | number; imageUrl?: string | null; category?: string | null; isVeg?: boolean | null; isAvailable?: boolean | null };
 
 const SUGGESTION_COUNT = 4;
-// Extras like "Extra Cheese Slice" or "Any Sandwich With Cheese Extra" make no sense on their own.
-const EXTRA = /\bextra\b|\badd[- ]?ons?\b/i;
 
 /**
  * Checkout only: "Add ₹44 more to save ₹7", a row of dishes from the same shop priced
@@ -44,10 +43,10 @@ export function SmallOrderFeeNudge({ subtotal, items, className = "" }: { subtot
     const dishes = menu
       .map((dish) => ({ ...dish, priceNum: Number(dish.price) }))
       .filter((dish) => dish.isAvailable !== false && dish.priceNum > 0 && !inCart.has(dish.id)
-        && !EXTRA.test(dish.name) && !isAddOnCategory(dish.category));
+        && isSuggestibleDish(dish) && !isAddOnCategory(dish.category));
     // Cheapest dishes that clear the gap on their own first, then the dearest ones just under it.
     const clears = dishes.filter((dish) => dish.priceNum >= addMore).sort((a, b) => a.priceNum - b.priceNum);
-    const under = dishes.filter((dish) => dish.priceNum < addMore).sort((a, b) => b.priceNum - a.priceNum);
+    const under = dishes.filter((dish) => dish.priceNum < addMore && dish.priceNum >= addMore / 2).sort((a, b) => b.priceNum - a.priceNum);
     return [...clears, ...under].slice(0, SUGGESTION_COUNT);
   }, [menu, items, addMore]);
 
