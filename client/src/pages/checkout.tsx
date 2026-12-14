@@ -25,7 +25,7 @@ import { trackEvent, FacebookStandardEvent } from "@/lib/facebook-pixel";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { priceOrder, normalizeCouponCode, SMALL_ORDER_FEE_TIERS, type CouponRules } from "@shared/coupons";
-import SmallOrderFeeNudge, { menuPathForCart } from "@/components/SmallOrderFeeNudge";
+import SmallOrderFeeNudge from "@/components/SmallOrderFeeNudge";
 import { COINS_FOR_FREE_DELIVERY, coinsEarnedFor, redeemCoinsForDelivery } from "@shared/coins";
 import { COIN_WALLET_KEY, useCoinWallet } from "@/hooks/use-coins";
 import CoinCheckoutCard from "@/components/coins/CoinCheckoutCard";
@@ -1178,7 +1178,7 @@ export default function Checkout() {
                         <span>₹{pricing.smallOrderFee.toFixed(2)}</span>
                       </div>
                     )}
-                    <SmallOrderFeeNudge subtotal={subtotal} menuPath={menuPathForCart(items)} className="mt-1" />
+                    <SmallOrderFeeNudge subtotal={subtotal} items={items} className="mt-1" />
                     {activeCoupon && pricing.itemDiscount > 0 && (
                       <div className="flex justify-between text-sm text-green-700 dark:text-green-400 font-medium">
                         <span>Coupon ({activeCoupon.code})</span>
