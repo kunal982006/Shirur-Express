@@ -228,11 +228,13 @@ export default function Header() {
 
   // Check if we're on the homepage - only hide top header, keep bottom nav
   const isHomePage = location === "/" || location === "";
-  const hideTopHeader = isHomePage || location.startsWith("/admin") || location.startsWith("/search");
+  // Checkout is one screen with its own back button and pay bar.
+  const isCheckout = location === "/checkout";
+  const hideTopHeader = isHomePage || isCheckout || location.startsWith("/admin") || location.startsWith("/search");
   // The admin console has its own bottom bar on phones (Overview, Orders, ...),
   // so the app's bar stays out of the way there. The street food admin's console
   // has no bar of its own and keeps the app's.
-  const pageHasOwnBottomBar = location.startsWith("/admin") && user?.role === "admin" && user?.username !== "streetfood_admin";
+  const pageHasOwnBottomBar = isCheckout || (location.startsWith("/admin") && user?.role === "admin" && user?.username !== "streetfood_admin");
 
   // One list of bottom tabs, drawn either by the website or by the Android app.
   const bottomTabs: NativeNavItem[] = [

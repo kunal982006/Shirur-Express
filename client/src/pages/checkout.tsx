@@ -154,6 +154,7 @@ export default function Checkout() {
   const [couponInput, setCouponInput] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState<AppliedCoupon | null>(null);
   const [couponError, setCouponError] = useState<string | null>(null);
+  const [couponOpen, setCouponOpen] = useState(false);
   const [isApplyingCoupon, setIsApplyingCoupon] = useState(false);
   const { data: couponOffers = [] } = useQuery<CouponOffer[]>({
     queryKey: ['/api/coupons/available', couponScope],
@@ -619,22 +620,44 @@ export default function Checkout() {
   };
 
 
-  return (
-    <div className="min-h-screen bg-background pt-4 pb-20">
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Back Button */}
-        <Button
-          variant="ghost"
-          className="mb-2 flex items-center space-x-2 h-8"
-          onClick={() => (window.history.length > 1 ? window.history.back() : setLocation("/"))}
-          data-testid="button-back"
-          disabled={isPlacingOrder}
-        >
-          <ArrowLeft className="h-4 w-4" />
-          <span>Add more items</span>
-        </Button>
+  const visibleOffers = couponOffers.filter((o) => o.code !== appliedCoupon?.code);
+  const payDisabled = items.length === 0 || isPlacingOrder || isBelowMinOrder || servicesClosed || !isDeliverable || !userLocation || (paymentMethod === "cod" && !codConfirmed);
+  const payLabel = isPlacingOrder
+    ? (paymentMethod === "cod" ? "Placing your order…" : "Opening payment…")
+    : isBelowMinOrder ? `Add ₹${(GROCERY_MIN_ORDER - subtotal).toFixed(0)} more`
+    : servicesClosed ? "Services Closed"
+    : !isDeliverable ? "Not Deliverable"
+    : !userLocation ? "Select Address to Pay"
+    : paymentMethod === "cod" && !codConfirmed ? "Tick the COD box above"
+    : paymentMethod === "cod" ? "Place COD Order"
+    : paymentMethod === "upi" ? "⚡ Pay via UPI"
+    : "Pay Securely";
+  const payOptions = [
+    { value: "upi" as const, label: "UPI", icon: "⚡", note: "Recommended" },
+    { value: "online" as const, label: "Card", icon: "💳", note: "Wallet · Bank" },
+    { value: "cod" as const, label: "Cash", icon: "💵", note: "On delivery" },
+  ];
 
-        <h1 className="text-2xl font-bold mb-3">Checkout</h1>
+  // Phone-first layout: everything (address, time, cart, payment, bill) fits on one
+  // screen above a fixed pay bar, so most orders need no scrolling.
+  return (
+    <div className="min-h-[calc(100dvh-4rem)] bg-muted/30 pt-1 pb-[4.5rem] md:min-h-screen lg:pb-8">
+      <div className="max-w-4xl mx-auto px-3 sm:px-6 lg:px-8">
+        {/* Header */}
+        <div className="mb-1 flex items-center gap-1">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 shrink-0"
+            onClick={() => (window.history.length > 1 ? window.history.back() : setLocation("/"))}
+            data-testid="button-back"
+            disabled={isPlacingOrder}
+            aria-label="Back"
+          >
+            <ArrowLeft className="h-5 w-5" />
+          </Button>
+          <h1 className="text-lg font-bold">Checkout</h1>
+        </div>
         <CurrentLocationPrompt />
 
         {/* --- FOOD PAUSED (technical update) POPUP --- */}
@@ -654,390 +677,234 @@ export default function Checkout() {
         </Dialog>
 
         {foodPaused && (
-          <div className="mb-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border-2 border-amber-300 dark:border-amber-700 p-3 flex items-center gap-4">
-            <div className="w-10 h-10 rounded-full bg-amber-100 dark:bg-amber-900/50 flex items-center justify-center shrink-0">
-              <Clock className="h-6 w-6 text-amber-600" />
-            </div>
-            <div>
-              <h3 className="text-lg font-bold text-amber-700 dark:text-amber-400">Food Ordering Paused till 3 PM</h3>
-              <p className="text-sm text-amber-700 dark:text-amber-400/80">We are doing a technical update. Food orders will open again at 3:00 PM today.</p>
-            </div>
+          <div className="mb-2 flex items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 p-2.5 dark:border-amber-700 dark:bg-amber-950/40">
+            <Clock className="h-5 w-5 shrink-0 text-amber-600" />
+            <p className="text-sm font-semibold text-amber-700 dark:text-amber-400">Food ordering paused till 3 PM (technical update).</p>
           </div>
         )}
 
         {/* --- SERVICES CLOSED BANNER --- */}
         {servicesClosed && (
-          <div className="mb-3 rounded-xl bg-red-50 dark:bg-red-950/40 border-2 border-red-300 dark:border-red-700 p-3 flex items-center gap-4">
-            <div className="w-10 h-10 rounded-full bg-red-100 dark:bg-red-900/50 flex items-center justify-center shrink-0">
-              <Ban className="h-6 w-6 text-red-500" />
-            </div>
-            <div>
-              <h3 className="text-lg font-bold text-red-700 dark:text-red-400">Services Currently Closed</h3>
-              <p className="text-sm text-red-600 dark:text-red-400/80">We are not accepting new orders right now. Please try again during business hours.</p>
-            </div>
+          <div className="mb-2 flex items-center gap-3 rounded-xl border border-red-300 bg-red-50 p-2.5 dark:border-red-700 dark:bg-red-950/40">
+            <Ban className="h-5 w-5 shrink-0 text-red-500" />
+            <p className="text-sm font-semibold text-red-700 dark:text-red-400">Services are closed right now. Please try again during business hours.</p>
           </div>
         )}
 
-        {/* --- YEH POORA FORM ME WRAP KIYA HAI --- */}
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)}>
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-1.5 lg:grid-cols-2 lg:gap-4">
 
-              {/* Left Column: Address + Cart */}
-              <div>
-                {/* Location Status Card */}
-                <Card className="mb-3">
-                  <CardHeader className="p-3 pb-1">
-                    <CardTitle className="flex items-center space-x-2 text-lg">
-                      <MapPin className="h-5 w-5" />
-                      <span>Delivery Location</span>
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-2 p-3 pt-0">
-                    {savedAddress ? (
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <p className="font-semibold">{savedAddress.label} · {shortAddress(savedAddress)}</p>
-                          <p className="text-sm text-muted-foreground line-clamp-2">{formatFullAddress(savedAddress)}</p>
-                          {deliveryEstimate && (
-                            <p className="mt-1 flex items-center gap-1 text-sm font-medium text-green-700">
-                              <Clock className="h-3.5 w-3.5" />
-                              Delivery in ~{deliveryEstimate.minutes} mins · {formatDistance(deliveryEstimate.distanceKm)} away
-                            </p>
-                          )}
-                        </div>
-                        <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={() => openAddressSheet()}>
-                          Change
-                        </Button>
+              {/* Left: address, time, cart */}
+              <div className="space-y-1.5">
+                {/* Address + delivery time */}
+                <div className="rounded-xl border bg-card p-2.5 shadow-sm">
+                  {savedAddress ? (
+                    <div className="flex items-center gap-2">
+                      <MapPin className="h-4 w-4 shrink-0 text-primary" />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-semibold">{savedAddress.label} · {shortAddress(savedAddress)}</p>
+                        {deliveryEstimate && (
+                          <p className="truncate text-xs font-medium text-green-700 dark:text-green-400">
+                            ~{deliveryEstimate.minutes} mins · {formatDistance(deliveryEstimate.distanceKm)} away
+                          </p>
+                        )}
                       </div>
-                    ) : (
-                      <div className="flex flex-col items-start gap-2">
-                        <p className="text-sm text-muted-foreground">Select where we should deliver your order.</p>
-                        <Button type="button" variant="secondary" onClick={() => openAddressSheet()}>
-                          <MapPin className="mr-2 h-4 w-4" />
-                          Select Delivery Address
-                        </Button>
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
-
-                {/* Delivery Time Slot Card */}
-                <Card className="mb-3">
-                  <CardHeader className="p-3 pb-1">
-                    <CardTitle className="flex items-center space-x-2 text-lg">
-                      <Clock className="h-5 w-5" />
-                      <span>Delivery Time</span>
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-2 p-3 pt-0">
-                    {/* Mode Toggle */}
-                    <div className="flex gap-2 p-1 bg-muted rounded-lg">
-                      <Button
-                        type="button"
-                        variant={deliveryMode === "now" ? "default" : "ghost"}
-                        size="sm"
-                        className={`flex-1 ${deliveryMode === "now" ? "bg-green-600 hover:bg-green-700 text-white" : ""}`}
-                        onClick={() => {
-                          setDeliveryMode("now");
-                          setSelectedSlot("");
-                          setCustomTime("");
-                        }}
-                      >
-                        <Zap className="mr-2 h-4 w-4" />
-                        Order Now
-                      </Button>
-                      <Button
-                        type="button"
-                        variant={deliveryMode === "scheduled" ? "default" : "ghost"}
-                        size="sm"
-                        className={`flex-1 ${deliveryMode === "scheduled" ? "bg-amber-600 hover:bg-amber-700 text-white" : ""}`}
-                        onClick={() => setDeliveryMode("scheduled")}
-                      >
-                        <CalendarClock className="mr-2 h-4 w-4" />
-                        Schedule Delivery
+                      <Button type="button" variant="outline" size="sm" className="h-7 shrink-0 px-2.5 text-xs" onClick={() => openAddressSheet()}>
+                        Change
                       </Button>
                     </div>
+                  ) : (
+                    <Button type="button" variant="secondary" className="h-9 w-full" onClick={() => openAddressSheet()}>
+                      <MapPin className="mr-2 h-4 w-4" /> Select Delivery Address
+                    </Button>
+                  )}
 
-                    {/* Order Now Info */}
-                    {deliveryMode === "now" && (
-                      <div className="p-3 bg-green-50 dark:bg-green-950/30 rounded-lg border border-green-200 dark:border-green-800">
-                        <p className="text-sm text-green-700 dark:text-green-300 flex items-center gap-2">
-                          <Zap className="h-4 w-4" />
-                          <strong>Deliver ASAP</strong>
-                        </p>
-                        <p className="text-xs text-green-600 dark:text-green-400 mt-1">
-                          Your order will be prepared and delivered as soon as possible.
-                        </p>
-                      </div>
-                    )}
+                  {/* Order now / schedule */}
+                  <div className="mt-2 flex gap-1 rounded-lg bg-muted p-0.5">
+                    <Button
+                      type="button"
+                      variant={deliveryMode === "now" ? "default" : "ghost"}
+                      size="sm"
+                      className={`h-7 flex-1 text-xs ${deliveryMode === "now" ? "bg-green-600 text-white hover:bg-green-700" : ""}`}
+                      onClick={() => { setDeliveryMode("now"); setSelectedSlot(""); setCustomTime(""); }}
+                    >
+                      <Zap className="mr-1 h-3.5 w-3.5" /> Deliver now
+                    </Button>
+                    <Button
+                      type="button"
+                      variant={deliveryMode === "scheduled" ? "default" : "ghost"}
+                      size="sm"
+                      className={`h-7 flex-1 text-xs ${deliveryMode === "scheduled" ? "bg-amber-600 text-white hover:bg-amber-700" : ""}`}
+                      onClick={() => setDeliveryMode("scheduled")}
+                    >
+                      <CalendarClock className="mr-1 h-3.5 w-3.5" /> Schedule
+                    </Button>
+                  </div>
 
-                    {/* Schedule Delivery Options */}
-                    {deliveryMode === "scheduled" && (
-                      <div className="space-y-3">
-                        <div className="p-3 bg-amber-50 dark:bg-amber-950/30 rounded-lg border border-amber-200 dark:border-amber-800">
-                          <p className="text-sm text-amber-700 dark:text-amber-300 flex items-center gap-2">
-                            <CalendarClock className="h-4 w-4" />
-                            <strong>Choose your delivery time</strong>
-                          </p>
-                          <p className="text-xs text-amber-600 dark:text-amber-400 mt-1">
-                            Select a time slot when you'd like your order delivered.
-                          </p>
-                        </div>
-
-                        {/* Time Slot Buttons */}
-                        <div className="grid grid-cols-3 gap-2">
-                          {timeSlots.map((slot) => (
-                            <Button
-                              key={slot}
-                              type="button"
-                              variant={selectedSlot === slot ? "default" : "outline"}
-                              size="sm"
-                              className={`text-sm ${selectedSlot === slot ? "bg-amber-600 hover:bg-amber-700 text-white border-amber-600" : ""}`}
-                              onClick={() => {
-                                setSelectedSlot(slot);
-                                setCustomTime("");
-                              }}
-                            >
-                              <Clock className="mr-1 h-3 w-3" />
-                              {slot}
-                            </Button>
-                          ))}
+                  {deliveryMode === "scheduled" && (
+                    <div className="mt-2 space-y-2">
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {timeSlots.map((slot) => (
                           <Button
+                            key={slot}
                             type="button"
-                            variant={selectedSlot === "custom" ? "default" : "outline"}
+                            variant={selectedSlot === slot ? "default" : "outline"}
                             size="sm"
-                            className={`text-sm ${selectedSlot === "custom" ? "bg-purple-600 hover:bg-purple-700 text-white border-purple-600" : ""}`}
-                            onClick={() => setSelectedSlot("custom")}
+                            className={`h-8 text-xs ${selectedSlot === slot ? "border-amber-600 bg-amber-600 text-white hover:bg-amber-700" : ""}`}
+                            onClick={() => { setSelectedSlot(slot); setCustomTime(""); }}
                           >
-                            ✏️ Custom
+                            {slot}
+                          </Button>
+                        ))}
+                        <Button
+                          type="button"
+                          variant={selectedSlot === "custom" ? "default" : "outline"}
+                          size="sm"
+                          className={`h-8 text-xs ${selectedSlot === "custom" ? "border-purple-600 bg-purple-600 text-white hover:bg-purple-700" : ""}`}
+                          onClick={() => setSelectedSlot("custom")}
+                        >
+                          ✏️ Custom
+                        </Button>
+                      </div>
+                      {selectedSlot === "custom" && (
+                        <input
+                          type="time"
+                          value={customTime}
+                          onChange={(e) => setCustomTime(e.target.value)}
+                          aria-label="Preferred delivery time"
+                          className="w-full rounded-md border border-purple-300 bg-white px-3 py-1.5 text-sm dark:border-purple-700 dark:bg-purple-950/50"
+                        />
+                      )}
+                      {timeSlots.length === 0 && selectedSlot !== "custom" && (
+                        <p className="text-xs text-red-600 dark:text-red-400">No slots left today. Use "Custom" or "Deliver now".</p>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Cart */}
+                <div className="rounded-xl border bg-card p-2.5 shadow-sm">
+                  <div className="divide-y">
+                    {items.map((item) => (
+                      <div key={item.id} className="flex items-center justify-between gap-2 py-1.5 first:pt-0 last:pb-0">
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium">{item.name}</p>
+                          <p className="text-xs text-muted-foreground">₹{item.price.toFixed(0)}{item.quantity > 1 ? ` × ${item.quantity} = ₹${(item.price * item.quantity).toFixed(0)}` : ""}</p>
+                        </div>
+                        <div className="flex shrink-0 items-center rounded-lg border border-green-600/60">
+                          <Button
+                            variant="ghost" size="icon" className="h-7 w-7 text-green-700 dark:text-green-400"
+                            onClick={() => (item.quantity <= 1 ? removeItem(item.id) : updateQuantity(item.id, -1))}
+                            aria-label={item.quantity <= 1 ? "Remove item" : "Decrease quantity"} type="button"
+                            disabled={isPlacingOrder}
+                          >
+                            {item.quantity <= 1 ? <Trash2 className="h-3.5 w-3.5" /> : <Minus className="h-3.5 w-3.5" />}
+                          </Button>
+                          <span className="w-5 text-center text-sm font-bold tabular-nums">{item.quantity}</span>
+                          <Button
+                            variant="ghost" size="icon" className="h-7 w-7 text-green-700 dark:text-green-400"
+                            onClick={() => updateQuantity(item.id, 1)}
+                            aria-label="Increase quantity" type="button"
+                            disabled={isPlacingOrder}
+                          >
+                            <Plus className="h-3.5 w-3.5" />
                           </Button>
                         </div>
-
-                        {/* Custom Time Input */}
-                        {selectedSlot === "custom" && (
-                          <div className="p-3 bg-purple-50 dark:bg-purple-950/30 rounded-lg border border-purple-200 dark:border-purple-800">
-                            <label className="text-sm font-medium text-purple-700 dark:text-purple-300 block mb-2">
-                              Enter your preferred time:
-                            </label>
-                            <input
-                              type="time"
-                              value={customTime}
-                              onChange={(e) => setCustomTime(e.target.value)}
-                              className="w-full px-3 py-2 rounded-md border border-purple-300 dark:border-purple-700 bg-white dark:bg-purple-950/50 text-sm"
-                            />
-                          </div>
-                        )}
-
-                        {timeSlots.length === 0 && selectedSlot !== "custom" && (
-                          <div className="p-3 bg-red-50 dark:bg-red-950/30 rounded-lg border border-red-200 dark:border-red-800">
-                            <p className="text-sm text-red-600 dark:text-red-400">
-                              No slots available for today. Please use "Custom" to set your preferred time or choose "Order Now".
-                            </p>
-                          </div>
-                        )}
                       </div>
-                    )}
-                  </CardContent>
-                </Card>
-
-                <Card className="mb-3">
-                  <CardHeader className="p-3 pb-1">
-                    <CardTitle className="flex items-center space-x-2 text-lg">
-                      <ShoppingCart className="h-5 w-5" />
-                      <span>Your Cart Items</span>
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-2 p-3 pt-0">
-                    {/* Items List */}
-                    <div className="space-y-2">
-                      {items.map((item) => (
-                        <div key={item.id} className="flex items-center justify-between gap-2 p-3 border rounded-lg">
-                          <div className="flex min-w-0 items-center space-x-3">
-                            {item.imageUrl && (
-                              <img loading="lazy" decoding="async"
-                                src={item.imageUrl}
-                                alt=""
-                                className="w-10 h-10 shrink-0 rounded object-cover"
-                              />
-                            )}
-                            <div className="min-w-0">
-                              <p className="font-medium line-clamp-2">{item.name}</p>
-                              <p className="text-sm text-muted-foreground">₹{item.price.toFixed(2)} / item</p>
-                            </div>
-                          </div>
-                          <div className="flex shrink-0 items-center space-x-2">
-                            <Button
-                              variant="outline" size="icon" className="h-7 w-7"
-                              onClick={() => updateQuantity(item.id, -1)}
-                              disabled={item.quantity <= 1 || isPlacingOrder}
-                              aria-label="Decrease quantity" type="button"
-                            > <Minus className="h-4 w-4" /> </Button>
-
-                            <Badge variant="secondary" className="h-7 w-7 flex items-center justify-center">
-                              {item.quantity}
-                            </Badge>
-
-                            <Button
-                              variant="outline" size="icon" className="h-7 w-7"
-                              onClick={() => updateQuantity(item.id, 1)}
-                              aria-label="Increase quantity" type="button"
-                              disabled={isPlacingOrder}
-                            > <Plus className="h-4 w-4" /> </Button>
-
-                            <Button
-                              variant="ghost" size="icon"
-                              onClick={() => removeItem(item.id)}
-                              aria-label="Remove item" type="button"
-                              className="ml-2 text-destructive"
-                              disabled={isPlacingOrder}
-                            > <Trash2 className="h-5 w-5" /> </Button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </CardContent>
-                </Card>
+                    ))}
+                  </div>
+                  <SmallOrderFeeNudge subtotal={subtotal} items={items} className="mt-2" />
+                </div>
               </div>
 
-              {/* Right Column: Price Summary & Pay Button */}
-              <div>
-                <Card className="mb-3 border-emerald-500/30">
-                  <CardHeader className="p-3 pb-2">
-                    <CardTitle className="text-lg flex items-center justify-between">
-                      <span>Payment Method</span>
-                      <Badge variant="outline" className="text-xs bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700 font-normal">
-                        🔒 100% Secure
-                      </Badge>
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="p-3 pt-0 space-y-2">
-                    {/* UPI Option */}
-                    <div
-                      onClick={() => setPaymentMethod("upi")}
-                      className={`p-3 rounded-lg border-2 cursor-pointer transition-all ${
-                        paymentMethod === "upi"
-                          ? "border-emerald-600 bg-emerald-50/70 dark:bg-emerald-950/40 shadow-sm"
-                          : "border-gray-200 dark:border-gray-800 hover:border-emerald-300"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center space-x-3">
-                          <div className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${paymentMethod === "upi" ? "border-emerald-600 bg-emerald-600" : "border-gray-400"}`}>
-                            {paymentMethod === "upi" && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
-                          </div>
-                          <div>
-                            <div className="flex items-center gap-1.5">
-                              <span className="font-semibold text-sm">⚡ Pay via UPI</span>
-                              <Badge className="bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] px-1.5 py-0 h-4">
-                                Recommended
-                              </Badge>
-                            </div>
-                            <p className="text-xs text-muted-foreground mt-0.5">
-                              Google Pay, PhonePe, Paytm, CRED & UPI QR
-                            </p>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-1 shrink-0">
-                          <span className="text-[11px] font-bold px-1.5 py-0.5 rounded bg-white dark:bg-gray-800 border text-blue-600">GPay</span>
-                          <span className="text-[11px] font-bold px-1.5 py-0.5 rounded bg-white dark:bg-gray-800 border text-purple-600">PhonePe</span>
-                          <span className="text-[11px] font-bold px-1.5 py-0.5 rounded bg-white dark:bg-gray-800 border text-sky-600">Paytm</span>
-                        </div>
-                      </div>
+              {/* Right: offers, payment, bill */}
+              <div className="space-y-1.5">
+                {/* Coupon (folded into one row until opened) */}
+                <div className="rounded-xl border bg-card px-2.5 py-2 shadow-sm">
+                  {appliedCoupon ? (
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="min-w-0 truncate text-sm">
+                        <CheckCircle2 className={`mr-1 inline h-4 w-4 align-[-3px] ${activeCoupon ? "text-green-600" : "text-amber-600"}`} />
+                        <b className="font-mono">{appliedCoupon.code}</b>{" "}
+                        {activeCoupon
+                          ? <span className="font-semibold text-green-700 dark:text-green-400">saves ₹{pricing.discount.toFixed(0)}</span>
+                          : <span className="text-amber-700 dark:text-amber-400">add ₹{couponNeedsMore.toFixed(0)} more</span>}
+                      </p>
+                      <Button type="button" variant="ghost" size="sm" className="h-7 shrink-0 px-2 text-xs text-destructive" onClick={removeCoupon} disabled={isPlacingOrder}>
+                        <X className="mr-0.5 h-3.5 w-3.5" /> Remove
+                      </Button>
                     </div>
-
-                    {paymentMethod === "upi" && isOutdatedApp && (
-                      <div className="bg-amber-50 dark:bg-amber-950/30 p-3 rounded-lg border border-amber-300 dark:border-amber-800 space-y-2">
-                        <p className="text-sm text-amber-900 dark:text-amber-200 font-medium flex items-start gap-2">
-                          <AlertCircle className="h-5 w-5 shrink-0" />
-                          For UPI payment, please update the app. Update Shirur Express from the Play Store to pay with Google Pay, PhonePe or Paytm.
-                        </p>
-                        <p className="text-xs text-amber-800 dark:text-amber-300 pl-7">
-                          UPI साठी कृपया ॲप अपडेट करा. Or pay with Cards / Net Banking or Cash on Delivery below.
-                        </p>
-                        <a
-                          href={PLAY_STORE_URL}
-                          onClick={(e) => e.stopPropagation()}
-                          className="ml-7 inline-flex items-center justify-center rounded-md bg-emerald-600 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-700"
+                  ) : !couponOpen ? (
+                    <button type="button" className="flex w-full items-center justify-between gap-2 text-left" onClick={() => setCouponOpen(true)} data-testid="button-open-coupon">
+                      <span className="flex items-center gap-1.5 text-sm font-semibold"><Tag className="h-4 w-4" /> Apply coupon</span>
+                      <span className="text-xs font-semibold text-green-700 dark:text-green-400">
+                        {visibleOffers.length > 0 ? `${visibleOffers.length} offer${visibleOffers.length > 1 ? "s" : ""} ›` : "›"}
+                      </span>
+                    </button>
+                  ) : (
+                    <div className="space-y-2">
+                      <div className="flex gap-2">
+                        <Input
+                          value={couponInput}
+                          onChange={(e) => { setCouponInput(e.target.value.toUpperCase()); setCouponError(null); }}
+                          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); applyCoupon(couponInput); } }}
+                          placeholder="Enter coupon code"
+                          className="h-8 font-mono uppercase"
+                          autoCapitalize="characters"
+                          autoComplete="off"
+                          maxLength={30}
+                          disabled={isApplyingCoupon || isPlacingOrder}
+                          data-testid="input-coupon"
+                        />
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          className="h-8"
+                          onClick={() => applyCoupon(couponInput)}
+                          disabled={!couponInput.trim() || isApplyingCoupon || isPlacingOrder}
+                          data-testid="button-apply-coupon"
                         >
-                          Update App
-                        </a>
+                          {isApplyingCoupon ? <Loader2 className="h-4 w-4 animate-spin" /> : "Apply"}
+                        </Button>
                       </div>
-                    )}
-
-                    {/* Cards / Netbanking / Wallets */}
-                    <div
-                      onClick={() => setPaymentMethod("online")}
-                      className={`p-3 rounded-lg border-2 cursor-pointer transition-all ${
-                        paymentMethod === "online"
-                          ? "border-emerald-600 bg-emerald-50/70 dark:bg-emerald-950/40 shadow-sm"
-                          : "border-gray-200 dark:border-gray-800 hover:border-emerald-300"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center space-x-3">
-                          <div className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${paymentMethod === "online" ? "border-emerald-600 bg-emerald-600" : "border-gray-400"}`}>
-                            {paymentMethod === "online" && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
+                      {visibleOffers.map((offer) => {
+                        const needs = Math.max(0, offer.minOrderAmount - subtotal);
+                        const saving = needs === 0 ? priceOrder(subtotal, offer).discount : 0;
+                        return (
+                          <div key={offer.code} className="flex items-center justify-between gap-2 rounded-lg border px-2 py-1.5">
+                            <div className="min-w-0">
+                              <p className="truncate text-xs"><b className="font-mono">{offer.code}</b> · {offer.description}</p>
+                              {needs > 0 ? (
+                                <p className="text-[11px] text-amber-700 dark:text-amber-400">Add ₹{needs.toFixed(0)} more to unlock</p>
+                              ) : saving > 0 ? (
+                                <p className="text-[11px] font-medium text-green-700 dark:text-green-400">Save ₹{saving.toFixed(0)}</p>
+                              ) : null}
+                            </div>
+                            <Button
+                              type="button" size="sm" variant="outline"
+                              className="h-7 shrink-0 border-green-600 px-2.5 text-xs text-green-700 dark:text-green-400"
+                              disabled={needs > 0 || isApplyingCoupon || isPlacingOrder}
+                              onClick={() => applyCoupon(offer.code)}
+                            >
+                              Apply
+                            </Button>
                           </div>
-                          <div>
-                            <span className="font-semibold text-sm">💳 Cards / Net Banking / Wallets</span>
-                            <p className="text-xs text-muted-foreground mt-0.5">
-                              Debit/Credit Cards, Net Banking & Wallets
-                            </p>
-                          </div>
-                        </div>
-                      </div>
+                        );
+                      })}
                     </div>
-
-                    {/* Cash on Delivery */}
-                    <div
-                      onClick={() => setPaymentMethod("cod")}
-                      className={`p-3 rounded-lg border-2 cursor-pointer transition-all ${
-                        paymentMethod === "cod"
-                          ? "border-emerald-600 bg-emerald-50/70 dark:bg-emerald-950/40 shadow-sm"
-                          : "border-gray-200 dark:border-gray-800 hover:border-emerald-300"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center space-x-3">
-                          <div className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${paymentMethod === "cod" ? "border-emerald-600 bg-emerald-600" : "border-gray-400"}`}>
-                            {paymentMethod === "cod" && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
-                          </div>
-                          <div>
-                            <span className="font-semibold text-sm">💵 Cash on Delivery (COD)</span>
-                            <p className="text-xs text-muted-foreground mt-0.5">
-                              Pay cash at doorstep when order arrives
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
-                    {paymentMethod === "cod" && (
-                      <div className="bg-orange-50 dark:bg-orange-950/30 p-3 rounded-lg border border-orange-200 dark:border-orange-800 space-y-2 mt-3">
-                        <p className="text-sm text-orange-800 dark:text-orange-200 font-medium flex items-start gap-2">
-                          <AlertCircle className="h-5 w-5 shrink-0" />
-                          To prevent accidental orders, please confirm:
-                        </p>
-                        <label className="flex items-start gap-3 cursor-pointer">
-                          <input 
-                            type="checkbox" 
-                            className="mt-1 h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
-                            checked={codConfirmed}
-                            onChange={(e) => setCodConfirmed(e.target.checked)}
-                          />
-                          <span className="text-sm text-gray-700 dark:text-gray-300">
-                            I confirm I want to place this order using Cash on Delivery. I am ready to pay cash when the order arrives.
-                          </span>
-                        </label>
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
+                  )}
+                  {couponError && (
+                    <p className="mt-1 flex items-start gap-1 text-xs text-destructive">
+                      <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {couponError}
+                    </p>
+                  )}
+                </div>
 
                 {/* --- EXPRESS COINS --- */}
                 {hasFoodItems && user && coinWallet && (
                   <CoinCheckoutCard
+                    compact
                     balance={coinBalance}
                     earn={coinsToEarn}
                     useCoins={useCoins}
@@ -1048,209 +915,127 @@ export default function Checkout() {
                   />
                 )}
 
-                {/* --- COUPONS & OFFERS --- */}
-                <Card className="mb-3">
-                  <CardHeader className="p-3 pb-1">
-                    <CardTitle className="flex items-center space-x-2 text-lg">
-                      <Tag className="h-5 w-5" />
-                      <span>Coupons & Offers</span>
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="p-3 pt-0 space-y-2">
-                    {appliedCoupon ? (
-                      <div className={`flex items-start justify-between gap-2 rounded-lg border-2 border-dashed p-3 ${activeCoupon ? "border-green-500 bg-green-50 dark:bg-green-950/30" : "border-amber-400 bg-amber-50 dark:bg-amber-950/30"}`}>
-                        <div className="min-w-0">
-                          <p className="flex items-center gap-1.5 font-bold text-sm">
-                            <CheckCircle2 className={`h-4 w-4 shrink-0 ${activeCoupon ? "text-green-600" : "text-amber-600"}`} />
-                            {appliedCoupon.code}
-                          </p>
-                          <p className="text-xs text-muted-foreground mt-0.5">{appliedCoupon.description}</p>
-                          {activeCoupon ? (
-                            <p className="text-sm font-semibold text-green-700 dark:text-green-400 mt-1">You save ₹{pricing.discount.toFixed(2)}</p>
-                          ) : (
-                            <p className="text-sm font-semibold text-amber-700 dark:text-amber-400 mt-1">Add ₹{couponNeedsMore.toFixed(2)} more to use this coupon</p>
-                          )}
-                        </div>
-                        <Button type="button" variant="ghost" size="sm" className="shrink-0 text-destructive h-8" onClick={removeCoupon} disabled={isPlacingOrder}>
-                          <X className="h-4 w-4 mr-1" /> Remove
-                        </Button>
-                      </div>
-                    ) : (
-                      <div className="flex gap-2">
-                        <Input
-                          value={couponInput}
-                          onChange={(e) => { setCouponInput(e.target.value.toUpperCase()); setCouponError(null); }}
-                          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); applyCoupon(couponInput); } }}
-                          placeholder="Enter coupon code"
-                          className="uppercase font-mono"
-                          autoCapitalize="characters"
-                          autoComplete="off"
-                          maxLength={30}
-                          disabled={isApplyingCoupon || isPlacingOrder}
-                          data-testid="input-coupon"
-                        />
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          onClick={() => applyCoupon(couponInput)}
-                          disabled={!couponInput.trim() || isApplyingCoupon || isPlacingOrder}
-                          data-testid="button-apply-coupon"
-                        >
-                          {isApplyingCoupon ? <Loader2 className="h-4 w-4 animate-spin" /> : "Apply"}
-                        </Button>
-                      </div>
-                    )}
-                    {couponError && (
-                      <p className="text-sm text-destructive flex items-start gap-1.5">
-                        <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" /> {couponError}
-                      </p>
-                    )}
+                {/* Payment method */}
+                <div className="rounded-xl border bg-card p-2.5 shadow-sm">
+                  <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="Payment method">
+                    {payOptions.map((option) => (
+                      <button
+                        key={option.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={paymentMethod === option.value}
+                        onClick={() => setPaymentMethod(option.value)}
+                        className={`rounded-lg border-2 px-1 py-1.5 text-center transition-colors ${
+                          paymentMethod === option.value
+                            ? "border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40"
+                            : "border-border hover:border-emerald-300"
+                        }`}
+                        data-testid={`pay-${option.value}`}
+                      >
+                        <span className="block text-sm font-bold leading-5">{option.icon} {option.label}</span>
+                        <span className={`block text-[10px] leading-4 ${option.value === "upi" ? "font-semibold text-emerald-700 dark:text-emerald-400" : "text-muted-foreground"}`}>{option.note}</span>
+                      </button>
+                    ))}
+                  </div>
 
-                    {/* Offers the admin made public */}
-                    {couponOffers.filter(o => o.code !== appliedCoupon?.code).length > 0 && (
-                      <div className="space-y-2 pt-1">
-                        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Available offers</p>
-                        {couponOffers.filter(o => o.code !== appliedCoupon?.code).map((offer) => {
-                          const needs = Math.max(0, offer.minOrderAmount - subtotal);
-                          const saving = needs === 0 ? priceOrder(subtotal, offer).discount : 0;
-                          return (
-                            <div key={offer.code} className="flex items-center justify-between gap-2 rounded-lg border p-2.5">
-                              <div className="min-w-0">
-                                <p className="font-mono font-bold text-sm">{offer.code}</p>
-                                <p className="text-xs text-muted-foreground">{offer.description}</p>
-                                {needs > 0 ? (
-                                  <p className="text-xs text-amber-700 dark:text-amber-400 mt-0.5">Add ₹{needs.toFixed(2)} more to unlock</p>
-                                ) : saving > 0 ? (
-                                  <p className="text-xs font-medium text-green-700 dark:text-green-400 mt-0.5">Save ₹{saving.toFixed(2)} on this order</p>
-                                ) : null}
-                              </div>
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                className="shrink-0 border-green-600 text-green-700 hover:bg-green-50 dark:text-green-400"
-                                disabled={needs > 0 || isApplyingCoupon || isPlacingOrder}
-                                onClick={() => applyCoupon(offer.code)}
-                              >
-                                Apply
-                              </Button>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
+                  {paymentMethod === "upi" && isOutdatedApp && (
+                    <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 p-2 dark:border-amber-800 dark:bg-amber-950/30">
+                      <p className="text-xs font-medium text-amber-900 dark:text-amber-200">Update the app to pay with UPI, or choose Card / Cash.</p>
+                      <a href={PLAY_STORE_URL} onClick={(e) => e.stopPropagation()} className="shrink-0 rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-emerald-700">
+                        Update
+                      </a>
+                    </div>
+                  )}
 
-                <Card className="sticky top-24">
-                  <CardHeader className="p-3 pb-1">
-                    <CardTitle className="text-lg">Price Summary</CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-1 p-3 pt-0">
+                  {paymentMethod === "cod" && (
+                    <label className="mt-2 flex cursor-pointer items-center gap-2 rounded-lg bg-orange-50 px-2 py-1.5 dark:bg-orange-950/30">
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 shrink-0 rounded border-gray-300"
+                        checked={codConfirmed}
+                        onChange={(e) => setCodConfirmed(e.target.checked)}
+                        data-testid="checkbox-cod-confirm"
+                      />
+                      <span className="text-xs font-medium text-orange-900 dark:text-orange-200">I'll pay cash when the order arrives</span>
+                    </label>
+                  )}
+                </div>
+
+                {/* Bill */}
+                <div className="rounded-xl border bg-card px-2.5 py-2 text-sm shadow-sm">
+                  <div className="space-y-0.5">
                     <div className="flex justify-between">
-                      <span>Subtotal</span>
+                      <span className="text-muted-foreground">Item total</span>
                       <span>₹{subtotal.toFixed(2)}</span>
                     </div>
-
-                    <div className="flex justify-between text-sm">
+                    <div className="flex justify-between">
                       <span className="text-muted-foreground">
-                        Delivery Fee
-                        {distanceInMeters !== null && (
-                          <span className="ml-1 text-xs">({distanceInKm.toFixed(1)} km)</span>
-                        )}
+                        Delivery fee{distanceInMeters !== null && <span className="ml-1 text-xs">({distanceInKm.toFixed(1)} km)</span>}
                       </span>
                       {pricing.deliveryDiscount > 0 ? (
                         <span>
-                          <span className="line-through text-muted-foreground mr-1.5">₹{deliveryFee.toFixed(2)}</span>
-                          <span className="text-green-600 font-semibold">{useCoins ? "FREE 🪙" : "FREE 🎉"}</span>
+                          <span className="mr-1.5 text-muted-foreground line-through">₹{deliveryFee.toFixed(2)}</span>
+                          <span className="font-semibold text-green-600">{useCoins ? "FREE 🪙" : "FREE 🎉"}</span>
                         </span>
                       ) : (
                         <span>₹{deliveryFee.toFixed(2)}</span>
                       )}
                     </div>
-                    <div className="flex justify-between text-sm">
-                      <span className="text-muted-foreground">Convenience Fee</span>
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Convenience fee</span>
                       <span>₹{convenienceFee.toFixed(2)}</span>
                     </div>
                     {pricing.smallOrderFee > 0 && (
-                      <div className="flex justify-between text-sm">
-                        <span className="text-muted-foreground">Small Order Fee <span className="text-xs">(below ₹{SMALL_ORDER_FREE_FROM})</span></span>
+                      <div className="flex justify-between">
+                        <span className="text-muted-foreground">Small order fee <span className="text-xs">(below ₹{SMALL_ORDER_FREE_FROM})</span></span>
                         <span>₹{pricing.smallOrderFee.toFixed(2)}</span>
                       </div>
                     )}
-                    <SmallOrderFeeNudge subtotal={subtotal} items={items} className="mt-1" />
                     {activeCoupon && pricing.itemDiscount > 0 && (
-                      <div className="flex justify-between text-sm text-green-700 dark:text-green-400 font-medium">
+                      <div className="flex justify-between font-medium text-green-700 dark:text-green-400">
                         <span>Coupon ({activeCoupon.code})</span>
                         <span>−₹{pricing.itemDiscount.toFixed(2)}</span>
                       </div>
                     )}
-                    <Separator />
-                    <div className="flex justify-between font-semibold text-lg">
-                      <span>Total</span>
-                      <span>₹{total.toFixed(2)}</span>
-                    </div>
-                    {pricing.discount > 0 && (
-                      <p className="text-right text-xs font-semibold text-green-700 dark:text-green-400">
-                        🎉 You're saving ₹{pricing.discount.toFixed(2)} on this order
-                      </p>
-                    )}
-                    {useCoins && (
-                      <p className="text-right text-xs font-semibold text-amber-700 dark:text-amber-400">
-                        🪙 {COINS_FOR_FREE_DELIVERY} Express Coins used for free delivery
-                      </p>
-                    )}
-                    {coinsToEarn > 0 && (
-                      <p className="text-right text-xs font-semibold text-amber-700 dark:text-amber-400">
-                        🪙 +{coinsToEarn} Express Coins with this order
-                      </p>
-                    )}
-                  </CardContent>
-                  {isBelowMinOrder && (
-                    <div className="px-6 pb-3">
-                      <Alert variant="destructive">
-                        <AlertCircle className="h-4 w-4" />
-                        <AlertTitle>Minimum Order ₹{GROCERY_MIN_ORDER}</AlertTitle>
-                        <AlertDescription>
-                          Add ₹{(GROCERY_MIN_ORDER - subtotal).toFixed(2)} more to place your grocery order.
-                        </AlertDescription>
-                      </Alert>
-                    </div>
+                  </div>
+                  <Separator className="my-1.5" />
+                  <div className="flex justify-between text-base font-bold">
+                    <span>To pay</span>
+                    <span>₹{total.toFixed(2)}</span>
+                  </div>
+                  {pricing.discount > 0 && (
+                    <p className="text-right text-xs font-semibold text-green-700 dark:text-green-400">🎉 You're saving ₹{pricing.discount.toFixed(2)}</p>
                   )}
-                  <CardFooter className="p-3 pt-0">
-                    <Button
-                      type="submit"
-                      className="w-full"
-                      disabled={items.length === 0 || isPlacingOrder || isBelowMinOrder || servicesClosed || !isDeliverable || !userLocation || (paymentMethod === "cod" && !codConfirmed)}
-                      data-testid="button-place-order"
-                    >
-                      {isPlacingOrder ? (
-                        <>
-                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                          {paymentMethod === "cod" ? "Placing your order…" : "Opening payment…"}
-                        </>
-                      ) : isBelowMinOrder ? (
-                        `Add ₹${(GROCERY_MIN_ORDER - subtotal).toFixed(2)} more`
-                      ) : servicesClosed ? (
-                        "Services Closed"
-                      ) : !isDeliverable ? (
-                        "Not Deliverable"
-                      ) : !userLocation ? (
-                        "Select Address to Pay"
-                      ) : paymentMethod === "cod" && !codConfirmed ? (
-                        "Tick the COD confirmation above"
-                      ) : paymentMethod === "cod" ? (
-                        `Confirm COD Order (₹${total.toFixed(2)})`
-                      ) : paymentMethod === "upi" ? (
-                        `⚡ Pay via UPI (₹${total.toFixed(2)})`
-                      ) : (
-                        `Pay Securely (₹${total.toFixed(2)})`
-                      )}
-                    </Button>
-                  </CardFooter>
-                </Card>
+                  {isBelowMinOrder && (
+                    <Alert variant="destructive" className="mt-2 py-2">
+                      <AlertCircle className="h-4 w-4" />
+                      <AlertTitle className="text-sm">Minimum Order ₹{GROCERY_MIN_ORDER}</AlertTitle>
+                      <AlertDescription className="text-xs">
+                        Add ₹{(GROCERY_MIN_ORDER - subtotal).toFixed(2)} more to place your grocery order.
+                      </AlertDescription>
+                    </Alert>
+                  )}
+                </div>
               </div>
+            </div>
 
+            {/* Pay bar: fixed at the bottom on phones, in place on big screens */}
+            <div className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 px-3 pt-2 backdrop-blur pb-[calc(0.5rem+env(safe-area-inset-bottom))] lg:static lg:mt-3 lg:border-0 lg:bg-transparent lg:p-0">
+              <div className="mx-auto flex max-w-4xl items-center gap-3">
+                <div className="shrink-0 leading-tight">
+                  <p className="text-lg font-extrabold tabular-nums">₹{total.toFixed(0)}</p>
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Total</p>
+                </div>
+                <Button
+                  type="submit"
+                  className="h-12 flex-1 bg-green-600 text-base font-bold text-white hover:bg-green-700"
+                  disabled={payDisabled}
+                  data-testid="button-place-order"
+                >
+                  {isPlacingOrder && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  {payLabel}
+                </Button>
+              </div>
             </div>
           </form>
         </Form>
