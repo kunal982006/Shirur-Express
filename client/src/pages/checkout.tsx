@@ -646,14 +646,15 @@ export default function Checkout() {
   return (
     <div className="-mb-16 flex min-h-[100dvh] flex-col bg-slate-100 pb-[5.75rem] short:pb-[4.75rem] dark:bg-slate-950 md:mb-0 md:min-h-screen lg:pb-10">
       {/* Hero */}
-      <div className="relative overflow-hidden rounded-b-[28px] bg-gradient-to-br from-emerald-700 via-green-600 to-emerald-500 pb-9 pt-[max(0.5rem,env(safe-area-inset-top))] text-white shadow-lg short:pb-8">
+      <div className="relative overflow-hidden rounded-b-[28px] bg-gradient-to-br from-emerald-700 via-green-600 to-emerald-500 pb-9 pt-[max(0.5rem,env(safe-area-inset-top))] text-white shadow-lg short:pb-7">
         <div aria-hidden className="pointer-events-none absolute -right-10 -top-12 h-40 w-40 rounded-full bg-white/10" />
         <div aria-hidden className="pointer-events-none absolute -left-8 bottom-0 h-24 w-24 rounded-full bg-yellow-300/20 blur-xl" />
         <div className="relative mx-auto w-full max-w-lg px-4">
-          <div className="flex items-center gap-1.5">
+          {/* Row 1: back, label, coins (top right) */}
+          <div className="flex h-9 items-center gap-1 short:h-7">
             <button
               type="button"
-              className="-ml-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-white/15"
+              className="-ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full hover:bg-white/15"
               onClick={() => (window.history.length > 1 ? window.history.back() : setLocation("/"))}
               data-testid="button-back"
               disabled={isPlacingOrder}
@@ -661,10 +662,23 @@ export default function Checkout() {
             >
               <ArrowLeft className="h-6 w-6" />
             </button>
-            <div className="min-w-0 flex-1 leading-tight">
-              <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/75">Checkout</p>
-              <h1 className="truncate text-xl font-extrabold">{shopName ?? "Your order"}</h1>
-            </div>
+            <p className="flex-1 text-[11px] font-bold uppercase tracking-[0.18em] text-white/80">Checkout</p>
+            {hasFoodItems && user && coinWallet && (
+              <CoinCheckoutCard
+                chip
+                balance={coinBalance}
+                earn={coinsToEarn}
+                useCoins={useCoins}
+                onUseCoinsChange={setUseCoinsWanted}
+                deliveryFee={deliveryFee}
+                deliveryAlreadyFree={deliveryFreeByCoupon}
+                disabled={isPlacingOrder}
+              />
+            )}
+          </div>
+          {/* Row 2: shop name + add items */}
+          <div className="mt-0.5 flex items-center gap-2">
+            <h1 className="min-w-0 flex-1 truncate text-2xl font-extrabold short:text-xl">{shopName ?? "Your order"}</h1>
             {items.length > 0 && (
               <Link
                 href={menuPathForCart(items)}
@@ -677,7 +691,7 @@ export default function Checkout() {
           </div>
 
           {/* Address + time, on frosted glass */}
-          <div className="mt-3 rounded-2xl bg-white/15 p-3 ring-1 ring-white/25 backdrop-blur-sm short:mt-2 short:p-2.5">
+          <div className="mt-3 rounded-2xl bg-white/15 p-3 ring-1 ring-white/25 backdrop-blur-sm short:mt-1.5 short:p-2.5">
             {savedAddress ? (
               <div className="flex items-center gap-2.5">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/20"><MapPin className="h-5 w-5" /></span>
@@ -885,8 +899,8 @@ export default function Checkout() {
             </div>
 
             {/* Offers: coupon ticket + coins */}
-            <div className={`grid gap-2.5 ${hasFoodItems && user && coinWallet && !couponOpen && !appliedCoupon ? "grid-cols-2" : "grid-cols-1"}`}>
-              <div className="rounded-2xl border-2 border-dashed border-green-500/60 bg-green-50 px-3 py-2.5 dark:bg-green-950/30">
+            <div>
+              <div className="rounded-2xl border-2 border-dashed border-green-500/60 bg-green-50 px-3 py-2.5 short:py-2 dark:bg-green-950/30">
                 {appliedCoupon ? (
                   <div className="flex items-center justify-between gap-2">
                     <p className="min-w-0 truncate text-sm">
@@ -965,18 +979,6 @@ export default function Checkout() {
                 )}
               </div>
 
-              {hasFoodItems && user && coinWallet && (
-                <CoinCheckoutCard
-                  compact
-                  balance={coinBalance}
-                  earn={coinsToEarn}
-                  useCoins={useCoins}
-                  onUseCoinsChange={setUseCoinsWanted}
-                  deliveryFee={deliveryFee}
-                  deliveryAlreadyFree={deliveryFreeByCoupon}
-                  disabled={isPlacingOrder}
-                />
-              )}
             </div>
 
             {/* Payment method */}

@@ -21,6 +21,7 @@ export function CoinCheckoutCard({
   deliveryAlreadyFree,
   disabled,
   compact,
+  chip,
 }: {
   balance: number;
   earn: number;
@@ -32,6 +33,8 @@ export function CoinCheckoutCard({
   disabled?: boolean;
   /** One slim row (balance, what this order earns, the free-delivery switch) for the one-screen checkout. */
   compact?: boolean;
+  /** Small pill for the checkout header (top right): balance, or the free-delivery switch. */
+  chip?: boolean;
 }) {
   const [burst, setBurst] = useState(0);
   const progress = coinProgress(balance);
@@ -52,6 +55,32 @@ export function CoinCheckoutCard({
       haptic("tap");
     }
   };
+
+  if (chip) {
+    return (
+      <div className="flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-white/95 pl-1 pr-2 text-amber-900 shadow-sm" data-testid="coins-chip">
+        <Link href="/coins" className="flex items-center gap-1" aria-label="Express Coins">
+          <ExpressCoin size={22} spin />
+          <span className="text-[13px] font-black tabular-nums">
+            {canRedeem ? (useCoins ? "FREE delivery" : "Free delivery?") : formatCoins(balance)}
+          </span>
+          {!canRedeem && earn > 0 && (
+            <span className="text-[11px] font-bold text-green-700">+{formatCoins(earn)}</span>
+          )}
+        </Link>
+        {canRedeem && (
+          <Switch
+            checked={useCoins}
+            onCheckedChange={toggle}
+            disabled={disabled || deliveryAlreadyFree}
+            className="h-5 w-9 shrink-0 data-[state=checked]:bg-green-600 [&>span]:h-4 [&>span]:w-4 [&>span]:data-[state=checked]:translate-x-4"
+            aria-label="Use coins for free delivery"
+            data-testid="switch-use-coins"
+          />
+        )}
+      </div>
+    );
+  }
 
   if (compact) {
     return (
