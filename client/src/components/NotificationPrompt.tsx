@@ -147,7 +147,10 @@ export function NotificationPrompt() {
               Turn on notifications
             </Button>
           )}
-          <Button variant="ghost" className="h-9 rounded-full text-[13px] font-semibold text-slate-500 hover:bg-transparent hover:text-slate-700" onClick={close}>{showSteps ? "OK" : "Maybe later"}</Button>
+          {/* No "later" button: the × at the top right closes it. */}
+          {showSteps && (
+            <Button variant="ghost" className="h-9 rounded-full text-[13px] font-semibold text-slate-500 hover:bg-transparent hover:text-slate-700" onClick={close}>OK</Button>
+          )}
         </div>
       </DialogContent>
     </Dialog>
