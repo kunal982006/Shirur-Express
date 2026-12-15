@@ -419,7 +419,7 @@ export default function Home() {
                 data-testid={`service-${service.slug}`}
               >
                 <span className="grid aspect-square w-full place-items-center rounded-2xl bg-white shadow-[0_2px_10px_-4px_rgba(15,23,42,0.18)] ring-1 ring-slate-200/70 transition-transform group-active:scale-95">
-                  <img src={service.image} alt="" className="h-[72%] w-[72%] object-contain drop-shadow-sm" loading="eager" />
+                  <img src={service.image} alt="" className="h-[80%] w-[80%] object-contain" loading="eager" />
                 </span>
                 <span className="w-full truncate text-[11.5px] font-semibold leading-tight text-slate-800 sm:text-xs">{service.name}</span>
               </button>
