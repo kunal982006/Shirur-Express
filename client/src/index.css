@@ -486,3 +486,9 @@ html[data-nav="forward"]::view-transition-new(root) {
     animation: none;
   }
 }
+
+/* Signup popup: pops onto the screen with a small bounce. */
+@keyframes signup-pop {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.82); }
+  100% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}

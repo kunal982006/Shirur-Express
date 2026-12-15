@@ -2,8 +2,8 @@
 // logged in opens the app, a popup invites them to sign up (once per app opening).
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
-import { Bike, Gift, MapPin, X } from "lucide-react";
-import { AnimatePresence, motion } from "framer-motion";
+import { Bike, Gift, MapPin } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
 
@@ -47,78 +47,31 @@ export function SignupPrompt() {
 
   const go = (path: string) => { snooze(); setOpen(false); navigate(path); };
 
-  const close = () => { snooze(); setOpen(false); };
-
-  // A compact bottom sheet that slides up like a native app sheet; swipe it down to close.
   return (
-    <AnimatePresence>
-      {open && (
-        <div className="fixed inset-0 z-[100]" role="dialog" aria-modal="true" aria-labelledby="signup-prompt-title">
-          <motion.div
-            className="absolute inset-0 bg-black/40"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={close}
-          />
-          <motion.div
-            className="absolute inset-x-0 bottom-0 mx-auto max-w-md rounded-t-3xl bg-white px-5 pt-2 shadow-2xl pb-[calc(1rem+env(safe-area-inset-bottom))] dark:bg-slate-900"
-            initial={{ y: "100%" }}
-            animate={{ y: 0 }}
-            exit={{ y: "100%" }}
-            transition={{ type: "spring", damping: 30, stiffness: 320 }}
-            drag="y"
-            dragConstraints={{ top: 0, bottom: 0 }}
-            dragElastic={{ top: 0, bottom: 0.6 }}
-            onDragEnd={(_, info) => { if (info.offset.y > 80 || info.velocity.y > 500) close(); }}
-            data-testid="signup-prompt"
-          >
-            <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-slate-200 dark:bg-slate-700" />
-            <button type="button" onClick={close} className="absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-full text-slate-400 hover:bg-slate-100" aria-label="Close">
-              <X className="h-4 w-4" />
-            </button>
-
-            <div className="flex items-center gap-3">
-              <img src="/shirur-express-logo.png" alt="" className="h-11 w-11 shrink-0 rounded-xl object-cover shadow-sm" />
-              <div className="min-w-0">
-                <h2 id="signup-prompt-title" className="text-lg font-extrabold leading-tight text-slate-900 dark:text-white">Welcome to Shirur Express 👋</h2>
-                <p className="text-[13px] text-slate-500">Sign up in 30 seconds with your mobile number</p>
-              </div>
-            </div>
-
-            <div className="mt-3.5 grid grid-cols-3 gap-2">
-              {[
-                { icon: Bike, text: "Fast delivery" },
-                { icon: MapPin, text: "Live tracking" },
-                { icon: Gift, text: "App-only offers" },
-              ].map(({ icon: Icon, text }, i) => (
-                <motion.div
-                  key={text}
-                  className="flex flex-col items-center gap-1 rounded-xl bg-blue-50 px-1 py-2 text-center dark:bg-blue-950/40"
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.15 + i * 0.07 }}
-                >
-                  <Icon className="h-4 w-4 text-primary" />
-                  <span className="text-[11px] font-semibold leading-tight text-slate-700 dark:text-slate-200">{text}</span>
-                </motion.div>
-              ))}
-            </div>
-
-            <Button className="mt-4 h-12 w-full rounded-xl text-base font-extrabold" onClick={() => go("/signup")} data-testid="button-prompt-signup">
-              Sign up
-            </Button>
-            <div className="mt-2.5 flex items-center justify-between text-sm">
-              <button type="button" className="font-semibold text-primary" onClick={() => go("/login?mode=login")}>
-                Already have an account? Login
-              </button>
-              <button type="button" className="text-muted-foreground" onClick={close}>
-                Later
-              </button>
-            </div>
-          </motion.div>
+    <Dialog open={open} onOpenChange={(next) => { if (!next) { snooze(); setOpen(false); } }}>
+      <DialogContent onOpenAutoFocus={(e) => e.preventDefault()} className="w-[calc(100%-2.5rem)] max-w-[21rem] gap-3 rounded-2xl p-5 data-[state=open]:!animate-[signup-pop_0.45s_cubic-bezier(0.34,1.56,0.64,1)]">
+        <DialogHeader className="items-center text-center">
+          <img src="/shirur-express-logo.png" alt="" className="mx-auto mb-1 h-12 w-12 rounded-xl object-cover shadow" />
+          <DialogTitle className="text-lg font-extrabold">Welcome to Shirur Express 👋</DialogTitle>
+          <DialogDescription className="text-[13px]">Sign up in 30 seconds with your mobile number.</DialogDescription>
+        </DialogHeader>
+        <ul className="space-y-1.5 rounded-xl bg-slate-50 p-2.5 text-[13px] text-slate-700">
+          <li className="flex items-center gap-2"><Bike className="h-4 w-4 shrink-0 text-primary" /> Food from Shirur's best restaurants, delivered fast</li>
+          <li className="flex items-center gap-2"><MapPin className="h-4 w-4 shrink-0 text-primary" /> Track your order live</li>
+          <li className="flex items-center gap-2"><Gift className="h-4 w-4 shrink-0 text-primary" /> Offers only for app users</li>
+        </ul>
+        <Button className="h-10 w-full text-[15px] font-bold" onClick={() => go("/signup")} data-testid="button-prompt-signup">
+          Sign up
+        </Button>
+        <div className="flex items-center justify-between text-[13px]">
+          <button type="button" className="font-semibold text-primary" onClick={() => go("/login?mode=login")}>
+            Already have an account? Login
+          </button>
+          <button type="button" className="text-muted-foreground" onClick={() => { snooze(); setOpen(false); }}>
+            Later
+          </button>
         </div>
-      )}
-    </AnimatePresence>
+      </DialogContent>
+    </Dialog>
   );
 }
