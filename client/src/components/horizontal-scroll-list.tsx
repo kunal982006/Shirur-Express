@@ -28,7 +28,7 @@ export function HorizontalScrollList<T extends { id: string | number }>({
     subtitle,
     isLoading,
     autoScroll = false,
-    autoScrollDuration = 2000,
+    autoScrollDuration = 1500,
     headerAction,
 }: HorizontalScrollListProps<T>) {
     const scrollRef = useRef<HTMLDivElement>(null);
@@ -58,14 +58,14 @@ export function HorizontalScrollList<T extends { id: string | number }>({
 
         const startDelay = setTimeout(() => {
             const max = container.scrollWidth - container.clientWidth;
-            const distance = Math.min(max, 1600);
+            const distance = Math.min(max, 320);
             if (distance <= 0) return stop();
             setBursting(true);
             const from = container.scrollLeft;
             const t0 = performance.now();
             const step = (now: number) => {
                 const p = Math.min(1, (now - t0) / autoScrollDuration);
-                const eased = 1 - Math.pow(1 - p, 3); // fast start, smooth stop
+                const eased = 0.5 - Math.cos(Math.PI * p) / 2; // gentle start and stop
                 container.scrollLeft = from + distance * eased;
                 if (p < 1) raf = requestAnimationFrame(step);
                 else stop();
