@@ -399,6 +399,17 @@ export default function AdminDashboard() {
     const [broadcastTitle, setBroadcastTitle] = useState("");
     const [broadcastMessage, setBroadcastMessage] = useState("");
     const [broadcastOpens, setBroadcastOpens] = useState("/");
+    // A dish / service share link pasted by the admin: tapping the notification opens its Add-to-cart popup.
+    const [broadcastLink, setBroadcastLink] = useState("");
+    const broadcastLinkPath = (() => {
+        const raw = broadcastLink.trim();
+        if (!raw) return null;
+        try {
+            const u = new URL(raw, "https://shirur-express.onrender.com");
+            if (u.hostname !== "shirur-express.onrender.com") return null;
+            return u.pathname + u.search;
+        } catch { return null; }
+    })();
     const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
 
     // Create Provider Form State
@@ -726,6 +737,7 @@ export default function AdminDashboard() {
             });
             setBroadcastTitle("");
             setBroadcastMessage("");
+            setBroadcastLink("");
         },
         onError: (error: any) => {
             toast({ title: "Error", description: error.response?.data?.message || "Broadcast failed", variant: "destructive" });
@@ -2560,6 +2572,18 @@ export default function AdminDashboard() {
                                             </button>
                                         ))}
                                     </div>
+                                    <input
+                                        type="text"
+                                        value={broadcastLink}
+                                        onChange={(e) => setBroadcastLink(e.target.value)}
+                                        placeholder="Or paste a dish link (Share → Copy link) to open its Add to cart popup"
+                                        className="mt-2 w-full px-4 py-3 rounded-xl bg-white/[0.03] border border-white/10 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500/50"
+                                    />
+                                    {broadcastLink.trim() && (
+                                        <p className={`mt-1 text-xs ${broadcastLinkPath ? "text-emerald-400" : "text-red-400"}`}>
+                                            {broadcastLinkPath ? `Opens: ${broadcastLinkPath}` : "Not a Shirur Express link"}
+                                        </p>
+                                    )}
                                 </div>
 
                                 {/* Preview */}
@@ -2585,7 +2609,7 @@ export default function AdminDashboard() {
                                         audience: broadcastAudience,
                                         title: broadcastTitle,
                                         message: broadcastMessage,
-                                        navigateTo: broadcastOpens,
+                                        navigateTo: broadcastLinkPath || broadcastOpens,
                                     })}
                                     disabled={!broadcastTitle || !broadcastMessage || broadcastMutation.isPending}
                                     className={`w-full py-3.5 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-all ${!broadcastTitle || !broadcastMessage
