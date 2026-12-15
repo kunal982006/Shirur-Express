@@ -111,25 +111,43 @@ export function NotificationPrompt() {
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) close(); }}>
-      <DialogContent className="max-w-sm">
-        <DialogHeader className="items-center text-center">
-          <div className="mx-auto mb-2 flex h-14 w-14 items-center justify-center rounded-full bg-orange-100">
-            <Bell className="h-7 w-7 text-orange-600" />
+      {/* Own look: warm orange, a ringing bell and a sample of what they'll get. */}
+      <DialogContent
+        onOpenAutoFocus={(e) => e.preventDefault()}
+        className="w-[calc(100%-2.5rem)] max-w-[21rem] grid-cols-1 gap-3 overflow-hidden rounded-[28px] border-0 [&>*]:min-w-0 bg-gradient-to-b from-orange-50 via-white to-white p-5 sm:rounded-[28px] data-[state=open]:!animate-[signup-pop_0.45s_cubic-bezier(0.34,1.56,0.64,1)]"
+      >
+        <DialogHeader className="items-center space-y-1 text-center">
+          <div className="relative mx-auto mb-1 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-orange-400 to-rose-500 shadow-lg shadow-orange-200">
+            <Bell className="h-7 w-7 animate-[bell-ring_1.6s_ease-in-out_0.4s_2] text-white" style={{ transformOrigin: "50% 10%" }} />
+            <span className="absolute -right-0.5 -top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-white text-[9px] font-black text-rose-600 shadow">1</span>
           </div>
-          <DialogTitle>Turn on notifications</DialogTitle>
-          <DialogDescription>
-            Get your order status, delivery time and the best offers in Shirur. No spam, only useful updates.
+          <DialogTitle className="text-lg font-extrabold">Don't miss a thing 🔔</DialogTitle>
+          <DialogDescription className="text-[13px]">
+            Order updates, delivery time and the best offers in Shirur. No spam.
           </DialogDescription>
         </DialogHeader>
+        {!showSteps && (
+          <div className="flex items-center gap-2.5 rounded-2xl border border-orange-100 bg-white p-2.5 shadow-sm">
+            <img src="/shirur-express-logo.png" alt="" className="h-9 w-9 shrink-0 rounded-xl object-cover" />
+            <div className="min-w-0 text-left">
+              <p className="flex items-center gap-1 text-[11px] font-bold text-slate-900">Shirur Express <span className="font-normal text-slate-400">· now</span></p>
+              <p className="truncate text-[12px] text-slate-600">Your biryani is on the way 🛵</p>
+            </div>
+          </div>
+        )}
         {showSteps ? (
-          <div className="rounded-xl bg-slate-50 p-3 text-sm text-slate-700">
+          <div className="rounded-2xl bg-orange-50 p-3 text-[13px] text-slate-700">
             Notifications are off for this app. To turn them on:
             <p className="mt-1 font-semibold">{steps}</p>
           </div>
         ) : null}
-        <div className="grid gap-2">
-          {!showSteps && <Button className="h-11" onClick={turnOn}>Turn on</Button>}
-          <Button variant="ghost" onClick={close}>{showSteps ? "OK" : "Maybe later"}</Button>
+        <div className="grid gap-1">
+          {!showSteps && (
+            <Button className="h-10 rounded-full bg-gradient-to-r from-orange-500 to-rose-500 text-[15px] font-bold text-white hover:opacity-95" onClick={turnOn}>
+              Turn on notifications
+            </Button>
+          )}
+          <Button variant="ghost" className="h-9 rounded-full text-[13px] font-semibold text-slate-500 hover:bg-transparent hover:text-slate-700" onClick={close}>{showSteps ? "OK" : "Maybe later"}</Button>
         </div>
       </DialogContent>
     </Dialog>

@@ -4,6 +4,7 @@
 
 import { useEffect, useState, type MouseEvent } from "react";
 import { API_BASE_URL } from "@/lib/api";
+import { Download } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -76,18 +77,39 @@ export default function AppUpdatePopup() {
 
   return (
     <AlertDialog open={open} onOpenChange={(o) => !o && !forced && later()}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>New update available 🎉</AlertDialogTitle>
-          <AlertDialogDescription>
-            A new version of Shirur Express is available on the Play Store with fixes and improvements.
-            Please update to keep everything working smoothly.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          {!forced && <AlertDialogCancel onClick={later}>Later</AlertDialogCancel>}
-          <AlertDialogAction onClick={update}>Update now</AlertDialogAction>
-        </AlertDialogFooter>
+      {/* Own look: Shirur-blue header with the logo, white body. */}
+      <AlertDialogContent onOpenAutoFocus={(e) => e.preventDefault()} className="w-[calc(100%-2.5rem)] max-w-[21rem] gap-0 overflow-hidden rounded-[28px] border-0 p-0 sm:rounded-[28px] data-[state=open]:!animate-[signup-pop_0.45s_cubic-bezier(0.34,1.56,0.64,1)]">
+        <div className="relative bg-gradient-to-br from-[#0d4294] via-[#1257c4] to-[#2f7cf6] px-5 pb-5 pt-6 text-center text-white">
+          <div className="pointer-events-none absolute -right-8 -top-10 h-32 w-32 rounded-full bg-white/10" />
+          <div className="pointer-events-none absolute -bottom-12 -left-10 h-28 w-28 rounded-full bg-white/10" />
+          <div className="relative mx-auto mb-3 h-16 w-16">
+            <img src="/shirur-express-logo.png" alt="" className="h-16 w-16 rounded-2xl bg-white object-cover p-1 shadow-lg" />
+            <span className="absolute -right-2 -top-2 rounded-full bg-emerald-400 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wide text-emerald-950 shadow">New</span>
+          </div>
+          <AlertDialogHeader className="space-y-1 text-center sm:text-center">
+            <AlertDialogTitle className="text-lg font-extrabold text-white">A fresh update is here 🎉</AlertDialogTitle>
+            <AlertDialogDescription className="text-[13px] text-white/85">
+              Update Shirur Express on the Play Store to get the newest features.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+        </div>
+        <div className="space-y-3 bg-white px-5 pb-5 pt-4">
+          <div className="flex justify-center gap-1.5 text-[11px] font-semibold text-slate-700">
+            <span className="rounded-full bg-blue-50 px-2.5 py-1">⚡ Faster</span>
+            <span className="rounded-full bg-blue-50 px-2.5 py-1">✨ Smoother</span>
+            <span className="rounded-full bg-blue-50 px-2.5 py-1">🔔 Offers</span>
+          </div>
+          <AlertDialogFooter className="flex-col gap-1 sm:flex-col sm:space-x-0">
+            <AlertDialogAction onClick={update} className="h-10 w-full rounded-full bg-[#0f4ea8] text-[15px] font-bold hover:bg-[#0d4294]">
+              <Download className="mr-1.5 h-4 w-4" /> Update now
+            </AlertDialogAction>
+            {!forced && (
+              <AlertDialogCancel onClick={later} className="mt-0 h-9 w-full rounded-full border-0 text-[13px] font-semibold text-slate-500 shadow-none hover:bg-slate-50 hover:text-slate-700 sm:mt-0">
+                Later
+              </AlertDialogCancel>
+            )}
+          </AlertDialogFooter>
+        </div>
       </AlertDialogContent>
     </AlertDialog>
   );
