@@ -20,6 +20,7 @@ import { OffersCarousel } from "@/components/offers-carousel";
 import { useCartStore } from "@/hooks/use-cart-store";
 import { trackEvent, FacebookStandardEvent } from "@/lib/facebook-pixel";
 import { motion, AnimatePresence } from "framer-motion";
+import { HomeHeroBanner } from "@/components/HomeHeroBanner";
 import { HeroPromoCarousel } from "@/components/HeroPromoCarousel";
 import { AddressChip } from "@/components/address/AddressChip";
 import { CategoryCarousel } from "@/components/restaurants/CategoryCarousel";
@@ -61,9 +62,8 @@ const SEARCH_PLACEHOLDERS = [
 
 function greeting() {
   const hour = new Date().getHours();
-  if (hour < 5) return "Good night";
-  if (hour < 12) return "Good morning";
-  if (hour < 17) return "Good afternoon";
+  if (hour >= 5 && hour < 12) return "Good morning";
+  if (hour >= 12 && hour < 17) return "Good afternoon";
   return "Good evening";
 }
 
@@ -263,21 +263,33 @@ export default function Home() {
     <div className="app-home min-h-screen pb-28">
       <PendingPaymentPrompt />
 
-      <header className="app-home__top relative overflow-hidden text-stone-900">
-        <div aria-hidden className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full border border-[#c9a86a]/30" />
-        <div aria-hidden className="pointer-events-none absolute -right-6 -top-6 h-36 w-36 rounded-full border border-[#c9a86a]/20" />
-        <div className="relative z-10 mx-auto max-w-6xl px-4 pb-3 pt-[max(0.9rem,env(safe-area-inset-top))] sm:px-6">
-        <div className="flex items-center justify-between gap-2">
-          <button className="flex min-w-0 items-center gap-2" onClick={() => navigate("/")} aria-label="Shirur Express home">
-            <img src="/shirur-express-logo.png" alt="" className="h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-[#c9a86a]/60" />
-            <span className="truncate text-[11px] font-semibold uppercase tracking-[0.28em] text-[#8a6a33]">Shirur Express</span>
-          </button>
-          <div className="flex items-center gap-1.5">
+      <header className="app-home__top relative overflow-hidden">
+        <HomeHeroBanner />
+        <div className="relative z-10 mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 pb-2 pt-[max(0.75rem,env(safe-area-inset-top))] sm:px-6">
+          <div className="flex min-w-0 items-center gap-2">
+            <button className="shrink-0" onClick={() => navigate("/")} aria-label="Shirur Express home">
+              <img src="/shirur-express-logo.png" alt="" className="h-8 w-8 sm:h-9 sm:w-9 rounded-lg object-cover shadow-sm" />
+            </button>
+            <span className="min-w-0">
+              {/* Blinkit / Zomato style: the delivery promise is the headline */}
+              <span className="mb-0.5 block truncate text-[17px] italic leading-tight text-white sm:text-[19px]" style={{ fontFamily: "'Playfair Display', Georgia, serif" }} data-testid="home-greeting">
+                {greeting()}{user?.username ? `, ${firstName(user.username)}` : ""}
+              </span>
+              <span className="block truncate text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-white/80">Shirur Express in</span>
+              <span className="flex items-center gap-1 text-[26px] sm:text-[30px] font-black leading-none tracking-tight text-white drop-shadow-sm">
+                <Zap className="h-6 w-6 sm:h-7 sm:w-7 shrink-0 fill-yellow-300 text-yellow-300" aria-hidden />
+                {FAST_DELIVERY_MINUTES} minutes
+              </span>
+              <AddressChip variant="light" className="max-w-full" />
+            </span>
+          </div>
+          <div className="flex items-center gap-1">
             {user && <CoinBalanceChip className="mr-0.5" />}
-            <Button variant="ghost" size="icon" className="h-9 w-9 rounded-full bg-white/70 text-stone-700 ring-1 ring-[#c9a86a]/30 hover:bg-white" onClick={() => navigate("/notifications")} aria-label="Notifications"><Bell className="h-4 w-4" /></Button>
+            <Button variant="ghost" size="icon" className="h-8 w-8 sm:h-9 sm:w-9 rounded-lg text-white hover:bg-white/10 hover:text-white" onClick={() => navigate("/notifications")} aria-label="Notifications"><Bell className="h-4 w-4" /></Button>
+            
             <Sheet>
               <SheetTrigger asChild>
-                <Button variant="ghost" size="icon" className="h-9 w-9 rounded-full bg-[#a8864a] text-white hover:bg-[#967640] hover:text-white" aria-label={user ? "Account settings" : "Sign in"}>
+                <Button variant="ghost" size="icon" className="h-8 w-8 sm:h-9 sm:w-9 rounded-lg bg-white text-slate-900 hover:bg-slate-100 hover:text-slate-900" aria-label={user ? "Account settings" : "Sign in"}>
                   {user ? <span className="text-xs sm:text-sm font-bold">{user.username.slice(0, 1).toUpperCase()}</span> : <Sparkles className="h-4 w-4" />}
                 </Button>
               </SheetTrigger>
@@ -332,22 +344,13 @@ export default function Home() {
             </Sheet>
           </div>
         </div>
+      </header>
 
-          {/* Greeting + delivery promise */}
-          <div className="mt-5">
-            <p className="font-serif text-[28px] font-medium leading-tight text-stone-900 sm:text-[34px]">
-              {greeting()}{user?.username ? <span className="italic text-[#a8864a]">, {firstName(user.username)}</span> : null}
-            </p>
-            <div className="mt-1.5 flex min-w-0 items-center gap-2 text-sm text-stone-600">
-              <span className="flex shrink-0 items-center gap-1 font-semibold text-[#8a6a33]"><Zap className="h-3.5 w-3.5 fill-current" /> {FAST_DELIVERY_MINUTES} min</span>
-              <span className="h-3 w-px shrink-0 bg-stone-300" />
-              <AddressChip className="min-w-0" />
-            </div>
-          </div>
-
-          {/* Search */}
-          <div className="relative mt-4">
-            <Search className="pointer-events-none absolute left-4 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-[#c9a86a]" />
+      {/* Sticky Search Bar (remains on screen when scrolling) */}
+      <div className="sticky top-0 z-40 bg-gradient-to-r from-[#0d4294] via-[#0f4ea8] to-[#0d4294] shadow-md border-b border-blue-400/20 px-3 pt-[max(0.45rem,env(safe-area-inset-top))] pb-2 sm:px-6 sm:pb-2.5">
+        <div className="mx-auto max-w-6xl">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 z-10" />
             <Input
               ref={searchRef}
               value={query}
@@ -355,10 +358,14 @@ export default function Home() {
               onFocus={() => setIsSearchFocused(true)}
               onBlur={() => window.setTimeout(() => setIsSearchFocused(false), 160)}
               onKeyDown={(event) => event.key === "Enter" && search()}
-              className="h-12 rounded-full border-0 bg-white pl-11 pr-24 text-sm text-stone-900 shadow-[0_8px_24px_-12px_rgba(120,90,40,0.4)] ring-1 ring-[#c9a86a]/30 focus-visible:ring-[#a8864a]"
+              className="h-10 sm:h-11 rounded-xl border-slate-200 bg-white pl-9 pr-20 text-sm shadow-xs"
             />
+            {/* Motion Animated Search Placeholder */}
             {!query && (
-              <div onClick={() => searchRef.current?.focus()} className="pointer-events-none absolute inset-y-0 left-11 right-24 z-10 flex select-none items-center overflow-hidden">
+              <div
+                onClick={() => searchRef.current?.focus()}
+                className="pointer-events-none absolute inset-y-0 left-9 right-20 flex items-center overflow-hidden z-10 select-none"
+              >
                 <AnimatePresence mode="wait">
                   <motion.span
                     key={placeholderIndex}
@@ -366,19 +373,19 @@ export default function Home() {
                     animate={{ y: 0, opacity: 1 }}
                     exit={{ y: -14, opacity: 0 }}
                     transition={{ duration: 0.3, ease: "easeInOut" }}
-                    className="block w-full truncate text-sm text-stone-400"
+                    className="text-xs sm:text-sm text-slate-400 truncate block w-full"
                   >
                     {SEARCH_PLACEHOLDERS[placeholderIndex]}
                   </motion.span>
                 </AnimatePresence>
               </div>
             )}
-            <button onClick={() => search()} className="absolute right-1.5 top-1.5 z-10 h-9 rounded-full bg-[#a8864a] px-4 text-xs font-bold uppercase tracking-wider text-white">Search</button>
+            <button onClick={() => search()} className="absolute right-1 top-1 h-8 rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground z-10">Search</button>
             {isSearchFocused && suggestions.length > 0 && (
-              <div className="absolute inset-x-0 z-50 mt-2 overflow-hidden rounded-2xl bg-white p-1 text-slate-900 shadow-2xl">
+              <div className="absolute inset-x-0 z-50 mt-1.5 overflow-hidden rounded-xl border border-slate-200 bg-white p-1 shadow-xl">
                 {suggestions.slice(0, 6).map((suggestion) => (
-                  <button key={suggestion} className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm hover:bg-slate-50" onMouseDown={() => { setQuery(suggestion); search(suggestion); }}>
-                    <Search className="h-3.5 w-3.5 text-[#c9a86a]" />
+                  <button key={suggestion} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs sm:text-sm hover:bg-slate-50" onMouseDown={() => { setQuery(suggestion); search(suggestion); }}>
+                    <Search className="h-3.5 w-3.5 text-slate-400" />
                     {suggestion}
                   </button>
                 ))}
@@ -386,29 +393,31 @@ export default function Home() {
             )}
           </div>
         </div>
-      </header>
+      </div>
 
-      <main className="mx-auto max-w-6xl space-y-5 px-4 pt-5 sm:px-6">
+      <main className="mx-auto max-w-6xl space-y-2.5 px-3 pt-2 sm:px-6 sm:pt-3">
         <TrendingBanner />
 
         {/* Hero Promo Carousel: Biryani (Restaurants) & HomeCare (Electrician / Technicians) */}
         <HeroPromoCarousel />
 
         <section aria-labelledby="services-heading">
-          <div className="mb-3 flex items-end justify-between">
+          <div className="mb-1.5 flex items-center justify-between">
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-[#a8864a]">Explore</p>
-              <h2 id="services-heading" className="text-xl text-slate-950 dark:text-white">Everything you love</h2>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-primary">Everything nearby</p>
+              <h1 id="services-heading" className="text-sm font-extrabold tracking-tight text-slate-950 sm:text-base">What do you need today?</h1>
             </div>
-            <button className="text-xs font-semibold text-[#a8864a]" onClick={() => search("services")}>See all</button>
+            <button className="text-xs font-semibold text-primary hover:underline" onClick={() => search("services")}>Browse all</button>
           </div>
-          <div className="grid grid-cols-4 gap-2.5 sm:grid-cols-8 sm:gap-3">
+          <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-8 sm:gap-2">
             {services.map((service) => {
               const Icon = service.icon;
               return (
                 <button key={service.slug} className="app-service-tile" onClick={() => navigate(`/${service.slug}`)}>
-                  <span className="grid h-11 w-11 place-items-center rounded-full bg-[#f6eedf]"><Icon className="h-5 w-5 text-[#a8864a]" strokeWidth={1.6} /></span>
-                  <span className="w-full truncate px-0.5 text-[11px] font-semibold text-stone-800">{service.name}</span>
+                  <span className={`grid h-8 w-8 sm:h-9 sm:w-9 place-items-center rounded-lg ${service.tone}`}>
+                    <Icon className="h-4 w-4 sm:h-4.5 sm:w-4.5" />
+                  </span>
+                  <span className="truncate w-full px-0.5">{service.name}</span>
                 </button>
               );
             })}
@@ -420,7 +429,7 @@ export default function Home() {
             className="app-home__help w-full"
             onClick={() => navigate("/my-bookings")}
           >
-            <span className="grid h-8 w-8 place-items-center rounded-full ring-1 ring-[#c9a86a]/50 text-[#a8864a] shrink-0">
+            <span className="grid h-7 w-7 place-items-center rounded-lg bg-primary/10 text-primary shrink-0">
               <Package className="h-3.5 w-3.5" />
             </span>
             <div className="min-w-0 flex-1 flex items-center justify-between gap-2">
@@ -428,7 +437,7 @@ export default function Home() {
                 <span className="text-xs font-bold text-slate-900">Track an order</span>
                 <span className="text-[10.5px] text-slate-500 hidden sm:inline">• Bookings & live status</span>
               </div>
-              <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#a8864a] shrink-0">
+              <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-primary shrink-0">
                 View <ChevronRight className="h-3.5 w-3.5" />
               </span>
             </div>

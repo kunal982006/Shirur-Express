@@ -51,7 +51,7 @@
   --sidebar-border: hsl(214, 32%, 91%);
   --sidebar-ring: hsl(217, 91%, 60%);
   --font-sans: 'DM Sans', sans-serif;
-  --font-serif: 'Playfair Display', Georgia, serif;
+  --font-serif: Georgia, serif;
   --font-mono: Menlo, monospace;
   --radius: 0.875rem;
   --shadow-2xs: 0px 2px 0px 0px hsl(217, 91%, 60% / 0.00);
@@ -100,7 +100,7 @@
   --sidebar-border: hsl(206, 16%, 26%);
   --sidebar-ring: hsl(217, 91%, 60%);
   --font-sans: Inter, sans-serif;
-  --font-serif: 'Playfair Display', Georgia, serif;
+  --font-serif: Georgia, serif;
   --font-mono: Menlo, monospace;
   --radius: 0.75rem;
   --shadow-2xs: 0px 2px 0px 0px hsl(217, 91%, 60% / 0.00);
@@ -125,28 +125,12 @@
 }
 
 @layer components {
-  /* Home: light luxury. Ivory page, champagne hero, antique-gold details. */
   .app-home {
-    background: #fbf8f3;
-    /* Buttons and links on home: antique gold instead of app blue. */
-    --primary: hsl(36 42% 40%);
-    --primary-foreground: hsl(0 0% 100%);
-  }
-  .dark .app-home {
-    background: hsl(30 8% 8%);
+    background: linear-gradient(180deg, hsl(214 100% 97%) 0, hsl(220 20% 98%) 20rem, hsl(220 20% 98%) 100%);
   }
 
   .app-home__top {
-    background:
-      radial-gradient(90% 70% at 100% 0%, rgba(201, 168, 106, 0.35), transparent 60%),
-      radial-gradient(70% 60% at 0% 0%, rgba(255, 255, 255, 0.9), transparent 70%),
-      linear-gradient(180deg, #f3e8d3 0%, #f8f1e4 60%, #fbf8f3 100%);
-  }
-
-  .app-home h2 {
-    font-family: var(--font-serif);
-    font-weight: 600;
-    letter-spacing: -0.01em;
+    background: linear-gradient(135deg, hsl(222 72% 15%), hsl(222 72% 25%));
   }
 
   .app-home__phone-hub {
@@ -158,8 +142,7 @@
   }
 
   .app-service-tile {
-    @apply relative flex aspect-square flex-col items-center justify-center gap-2 overflow-hidden rounded-2xl bg-white px-1 text-center transition-transform active:scale-95;
-    box-shadow: inset 0 0 0 1px rgba(168, 134, 74, 0.18), 0 6px 16px -10px rgba(120, 90, 40, 0.35);
+    @apply flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-xl border border-border bg-card px-1 py-1.5 text-center text-[10.5px] font-semibold text-slate-800 shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary hover:shadow-md sm:min-h-[72px] sm:text-xs;
   }
 
   /* Home-screen food and place cards: every card in a row has the same image ratio,

@@ -54,15 +54,15 @@ export function TrendingBanner() {
             <button
                 type="button"
                 onClick={() => setOpen(true)}
-                className="group relative w-full overflow-hidden rounded-2xl bg-gradient-to-r from-[#f6eedf] to-white p-4 text-left text-stone-900 shadow-[0_8px_24px_-14px_rgba(120,90,40,0.5)] ring-1 ring-[#c9a86a]/30 transition-transform hover:-translate-y-0.5"
+                className="group relative w-full overflow-hidden rounded-2xl bg-gradient-to-r from-orange-500 via-red-500 to-rose-600 p-3.5 text-left text-white shadow-md transition-transform hover:-translate-y-0.5"
             >
                 <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
-                        <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#a8864a]">Live in Shirur</p>
-                        <h2 className="truncate text-lg text-stone-900 sm:text-xl">What Shirur is ordering</h2>
-                        <p className="truncate text-[11px] text-stone-500">Most-ordered dishes in the last 24 hours · tap to see</p>
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-white/80">Live in Shirur</p>
+                        <h2 className="truncate text-base font-extrabold tracking-tight sm:text-lg">What Shirur is Ordering 🔥</h2>
+                        <p className="truncate text-[11px] text-white/85">Most-ordered dishes in the last 24 hours · tap to see</p>
                     </div>
-                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white text-[#a8864a] ring-1 ring-[#c9a86a]/50 transition-transform group-hover:translate-x-0.5">
+                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/20 transition-transform group-hover:translate-x-0.5">
                         <Flame className="h-5 w-5" />
                     </span>
                 </div>
