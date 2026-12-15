@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 // Lists that already did their opening swipe in this app session.
 const burstDone = new Set<string>();
@@ -38,13 +38,18 @@ export function HorizontalScrollList<T extends { id: string | number }>({
     const [bursting, setBursting] = useState(false);
     const displayItems = items || [];
 
-    useEffect(() => {
+    useLayoutEffect(() => {
         if (!autoScroll || isLoading || !items || items.length === 0) return;
         if (burstDone.has(title)) return;
         if (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
         const container = scrollRef.current;
         if (!container) return;
+
+        // Glide runs left → right: start a couple of cards in, then glide back to the first card.
+        const max = container.scrollWidth - container.clientWidth;
+        const distance = Math.min(max, 320);
+        if (distance <= 0) { burstDone.add(title); return; }
 
         let raf = 0;
         let stopped = false;
@@ -53,21 +58,24 @@ export function HorizontalScrollList<T extends { id: string | number }>({
             stopped = true;
             cancelAnimationFrame(raf);
             burstDone.add(title);
+            container.style.scrollBehavior = "";
+            container.style.scrollSnapType = "";
             setBursting(false);
         };
 
+        // Jump (invisibly, before paint) to the start offset.
+        container.style.scrollBehavior = "auto";
+        container.style.scrollSnapType = "none";
+        container.scrollLeft = distance;
+        setBursting(true);
+
         const startDelay = setTimeout(() => {
-            const max = container.scrollWidth - container.clientWidth;
-            const distance = Math.min(max, 320);
-            if (distance <= 0) return stop();
-            setBursting(true);
             window.dispatchEvent(new CustomEvent("list-glide-start", { detail: title }));
-            const from = container.scrollLeft;
             const t0 = performance.now();
             const step = (now: number) => {
                 const p = Math.min(1, (now - t0) / autoScrollDuration);
                 const eased = 0.5 - Math.cos(Math.PI * p) / 2; // gentle start and stop
-                container.scrollLeft = from + distance * eased;
+                container.scrollLeft = distance * (1 - eased);
                 if (p < 1) raf = requestAnimationFrame(step);
                 else stop();
             };
