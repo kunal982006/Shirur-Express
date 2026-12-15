@@ -263,21 +263,21 @@ export default function Home() {
     <div className="app-home min-h-screen pb-28">
       <PendingPaymentPrompt />
 
-      <header className="app-home__top relative overflow-hidden rounded-b-[32px] text-white">
-        <div aria-hidden className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full border border-[#c9a86a]/20" />
-        <div aria-hidden className="pointer-events-none absolute -right-6 -top-6 h-36 w-36 rounded-full border border-[#c9a86a]/10" />
-        <div className="relative z-10 mx-auto max-w-6xl px-4 pb-5 pt-[max(0.9rem,env(safe-area-inset-top))] sm:px-6">
+      <header className="app-home__top relative overflow-hidden text-stone-900">
+        <div aria-hidden className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full border border-[#c9a86a]/30" />
+        <div aria-hidden className="pointer-events-none absolute -right-6 -top-6 h-36 w-36 rounded-full border border-[#c9a86a]/20" />
+        <div className="relative z-10 mx-auto max-w-6xl px-4 pb-3 pt-[max(0.9rem,env(safe-area-inset-top))] sm:px-6">
         <div className="flex items-center justify-between gap-2">
           <button className="flex min-w-0 items-center gap-2" onClick={() => navigate("/")} aria-label="Shirur Express home">
             <img src="/shirur-express-logo.png" alt="" className="h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-[#c9a86a]/60" />
-            <span className="truncate text-[11px] font-semibold uppercase tracking-[0.28em] text-[#e6d3a8]">Shirur Express</span>
+            <span className="truncate text-[11px] font-semibold uppercase tracking-[0.28em] text-[#8a6a33]">Shirur Express</span>
           </button>
           <div className="flex items-center gap-1.5">
             {user && <CoinBalanceChip className="mr-0.5" />}
-            <Button variant="ghost" size="icon" className="h-9 w-9 rounded-full text-white ring-1 ring-white/15 hover:bg-white/10 hover:text-white" onClick={() => navigate("/notifications")} aria-label="Notifications"><Bell className="h-4 w-4" /></Button>
+            <Button variant="ghost" size="icon" className="h-9 w-9 rounded-full bg-white/70 text-stone-700 ring-1 ring-[#c9a86a]/30 hover:bg-white" onClick={() => navigate("/notifications")} aria-label="Notifications"><Bell className="h-4 w-4" /></Button>
             <Sheet>
               <SheetTrigger asChild>
-                <Button variant="ghost" size="icon" className="h-9 w-9 rounded-full bg-[#c9a86a] text-[#0b1220] hover:bg-[#d8bb80] hover:text-[#0b1220]" aria-label={user ? "Account settings" : "Sign in"}>
+                <Button variant="ghost" size="icon" className="h-9 w-9 rounded-full bg-[#a8864a] text-white hover:bg-[#967640] hover:text-white" aria-label={user ? "Account settings" : "Sign in"}>
                   {user ? <span className="text-xs sm:text-sm font-bold">{user.username.slice(0, 1).toUpperCase()}</span> : <Sparkles className="h-4 w-4" />}
                 </Button>
               </SheetTrigger>
@@ -335,13 +335,13 @@ export default function Home() {
 
           {/* Greeting + delivery promise */}
           <div className="mt-5">
-            <p className="font-serif text-[28px] font-medium leading-tight text-white sm:text-[34px]">
-              {greeting()}{user?.username ? <span className="italic text-[#e6d3a8]">, {firstName(user.username)}</span> : null}
+            <p className="font-serif text-[28px] font-medium leading-tight text-stone-900 sm:text-[34px]">
+              {greeting()}{user?.username ? <span className="italic text-[#a8864a]">, {firstName(user.username)}</span> : null}
             </p>
-            <div className="mt-1.5 flex min-w-0 items-center gap-2 text-sm text-white/70">
-              <span className="flex shrink-0 items-center gap-1 font-semibold text-[#e6d3a8]"><Zap className="h-3.5 w-3.5 fill-current" /> {FAST_DELIVERY_MINUTES} min</span>
-              <span className="h-3 w-px shrink-0 bg-white/25" />
-              <AddressChip variant="light" className="min-w-0" />
+            <div className="mt-1.5 flex min-w-0 items-center gap-2 text-sm text-stone-600">
+              <span className="flex shrink-0 items-center gap-1 font-semibold text-[#8a6a33]"><Zap className="h-3.5 w-3.5 fill-current" /> {FAST_DELIVERY_MINUTES} min</span>
+              <span className="h-3 w-px shrink-0 bg-stone-300" />
+              <AddressChip className="min-w-0" />
             </div>
           </div>
 
@@ -355,7 +355,7 @@ export default function Home() {
               onFocus={() => setIsSearchFocused(true)}
               onBlur={() => window.setTimeout(() => setIsSearchFocused(false), 160)}
               onKeyDown={(event) => event.key === "Enter" && search()}
-              className="h-12 rounded-full border-0 bg-white/[0.08] pl-11 pr-24 text-sm text-white ring-1 ring-white/15 placeholder:text-white/40 focus-visible:ring-[#c9a86a]/70"
+              className="h-12 rounded-full border-0 bg-white pl-11 pr-24 text-sm text-stone-900 shadow-[0_8px_24px_-12px_rgba(120,90,40,0.4)] ring-1 ring-[#c9a86a]/30 focus-visible:ring-[#a8864a]"
             />
             {!query && (
               <div onClick={() => searchRef.current?.focus()} className="pointer-events-none absolute inset-y-0 left-11 right-24 z-10 flex select-none items-center overflow-hidden">
@@ -366,14 +366,14 @@ export default function Home() {
                     animate={{ y: 0, opacity: 1 }}
                     exit={{ y: -14, opacity: 0 }}
                     transition={{ duration: 0.3, ease: "easeInOut" }}
-                    className="block w-full truncate text-sm text-white/45"
+                    className="block w-full truncate text-sm text-stone-400"
                   >
                     {SEARCH_PLACEHOLDERS[placeholderIndex]}
                   </motion.span>
                 </AnimatePresence>
               </div>
             )}
-            <button onClick={() => search()} className="absolute right-1.5 top-1.5 z-10 h-9 rounded-full bg-[#c9a86a] px-4 text-xs font-bold uppercase tracking-wider text-[#0b1220]">Search</button>
+            <button onClick={() => search()} className="absolute right-1.5 top-1.5 z-10 h-9 rounded-full bg-[#a8864a] px-4 text-xs font-bold uppercase tracking-wider text-white">Search</button>
             {isSearchFocused && suggestions.length > 0 && (
               <div className="absolute inset-x-0 z-50 mt-2 overflow-hidden rounded-2xl bg-white p-1 text-slate-900 shadow-2xl">
                 {suggestions.slice(0, 6).map((suggestion) => (
@@ -407,8 +407,8 @@ export default function Home() {
               const Icon = service.icon;
               return (
                 <button key={service.slug} className="app-service-tile" onClick={() => navigate(`/${service.slug}`)}>
-                  <Icon className="h-6 w-6 text-[#d9bf86]" strokeWidth={1.4} />
-                  <span className="w-full truncate px-0.5 text-[11px] font-medium tracking-wide text-white/90">{service.name}</span>
+                  <span className="grid h-11 w-11 place-items-center rounded-full bg-[#f6eedf]"><Icon className="h-5 w-5 text-[#a8864a]" strokeWidth={1.6} /></span>
+                  <span className="w-full truncate px-0.5 text-[11px] font-semibold text-stone-800">{service.name}</span>
                 </button>
               );
             })}

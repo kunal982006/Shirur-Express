@@ -125,22 +125,22 @@
 }
 
 @layer components {
-  /* Home: quiet luxury. Ivory page, midnight hero, champagne-gold details. */
+  /* Home: light luxury. Ivory page, champagne hero, antique-gold details. */
   .app-home {
-    background: #f7f4ee;
-    /* Buttons and links on home: midnight ink with champagne text, not app blue. */
-    --primary: hsl(222 48% 12%);
-    --primary-foreground: hsl(40 55% 80%);
+    background: #fbf8f3;
+    /* Buttons and links on home: antique gold instead of app blue. */
+    --primary: hsl(36 42% 40%);
+    --primary-foreground: hsl(0 0% 100%);
   }
   .dark .app-home {
-    background: hsl(222 40% 6%);
+    background: hsl(30 8% 8%);
   }
 
   .app-home__top {
     background:
-      radial-gradient(120% 80% at 85% 0%, rgba(201, 168, 106, 0.22), transparent 55%),
-      radial-gradient(90% 70% at 0% 100%, rgba(59, 91, 160, 0.35), transparent 60%),
-      linear-gradient(160deg, #0b1220 0%, #101b33 55%, #0b1428 100%);
+      radial-gradient(90% 70% at 100% 0%, rgba(201, 168, 106, 0.35), transparent 60%),
+      radial-gradient(70% 60% at 0% 0%, rgba(255, 255, 255, 0.9), transparent 70%),
+      linear-gradient(180deg, #f3e8d3 0%, #f8f1e4 60%, #fbf8f3 100%);
   }
 
   .app-home h2 {
@@ -158,9 +158,8 @@
   }
 
   .app-service-tile {
-    @apply relative flex aspect-square flex-col items-center justify-center gap-2 overflow-hidden rounded-2xl px-1 text-center transition-transform active:scale-95;
-    background: radial-gradient(110% 90% at 50% 0%, rgba(201, 168, 106, 0.16), transparent 60%), linear-gradient(165deg, #111a2e, #0b1220);
-    box-shadow: inset 0 0 0 1px rgba(201, 168, 106, 0.28), 0 8px 18px -10px rgba(11, 18, 32, 0.55);
+    @apply relative flex aspect-square flex-col items-center justify-center gap-2 overflow-hidden rounded-2xl bg-white px-1 text-center transition-transform active:scale-95;
+    box-shadow: inset 0 0 0 1px rgba(168, 134, 74, 0.18), 0 6px 16px -10px rgba(120, 90, 40, 0.35);
   }
 
   /* Home-screen food and place cards: every card in a row has the same image ratio,
