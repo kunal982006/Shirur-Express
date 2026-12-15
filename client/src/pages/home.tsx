@@ -72,6 +72,34 @@ function firstName(username: string) {
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
+/** "Good evening, Kunal": the words rise in one by one, then the name gets a soft shine. */
+function AnimatedGreeting({ name }: { name?: string }) {
+  const words = `${greeting()}${name ? "," : ""}`.split(" ");
+  return (
+    <span
+      className="mb-0.5 flex min-w-0 flex-wrap items-baseline gap-x-[0.28em] overflow-hidden text-[17px] italic leading-tight text-white sm:text-[19px]"
+      style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
+      data-testid="home-greeting"
+    >
+      {words.map((word, i) => (
+        <motion.span key={word + i} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 + i * 0.12, duration: 0.45, ease: "easeOut" }}>
+          {word}
+        </motion.span>
+      ))}
+      {name && (
+        <motion.span
+          className="truncate bg-[linear-gradient(110deg,#fff_35%,#fde68a_50%,#fff_65%)] bg-[length:250%_100%] bg-clip-text text-transparent"
+          initial={{ opacity: 0, y: 10, backgroundPosition: "100% 0" }}
+          animate={{ opacity: 1, y: 0, backgroundPosition: "-50% 0" }}
+          transition={{ opacity: { delay: 0.1 + words.length * 0.12, duration: 0.45 }, y: { delay: 0.1 + words.length * 0.12, duration: 0.45 }, backgroundPosition: { delay: 0.5 + words.length * 0.12, duration: 1.4, ease: "easeInOut" } }}
+        >
+          {name}
+        </motion.span>
+      )}
+    </span>
+  );
+}
+
 function PendingPaymentPrompt() {
   const { user } = useAuth();
   const [, navigate] = useLocation();
@@ -272,9 +300,7 @@ export default function Home() {
             </button>
             <span className="min-w-0">
               {/* Blinkit / Zomato style: the delivery promise is the headline */}
-              <span className="mb-0.5 block truncate text-[17px] italic leading-tight text-white sm:text-[19px]" style={{ fontFamily: "'Playfair Display', Georgia, serif" }} data-testid="home-greeting">
-                {greeting()}{user?.username ? `, ${firstName(user.username)}` : ""}
-              </span>
+              <AnimatedGreeting name={user?.username ? firstName(user.username) : undefined} />
               <span className="block truncate text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-white/80">Shirur Express in</span>
               <span className="flex items-center gap-1 text-[26px] sm:text-[30px] font-black leading-none tracking-tight text-white drop-shadow-sm">
                 <Zap className="h-6 w-6 sm:h-7 sm:w-7 shrink-0 fill-yellow-300 text-yellow-300" aria-hidden />
