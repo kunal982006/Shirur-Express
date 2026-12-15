@@ -1,5 +1,8 @@
 import { createRoot } from "react-dom/client";
 import App from "./App";
+import "@fontsource-variable/dm-sans/wght.css";
+import "@fontsource-variable/inter/wght.css";
+import "@fontsource-variable/outfit/wght.css";
 import "@fontsource/playfair-display/500.css";
 import "@fontsource/playfair-display/500-italic.css";
 import "@fontsource/playfair-display/600.css";

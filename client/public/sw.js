@@ -1,8 +1,10 @@
 // Shirur Express Service Worker - Enhanced for PWABuilder v3
-const CACHE_VERSION = 'v6';
+const CACHE_VERSION = 'v7';
 const STATIC_CACHE_NAME = `shirur-express-static-${CACHE_VERSION}`;
 const DYNAMIC_CACHE_NAME = `shirur-express-dynamic-${CACHE_VERSION}`;
 const IMAGE_CACHE_NAME = `shirur-express-images-${CACHE_VERSION}`;
+const ASSET_CACHE_NAME = `shirur-express-assets-${CACHE_VERSION}`;
+const MAX_ASSET_FILES = 160; // old builds' files are dropped beyond this
 
 // Static assets to cache on install
 const STATIC_ASSETS = [
@@ -45,7 +47,8 @@ self.addEventListener('activate', (event) => {
                         return name.startsWith('shirur-express-') &&
                             name !== STATIC_CACHE_NAME &&
                             name !== DYNAMIC_CACHE_NAME &&
-                            name !== IMAGE_CACHE_NAME;
+                            name !== IMAGE_CACHE_NAME &&
+                            name !== ASSET_CACHE_NAME;
                     })
                     .map((name) => {
                         console.log('[ServiceWorker] Deleting old cache:', name);
@@ -134,15 +137,24 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    // Static JS/CSS assets - Network first so code updates take effect immediately
+    // Built files (/assets/name-HASH.js|css|woff2) never change: a new build
+    // gets new names. Serve them from the phone, so the app opens fast and
+    // offline, and they are downloaded only once (saves mobile data).
+    if (url.pathname.startsWith('/assets/')) {
+        event.respondWith(cacheFirst(request, ASSET_CACHE_NAME));
+        return;
+    }
+
+    // Other JS/CSS - Network first so code updates take effect immediately
     if (url.pathname.match(/\.(js|css|woff|woff2|ttf|eot)$/)) {
         event.respondWith(networkFirst(request));
         return;
     }
 
-    // HTML pages - Network first for fresh content
-    if (request.headers.get('accept')?.includes('text/html')) {
-        event.respondWith(networkFirst(request));
+    // App pages - try the network, but on a weak signal don't keep the
+    // customer waiting: after a few seconds open the last saved copy.
+    if (request.mode === 'navigate' || request.headers.get('accept')?.includes('text/html')) {
+        event.respondWith(pageNetworkFirst(event, request));
         return;
     }
 
@@ -181,6 +193,42 @@ async function handleNewNote(url) {
     return Response.redirect('/?newNote=true', 303);
 }
 
+// App pages: network with a time limit, then the last saved page.
+const PAGE_TIMEOUT_MS = 3500;
+const SAVED_PAGE_KEY = '/__app-shell';
+async function pageNetworkFirst(event, request) {
+    const cache = await caches.open(DYNAMIC_CACHE_NAME);
+    const network = fetch(request).then((response) => {
+        // Keep the newest good page for weak-signal / offline opens.
+        if (response.ok && (response.headers.get('content-type') || '').includes('text/html')) {
+            cache.put(SAVED_PAGE_KEY, response.clone());
+        }
+        return response;
+    });
+    // Let a slow download still finish and refresh the saved copy.
+    event.waitUntil(network.catch(() => {}));
+
+    const saved = async () =>
+        (await cache.match(SAVED_PAGE_KEY)) ||
+        (await caches.match('/index.html')) ||
+        (await caches.match('/'));
+
+    const timeout = new Promise((resolve) => setTimeout(resolve, PAGE_TIMEOUT_MS, 'timeout'));
+    try {
+        const first = await Promise.race([network, timeout]);
+        if (first !== 'timeout') return first;
+        const copy = await saved();
+        return copy || (await network);
+    } catch (error) {
+        return (await saved()) || (await caches.match('/offline.html')) || Response.error();
+    }
+}
+
+async function trimCache(cache, max) {
+    const keys = await cache.keys(); // oldest first
+    for (let i = 0; i < keys.length - max; i++) await cache.delete(keys[i]);
+}
+
 // Cache First Strategy
 async function cacheFirst(request, cacheName = DYNAMIC_CACHE_NAME) {
     const cachedResponse = await caches.match(request);
@@ -192,7 +240,8 @@ async function cacheFirst(request, cacheName = DYNAMIC_CACHE_NAME) {
         const networkResponse = await fetch(request);
         if (networkResponse.ok) {
             const cache = await caches.open(cacheName);
-            cache.put(request, networkResponse.clone());
+            await cache.put(request, networkResponse.clone());
+            if (cacheName === ASSET_CACHE_NAME) trimCache(cache, MAX_ASSET_FILES);
         }
         return networkResponse;
     } catch (error) {

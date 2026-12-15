@@ -290,7 +290,7 @@ export default function Header() {
                   className="h-12 w-12 rounded-full object-cover"
                 />
                 <div className="flex flex-col items-start bg-transparent">
-                  <span className="text-xl font-extrabold tracking-tight leading-none text-primary" style={{ fontFamily: "'Outfit', sans-serif" }}>Shirur Express</span>
+                  <span className="text-xl font-extrabold tracking-tight leading-none text-primary" style={{ fontFamily: "'Outfit Variable', 'Outfit', sans-serif" }}>Shirur Express</span>
                   <span className="text-[10px] font-medium text-muted-foreground tracking-widest uppercase" style={{ fontFamily: "'Inter', sans-serif" }}>Home Services</span>
                 </div>
               </Button>

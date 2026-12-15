@@ -1,4 +1,5 @@
 import { ShareItemButton } from "@/components/ShareItemButton";
+import { isLowEndDevice } from "@/lib/device";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { badgeText, orderCountText } from "@/components/restaurants/dish-highlights";
 import { useLocation } from "wouter";
@@ -105,7 +106,7 @@ let minutesSparkled = false; // once per app open
 function SparkleMinutes() {
   const [play, setPlay] = useState(false);
   useEffect(() => {
-    if (minutesSparkled) return;
+    if (minutesSparkled || isLowEndDevice()) return; // basic phones: no sparkle
     const start = () => { minutesSparkled = true; setPlay(true); };
     window.addEventListener("list-glide-start", start);
     const fallback = setTimeout(start, 4000); // data slow / list absent: still sparkle once

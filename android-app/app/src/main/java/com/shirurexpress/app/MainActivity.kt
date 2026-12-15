@@ -85,14 +85,34 @@ class MainActivity : AppCompatActivity(), PaymentResultWithDataListener {
         }
     }
 
-    // The bundled or saved page never came up: stop using it and load straight
-    // from the server, exactly like older versions of the app did.
-    private val startupWatchdog = Runnable {
-        if (pageReady || isDestroyed || webBundle.networkOnly) return@Runnable
+    // The page never came up. A newer saved page falls back to the copy inside
+    // the app (no network needed); only with working internet do we load
+    // straight from the server, as older versions of the app did.
+    private val startupWatchdog: Runnable = object : Runnable { override fun run() {
+        if (pageReady || isDestroyed || webBundle.networkOnly) return
+        if (webBundle.isUsingSavedShell) {
+            // A newer web version needs files from the server; on a weak signal
+            // they may not arrive. The version inside the app needs no network.
+            Log.w("WebAppBundle", "Newer page did not start in time; using the bundled one")
+            webBundle.discardSavedShell()
+            webView.reload()
+            return
+        }
+        if (!hasInternet()) {
+            // Loading from the server cannot help without internet: keep waiting.
+            handler.postDelayed(this, STARTUP_TIMEOUT_MS)
+            return
+        }
         Log.w("WebAppBundle", "Page did not start in time; loading from the server instead")
         webBundle.networkOnly = true
         webBundle.discardSavedShell()
         webView.reload()
+    } }
+
+    private fun hasInternet(): Boolean {
+        val cm = getSystemService(android.net.ConnectivityManager::class.java) ?: return true
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
 
     // File upload callback for WebView file chooser

@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 const burstDone = new Set<string>();
 import { ChevronRight, ChevronLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { isLowEndDevice } from "@/lib/device";
 
 interface HorizontalScrollListProps<T> {
     title: string;
@@ -42,6 +43,7 @@ export function HorizontalScrollList<T extends { id: string | number }>({
         if (!autoScroll || isLoading || !items || items.length === 0) return;
         if (burstDone.has(title)) return;
         if (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        if (isLowEndDevice()) return; // basic phones: no opening glide
 
         const container = scrollRef.current;
         if (!container) return;

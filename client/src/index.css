@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -50,7 +49,7 @@
   --sidebar-accent-foreground: hsl(217, 91%, 60%);
   --sidebar-border: hsl(214, 32%, 91%);
   --sidebar-ring: hsl(217, 91%, 60%);
-  --font-sans: 'DM Sans', sans-serif;
+  --font-sans: 'DM Sans Variable', 'DM Sans', sans-serif;
   --font-serif: Georgia, serif;
   --font-mono: Menlo, monospace;
   --radius: 0.875rem;
@@ -99,7 +98,7 @@
   --sidebar-accent-foreground: hsl(217, 88%, 53%);
   --sidebar-border: hsl(206, 16%, 26%);
   --sidebar-ring: hsl(217, 91%, 60%);
-  --font-sans: Inter, sans-serif;
+  --font-sans: 'Inter Variable', Inter, sans-serif;
   --font-serif: Georgia, serif;
   --font-mono: Menlo, monospace;
   --radius: 0.75rem;

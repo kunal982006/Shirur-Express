@@ -109,14 +109,8 @@
   <meta name="format-detection" content="telephone=no" />
   <meta name="mobile-web-app-capable" content="yes" />
 
-  <!-- Fonts -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&family=Outfit:wght@100..900&display=swap"
-    rel="stylesheet" />
-
-  <!-- Razorpay - defer loading so it doesn't block initial render -->
-  <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
+  <!-- Fonts are bundled with the app (no Google Fonts request), so the app opens
+       even on a weak network. Razorpay is loaded only at checkout. -->
 
   <!-- DNS prefetch for image CDNs used throughout the app -->
   <link rel="dns-prefetch" href="https://res.cloudinary.com" />
@@ -126,7 +120,18 @@
   <script>
     // Service Worker Registration with enhanced features
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', async () => {
+      // First install needs no reload; only a real update does.
+      const hadController = !!navigator.serviceWorker.controller;
+      // Start the offline helper soon after the page opens. (Waiting for the
+      // 'load' event meant it never started on a weak signal, because some
+      // photo was always still downloading.)
+      const whenOpened = (fn) => {
+        let done = false;
+        const run = () => { if (!done) { done = true; fn(); } };
+        window.addEventListener('load', run);
+        setTimeout(run, 3000);
+      };
+      whenOpened(async () => {
         try {
           const registration = await navigator.serviceWorker.register('/sw.js', {
             scope: '/',
@@ -139,14 +144,15 @@
           registration.update();
 
           // Check for updates periodically
+          // Every 30 minutes (was every minute: needless mobile data)
           setInterval(() => {
             registration.update();
-          }, 60000); // Every minute
+          }, 30 * 60 * 1000);
 
           // Auto-activate updates and reload on controller change
           let refreshing = false;
           navigator.serviceWorker.addEventListener('controllerchange', () => {
-            if (!refreshing) {
+            if (!refreshing && hadController) {
               refreshing = true;
               window.location.reload();
             }
@@ -188,10 +194,7 @@
       });
 
       // Handle controller change (new SW activated)
-      navigator.serviceWorker.addEventListener('controllerchange', () => {
-        console.log('New service worker activated. Reloading page...');
-        window.location.reload();
-      });
+
     }
 
     // Handle beforeinstallprompt for custom install button
@@ -248,7 +251,7 @@
   </noscript>
   <div id="root">
     <div style="display: flex; align-items: center; justify-content: center; min-height: 100vh; background-color: #ffffff; flex-direction: column;">
-      <script src="https://unpkg.com/@dotlottie/player-component@2.7.12/dist/dotlottie-player.mjs" type="module"></script>
+      <script src="https://unpkg.com/@dotlottie/player-component@2.7.12/dist/dotlottie-player.mjs" type="module" async></script>
       <dotlottie-player src="/loading.lottie" background="transparent" speed="1" style="width: 250px; height: 250px;" loop autoplay></dotlottie-player>
     </div>
   </div>

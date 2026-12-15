@@ -121,7 +121,7 @@ export async function drawSnapCard(opts: { name: string; at: Date }): Promise<Bl
 
   // Words.
   const tx = lx + 140 + 30, tw = cx + cw - 38 - tx;
-  const font = "Outfit, Inter, system-ui, sans-serif";
+  const font = "\"Outfit Variable\", Outfit, \"Inter Variable\", Inter, system-ui, sans-serif";
   ctx.textBaseline = "alphabetic";
   ctx.fillStyle = "#f0cf74";
   ctx.font = `500 24px ${font}`;
