@@ -33,16 +33,15 @@ import { FAST_DELIVERY_MINUTES } from "@shared/fast-delivery";
 import CoinBalanceChip from "@/components/coins/CoinBalanceChip";
 import ExpressCoin from "@/components/coins/ExpressCoin";
 
-// 3D icons: Microsoft Fluent Emoji (MIT licence), stored in /images/services.
 const services = [
-  { name: "Food", slug: "restaurants", image: "/images/services/food.webp" },
-  { name: "Groceries", slug: "grocery", image: "/images/services/groceries.webp" },
-  { name: "Electrician", slug: "electrician", image: "/images/services/electrician.webp" },
-  { name: "Plumber", slug: "plumber", image: "/images/services/plumber.webp" },
-  { name: "Beauty", slug: "beauty", image: "/images/services/beauty.webp" },
-  { name: "Cakes", slug: "cake-shop", image: "/images/services/cakes.webp" },
-  { name: "Street food", slug: "street-food", image: "/images/services/street-food.webp" },
-  { name: "Properties", slug: "rental", image: "/images/services/properties.webp" },
+  { name: "Food", slug: "restaurants", icon: UtensilsCrossed, tone: "bg-orange-50 text-orange-600" },
+  { name: "Groceries", slug: "grocery", icon: ShoppingBasket, tone: "bg-emerald-50 text-emerald-600" },
+  { name: "Electrician", slug: "electrician", icon: Zap, tone: "bg-amber-50 text-amber-600" },
+  { name: "Plumber", slug: "plumber", icon: Wrench, tone: "bg-sky-50 text-sky-600" },
+  { name: "Beauty", slug: "beauty", icon: Scissors, tone: "bg-rose-50 text-rose-600" },
+  { name: "Cakes", slug: "cake-shop", icon: Cake, tone: "bg-pink-50 text-pink-600" },
+  { name: "Street food", slug: "street-food", icon: Sandwich, tone: "bg-red-50 text-red-600" },
+  { name: "Properties", slug: "rental", icon: HomeIcon, tone: "bg-violet-50 text-violet-600" },
 ];
 
 const phoneHubServices = [
@@ -410,20 +409,18 @@ export default function Home() {
             </div>
             <button className="text-xs font-semibold text-primary hover:underline" onClick={() => search("services")}>Browse all</button>
           </div>
-          <div className="grid grid-cols-4 gap-x-2.5 gap-y-3 sm:grid-cols-8 sm:gap-x-3">
-            {services.map((service) => (
-              <button
-                key={service.slug}
-                className="group flex flex-col items-center gap-1.5 text-center"
-                onClick={() => navigate(`/${service.slug}`)}
-                data-testid={`service-${service.slug}`}
-              >
-                <span className="grid aspect-square w-full place-items-center rounded-2xl bg-white shadow-[0_2px_10px_-4px_rgba(15,23,42,0.18)] ring-1 ring-slate-200/70 transition-transform group-active:scale-95">
-                  <img src={service.image} alt="" className="h-[80%] w-[80%] object-contain" loading="eager" />
-                </span>
-                <span className="w-full truncate text-[11.5px] font-semibold leading-tight text-slate-800 sm:text-xs">{service.name}</span>
-              </button>
-            ))}
+          <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-8 sm:gap-2">
+            {services.map((service) => {
+              const Icon = service.icon;
+              return (
+                <button key={service.slug} className="app-service-tile" onClick={() => navigate(`/${service.slug}`)}>
+                  <span className={`grid h-8 w-8 sm:h-9 sm:w-9 place-items-center rounded-lg ${service.tone}`}>
+                    <Icon className="h-4 w-4 sm:h-4.5 sm:w-4.5" />
+                  </span>
+                  <span className="truncate w-full px-0.5">{service.name}</span>
+                </button>
+              );
+            })}
           </div>
         </section>
 
