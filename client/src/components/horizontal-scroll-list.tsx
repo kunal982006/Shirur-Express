@@ -1,4 +1,7 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+
+// Lists that already did their opening swipe in this app session.
+const burstDone = new Set<string>();
 import { ChevronRight, ChevronLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -11,7 +14,7 @@ interface HorizontalScrollListProps<T> {
     subtitle?: string;
     isLoading?: boolean;
     autoScroll?: boolean;
-    autoScrollSpeed?: number;
+    autoScrollDuration?: number;
     // Shown under the title, e.g. a Veg / Non-Veg switch.
     headerAction?: React.ReactNode;
 }
@@ -25,108 +28,70 @@ export function HorizontalScrollList<T extends { id: string | number }>({
     subtitle,
     isLoading,
     autoScroll = false,
-    autoScrollSpeed = 38,
+    autoScrollDuration = 2000,
     headerAction,
 }: HorizontalScrollListProps<T>) {
     const scrollRef = useRef<HTMLDivElement>(null);
-    const isHoveredRef = useRef(false);
-    const isInteractingRef = useRef(false);
-    const resumeTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-    // Compute display items: when autoScroll is enabled, repeat items so it loops seamlessly
-    const repeatCount = useMemo(() => {
-        if (!autoScroll || !items || items.length === 0) return 1;
-        return Math.max(3, Math.ceil(15 / items.length));
-    }, [autoScroll, items]);
-
-    const displayItems = useMemo(() => {
-        if (!autoScroll || !items || items.length === 0 || repeatCount <= 1) return items || [];
-        const result: T[] = [];
-        for (let i = 0; i < repeatCount; i++) {
-            result.push(...items);
-        }
-        return result;
-    }, [autoScroll, items, repeatCount]);
+    // autoScroll = one fast "swipe" (~2s) when the app opens, then it stops
+    // and the list behaves like a normal swipeable row.
+    const [bursting, setBursting] = useState(false);
+    const displayItems = items || [];
 
     useEffect(() => {
         if (!autoScroll || isLoading || !items || items.length === 0) return;
-
-        if (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-            return;
-        }
+        if (burstDone.has(title)) return;
+        if (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
         const container = scrollRef.current;
         if (!container) return;
 
-        let animationFrameId: number;
-        let lastTime = performance.now();
-
-        const step = (now: number) => {
-            const delta = (now - lastTime) / 1000;
-            lastTime = now;
-
-            if (!isHoveredRef.current && !isInteractingRef.current && container) {
-                container.scrollLeft += autoScrollSpeed * delta;
-
-                const singleSetWidth = container.scrollWidth / repeatCount;
-                if (singleSetWidth > 0 && container.scrollLeft >= singleSetWidth) {
-                    container.scrollLeft -= singleSetWidth;
-                } else if (container.scrollLeft <= 0 && singleSetWidth > 0) {
-                    container.scrollLeft += singleSetWidth;
-                }
-            }
-            animationFrameId = requestAnimationFrame(step);
+        let raf = 0;
+        let stopped = false;
+        const stop = () => {
+            if (stopped) return;
+            stopped = true;
+            cancelAnimationFrame(raf);
+            burstDone.add(title);
+            setBursting(false);
         };
 
-        animationFrameId = requestAnimationFrame(step);
+        const startDelay = setTimeout(() => {
+            const max = container.scrollWidth - container.clientWidth;
+            const distance = Math.min(max, 1600);
+            if (distance <= 0) return stop();
+            setBursting(true);
+            const from = container.scrollLeft;
+            const t0 = performance.now();
+            const step = (now: number) => {
+                const p = Math.min(1, (now - t0) / autoScrollDuration);
+                const eased = 1 - Math.pow(1 - p, 3); // fast start, smooth stop
+                container.scrollLeft = from + distance * eased;
+                if (p < 1) raf = requestAnimationFrame(step);
+                else stop();
+            };
+            raf = requestAnimationFrame(step);
+        }, 350);
 
-        const onMouseEnter = () => {
-            isHoveredRef.current = true;
-        };
-        const onMouseLeave = () => {
-            isHoveredRef.current = false;
-        };
-
-        const onTouchStart = () => {
-            isInteractingRef.current = true;
-            if (resumeTimeoutRef.current) clearTimeout(resumeTimeoutRef.current);
-        };
-
-        const onTouchEnd = () => {
-            if (resumeTimeoutRef.current) clearTimeout(resumeTimeoutRef.current);
-            resumeTimeoutRef.current = setTimeout(() => {
-                isInteractingRef.current = false;
-            }, 1200);
-        };
-
-        container.addEventListener("mouseenter", onMouseEnter);
-        container.addEventListener("mouseleave", onMouseLeave);
-        container.addEventListener("touchstart", onTouchStart, { passive: true });
-        container.addEventListener("touchend", onTouchEnd, { passive: true });
+        // Any touch / wheel by the user stops the swipe immediately.
+        container.addEventListener("touchstart", stop, { passive: true });
+        container.addEventListener("wheel", stop, { passive: true });
+        container.addEventListener("mousedown", stop);
 
         return () => {
-            cancelAnimationFrame(animationFrameId);
-            if (resumeTimeoutRef.current) clearTimeout(resumeTimeoutRef.current);
-            container.removeEventListener("mouseenter", onMouseEnter);
-            container.removeEventListener("mouseleave", onMouseLeave);
-            container.removeEventListener("touchstart", onTouchStart);
-            container.removeEventListener("touchend", onTouchEnd);
+            clearTimeout(startDelay);
+            cancelAnimationFrame(raf);
+            container.removeEventListener("touchstart", stop);
+            container.removeEventListener("wheel", stop);
+            container.removeEventListener("mousedown", stop);
         };
-    }, [autoScroll, autoScrollSpeed, isLoading, items, repeatCount]);
+    }, [autoScroll, autoScrollDuration, isLoading, items, title]);
 
     const scroll = (direction: 'left' | 'right') => {
         if (scrollRef.current) {
             const { current } = scrollRef;
             const scrollAmount = direction === 'left' ? -current.offsetWidth / 1.5 : current.offsetWidth / 1.5;
             current.scrollBy({ left: scrollAmount, behavior: 'smooth' });
-
-            if (autoScroll) {
-                isInteractingRef.current = true;
-                if (resumeTimeoutRef.current) clearTimeout(resumeTimeoutRef.current);
-                resumeTimeoutRef.current = setTimeout(() => {
-                    isInteractingRef.current = false;
-                }, 1800);
-            }
         }
     };
 
@@ -159,8 +124,8 @@ export function HorizontalScrollList<T extends { id: string | number }>({
 
                 <div
                     ref={scrollRef}
-                    className={`flex gap-2 overflow-x-auto pb-1.5 scrollbar-hide ${autoScroll ? 'select-none' : 'snap-x snap-mandatory'}`}
-                    style={{ scrollBehavior: autoScroll ? 'auto' : 'smooth' }}
+                    className={`flex gap-2 overflow-x-auto pb-1.5 scrollbar-hide ${bursting ? 'select-none' : 'snap-x snap-mandatory'}`}
+                    style={{ scrollBehavior: bursting ? 'auto' : 'smooth' }}
                 >
                     {isLoading ? (
                         Array(5).fill(0).map((_, i) => (

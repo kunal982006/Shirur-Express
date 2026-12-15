@@ -49,18 +49,18 @@ export function SignupPrompt() {
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) { snooze(); setOpen(false); } }}>
-      <DialogContent onOpenAutoFocus={(e) => e.preventDefault()} className="w-[calc(100%-2.5rem)] max-w-[21rem] gap-3 rounded-2xl p-5 data-[state=open]:!animate-[signup-pop_0.45s_cubic-bezier(0.34,1.56,0.64,1)]">
+      <DialogContent onOpenAutoFocus={(e) => e.preventDefault()} className="w-[calc(100%-2.5rem)] max-w-[21rem] gap-3 rounded-[28px] p-5 sm:rounded-[28px] data-[state=open]:!animate-[signup-pop_0.45s_cubic-bezier(0.34,1.56,0.64,1)]">
         <DialogHeader className="items-center text-center">
           <img src="/shirur-express-logo.png" alt="" className="mx-auto mb-1 h-12 w-12 rounded-xl object-cover shadow" />
           <DialogTitle className="text-lg font-extrabold">Welcome to Shirur Express 👋</DialogTitle>
           <DialogDescription className="text-[13px]">Sign up in 30 seconds with your mobile number.</DialogDescription>
         </DialogHeader>
-        <ul className="space-y-1.5 rounded-xl bg-slate-50 p-2.5 text-[13px] text-slate-700">
+        <ul className="space-y-1.5 rounded-2xl bg-slate-50 p-2.5 text-[13px] text-slate-700">
           <li className="flex items-center gap-2"><Bike className="h-4 w-4 shrink-0 text-primary" /> Food from Shirur's best restaurants, delivered fast</li>
           <li className="flex items-center gap-2"><MapPin className="h-4 w-4 shrink-0 text-primary" /> Track your order live</li>
           <li className="flex items-center gap-2"><Gift className="h-4 w-4 shrink-0 text-primary" /> Offers only for app users</li>
         </ul>
-        <Button className="h-10 w-full text-[15px] font-bold" onClick={() => go("/signup")} data-testid="button-prompt-signup">
+        <Button className="h-10 w-full rounded-full text-[15px] font-bold" onClick={() => go("/signup")} data-testid="button-prompt-signup">
           Sign up
         </Button>
         <div className="flex items-center justify-between text-[13px]">
