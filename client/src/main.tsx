@@ -1,5 +1,8 @@
 import { createRoot } from "react-dom/client";
 import App from "./App";
+import "@fontsource/playfair-display/500.css";
+import "@fontsource/playfair-display/500-italic.css";
+import "@fontsource/playfair-display/600.css";
 import "./index.css";
 import { installImageFallback } from "./lib/image-fallback";
 import { installNativeBackHandler, notifyAppReady, reloadForNewVersion } from "./lib/native-app";

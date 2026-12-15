@@ -51,7 +51,7 @@
   --sidebar-border: hsl(214, 32%, 91%);
   --sidebar-ring: hsl(217, 91%, 60%);
   --font-sans: 'DM Sans', sans-serif;
-  --font-serif: Georgia, serif;
+  --font-serif: 'Playfair Display', Georgia, serif;
   --font-mono: Menlo, monospace;
   --radius: 0.875rem;
   --shadow-2xs: 0px 2px 0px 0px hsl(217, 91%, 60% / 0.00);
@@ -100,7 +100,7 @@
   --sidebar-border: hsl(206, 16%, 26%);
   --sidebar-ring: hsl(217, 91%, 60%);
   --font-sans: Inter, sans-serif;
-  --font-serif: Georgia, serif;
+  --font-serif: 'Playfair Display', Georgia, serif;
   --font-mono: Menlo, monospace;
   --radius: 0.75rem;
   --shadow-2xs: 0px 2px 0px 0px hsl(217, 91%, 60% / 0.00);
@@ -125,12 +125,28 @@
 }
 
 @layer components {
+  /* Home: quiet luxury. Ivory page, midnight hero, champagne-gold details. */
   .app-home {
-    background: linear-gradient(180deg, hsl(214 100% 97%) 0, hsl(220 20% 98%) 20rem, hsl(220 20% 98%) 100%);
+    background: #f7f4ee;
+    /* Buttons and links on home: midnight ink with champagne text, not app blue. */
+    --primary: hsl(222 48% 12%);
+    --primary-foreground: hsl(40 55% 80%);
+  }
+  .dark .app-home {
+    background: hsl(222 40% 6%);
   }
 
   .app-home__top {
-    background: linear-gradient(135deg, hsl(222 72% 15%), hsl(222 72% 25%));
+    background:
+      radial-gradient(120% 80% at 85% 0%, rgba(201, 168, 106, 0.22), transparent 55%),
+      radial-gradient(90% 70% at 0% 100%, rgba(59, 91, 160, 0.35), transparent 60%),
+      linear-gradient(160deg, #0b1220 0%, #101b33 55%, #0b1428 100%);
+  }
+
+  .app-home h2 {
+    font-family: var(--font-serif);
+    font-weight: 600;
+    letter-spacing: -0.01em;
   }
 
   .app-home__phone-hub {
@@ -142,7 +158,9 @@
   }
 
   .app-service-tile {
-    @apply flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-xl border border-border bg-card px-1 py-1.5 text-center text-[10.5px] font-semibold text-slate-800 shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary hover:shadow-md sm:min-h-[72px] sm:text-xs;
+    @apply relative flex aspect-square flex-col items-center justify-center gap-2 overflow-hidden rounded-2xl px-1 text-center transition-transform active:scale-95;
+    background: radial-gradient(110% 90% at 50% 0%, rgba(201, 168, 106, 0.16), transparent 60%), linear-gradient(165deg, #111a2e, #0b1220);
+    box-shadow: inset 0 0 0 1px rgba(201, 168, 106, 0.28), 0 8px 18px -10px rgba(11, 18, 32, 0.55);
   }
 
   /* Home-screen food and place cards: every card in a row has the same image ratio,
