@@ -48,7 +48,7 @@ export function HorizontalScrollList<T extends { id: string | number }>({
 
         // Glide runs left → right: start a couple of cards in, then glide back to the first card.
         const max = container.scrollWidth - container.clientWidth;
-        const distance = Math.min(max, 320);
+        const distance = Math.min(max, 640);
         if (distance <= 0) { burstDone.add(title); return; }
 
         let raf = 0;
