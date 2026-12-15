@@ -266,6 +266,24 @@ export default function Home() {
   const [isSearchFocused, setIsSearchFocused] = useState(false);
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [showPhoneHub, setShowPhoneHub] = useState(false);
+  // True once the search bar has scrolled up to the status bar (it then sits
+  // lower than the marker placed right above it).
+  const searchSentinelRef = useRef<HTMLDivElement>(null);
+  const searchBarRef = useRef<HTMLDivElement>(null);
+  const [searchStuck, setSearchStuck] = useState(false);
+  useEffect(() => {
+    let raf = 0;
+    const check = () => {
+      raf = 0;
+      const marker = searchSentinelRef.current, bar = searchBarRef.current;
+      if (!marker || !bar) return;
+      setSearchStuck(bar.getBoundingClientRect().top - marker.getBoundingClientRect().top > 0.5);
+    };
+    const onScroll = () => { if (!raf) raf = requestAnimationFrame(check); };
+    check();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => { window.removeEventListener("scroll", onScroll); if (raf) cancelAnimationFrame(raf); };
+  }, []);
   const [placeholderIndex, setPlaceholderIndex] = useState(0);
   const { user, logout } = useAuth();
   const { toast } = useToast();
@@ -420,8 +438,15 @@ export default function Home() {
         </div>
       </header>
 
-      {/* Sticky Search Bar (remains on screen when scrolling) */}
-      <div className="sticky top-0 z-40 bg-gradient-to-r from-[#0d4294] via-[#0f4ea8] to-[#0d4294] shadow-md border-b border-blue-400/20 px-3 pt-[max(0.45rem,env(safe-area-inset-top))] pb-2 sm:px-6 sm:pb-2.5">
+      {/* Sticky Search Bar (remains on screen when scrolling). It sticks just below
+          the phone's status bar; a blue strip covers the status bar only once
+          the bar is stuck, so there is no empty gap under the address. */}
+      <div ref={searchSentinelRef} aria-hidden className="h-0" />
+      <div
+        aria-hidden
+        className={`pointer-events-none fixed inset-x-0 top-0 z-50 h-[env(safe-area-inset-top)] bg-gradient-to-r from-[#0d4294] via-[#0f4ea8] to-[#0d4294] transition-opacity duration-150 ${searchStuck ? "opacity-100" : "opacity-0"}`}
+      />
+      <div ref={searchBarRef} className="sticky top-[env(safe-area-inset-top)] z-40 bg-gradient-to-r from-[#0d4294] via-[#0f4ea8] to-[#0d4294] shadow-md border-b border-blue-400/20 px-3 pt-2 pb-2 sm:px-6 sm:pb-2.5">
         <div className="mx-auto max-w-6xl">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 z-10" />
