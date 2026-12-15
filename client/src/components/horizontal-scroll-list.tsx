@@ -61,6 +61,7 @@ export function HorizontalScrollList<T extends { id: string | number }>({
             const distance = Math.min(max, 320);
             if (distance <= 0) return stop();
             setBursting(true);
+            window.dispatchEvent(new CustomEvent("list-glide-start", { detail: title }));
             const from = container.scrollLeft;
             const t0 = performance.now();
             const step = (now: number) => {

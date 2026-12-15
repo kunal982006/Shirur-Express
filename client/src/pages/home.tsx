@@ -93,10 +93,58 @@ function AnimatedGreeting({ name }: { name?: string }) {
           animate={{ opacity: 1, y: 0, backgroundPosition: "-50% 0" }}
           transition={{ opacity: { delay: 0.1 + words.length * 0.12, duration: 0.45 }, y: { delay: 0.1 + words.length * 0.12, duration: 0.45 }, backgroundPosition: { delay: 0.5 + words.length * 0.12, duration: 1.4, ease: "easeInOut" } }}
         >
-          {name}
+          <span style={{ fontWeight: 700 }}>{name}</span>
         </motion.span>
       )}
     </span>
+  );
+}
+
+/** "20 minutes" gets one light shine + two tiny twinkles, timed with the Local favourites glide. */
+let minutesSparkled = false; // once per app open
+function SparkleMinutes() {
+  const [play, setPlay] = useState(false);
+  useEffect(() => {
+    if (minutesSparkled) return;
+    const start = () => { minutesSparkled = true; setPlay(true); };
+    window.addEventListener("list-glide-start", start);
+    const fallback = setTimeout(start, 4000); // data slow / list absent: still sparkle once
+    return () => { window.removeEventListener("list-glide-start", start); clearTimeout(fallback); };
+  }, []);
+  return (
+    <>
+      <motion.span
+        className="shrink-0"
+        initial={{ filter: "drop-shadow(0 0 0px rgba(253,224,71,0))" }}
+        animate={play ? { filter: ["drop-shadow(0 0 0px rgba(253,224,71,0))", "drop-shadow(0 0 6px rgba(253,224,71,0.75))", "drop-shadow(0 0 0px rgba(253,224,71,0))"] } : undefined}
+        transition={{ delay: 0.15, duration: 1.6, ease: "easeInOut" }}
+      >
+        <Zap className="h-6 w-6 sm:h-7 sm:w-7 fill-yellow-300 text-yellow-300" aria-hidden />
+      </motion.span>
+      <span className="relative">
+        {/* A soft light sweep + two tiny twinkles, once, while Local favourites glides. */}
+        <motion.span
+          className="bg-[linear-gradient(110deg,#fff_36%,#fde68a_50%,#fff_64%)] bg-[length:240%_100%] bg-clip-text text-transparent"
+          initial={{ backgroundPosition: "100% 0" }}
+          animate={play ? { backgroundPosition: "-60% 0" } : undefined}
+          transition={{ delay: 0.15, duration: 1.6, ease: "easeInOut" }}
+        >
+          {FAST_DELIVERY_MINUTES} minutes
+        </motion.span>
+        {[{ c: "-right-3 -top-2 text-[13px]", d: 0.45 }, { c: "left-[40%] -top-2.5 text-[10px]", d: 0.95 }].map((t, i) => (
+          <motion.span
+            key={i}
+            aria-hidden
+            className={`pointer-events-none absolute text-yellow-100 drop-shadow-[0_0_4px_rgba(253,224,71,0.9)] ${t.c}`}
+            initial={{ opacity: 0, scale: 0.4, rotate: 0 }}
+            animate={play ? { opacity: [0, 1, 0], scale: [0.4, 1, 0.4], rotate: [0, 45, 90] } : undefined}
+            transition={{ delay: t.d, duration: 1.1, ease: "easeInOut" }}
+          >
+            ✦
+          </motion.span>
+        ))}
+      </span>
+    </>
   );
 }
 
@@ -303,8 +351,7 @@ export default function Home() {
               <AnimatedGreeting name={user?.username ? firstName(user.username) : undefined} />
               <span className="block truncate text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-white/80">Shirur Express in</span>
               <span className="flex items-center gap-1 text-[26px] sm:text-[30px] font-black leading-none tracking-tight text-white drop-shadow-sm">
-                <Zap className="h-6 w-6 sm:h-7 sm:w-7 shrink-0 fill-yellow-300 text-yellow-300" aria-hidden />
-                {FAST_DELIVERY_MINUTES} minutes
+                <SparkleMinutes />
               </span>
               <AddressChip variant="light" className="max-w-full" />
             </span>
