@@ -33,15 +33,16 @@ import { FAST_DELIVERY_MINUTES } from "@shared/fast-delivery";
 import CoinBalanceChip from "@/components/coins/CoinBalanceChip";
 import ExpressCoin from "@/components/coins/ExpressCoin";
 
+// Each service has its own colour, so the eight tiles read as eight different things.
 const services = [
-  { name: "Food", slug: "restaurants", icon: UtensilsCrossed, tone: "bg-orange-50 text-orange-600" },
-  { name: "Groceries", slug: "grocery", icon: ShoppingBasket, tone: "bg-emerald-50 text-emerald-600" },
-  { name: "Electrician", slug: "electrician", icon: Zap, tone: "bg-amber-50 text-amber-600" },
-  { name: "Plumber", slug: "plumber", icon: Wrench, tone: "bg-sky-50 text-sky-600" },
-  { name: "Beauty", slug: "beauty", icon: Scissors, tone: "bg-rose-50 text-rose-600" },
-  { name: "Cakes", slug: "cake-shop", icon: Cake, tone: "bg-pink-50 text-pink-600" },
-  { name: "Street food", slug: "street-food", icon: Sandwich, tone: "bg-red-50 text-red-600" },
-  { name: "Properties", slug: "rental", icon: HomeIcon, tone: "bg-violet-50 text-violet-600" },
+  { name: "Food", tag: "Restaurants", slug: "restaurants", icon: UtensilsCrossed, card: "from-orange-50 to-amber-100/70 border-orange-200/70", iconBg: "from-orange-400 to-red-500", fast: true },
+  { name: "Groceries", tag: "Daily needs", slug: "grocery", icon: ShoppingBasket, card: "from-emerald-50 to-lime-100/70 border-emerald-200/70", iconBg: "from-emerald-400 to-green-600", fast: true },
+  { name: "Electrician", tag: "Repairs", slug: "electrician", icon: Zap, card: "from-amber-50 to-yellow-100/70 border-amber-200/70", iconBg: "from-amber-400 to-orange-500" },
+  { name: "Plumber", tag: "Leaks & fittings", slug: "plumber", icon: Wrench, card: "from-sky-50 to-blue-100/70 border-sky-200/70", iconBg: "from-sky-400 to-blue-600" },
+  { name: "Beauty", tag: "Salon at home", slug: "beauty", icon: Scissors, card: "from-rose-50 to-pink-100/70 border-rose-200/70", iconBg: "from-rose-400 to-pink-600" },
+  { name: "Cakes", tag: "Fresh bakes", slug: "cake-shop", icon: Cake, card: "from-fuchsia-50 to-pink-100/70 border-fuchsia-200/70", iconBg: "from-fuchsia-400 to-pink-500" },
+  { name: "Street food", tag: "Chaat & snacks", slug: "street-food", icon: Sandwich, card: "from-red-50 to-orange-100/70 border-red-200/70", iconBg: "from-red-500 to-orange-500" },
+  { name: "Properties", tag: "Rent & buy", slug: "rental", icon: HomeIcon, card: "from-violet-50 to-indigo-100/70 border-violet-200/70", iconBg: "from-violet-500 to-indigo-600" },
 ];
 
 const phoneHubServices = [
@@ -409,15 +410,24 @@ export default function Home() {
             </div>
             <button className="text-xs font-semibold text-primary hover:underline" onClick={() => search("services")}>Browse all</button>
           </div>
-          <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-8 sm:gap-2">
+          <div className="grid grid-cols-4 gap-2 sm:grid-cols-8 sm:gap-2.5">
             {services.map((service) => {
               const Icon = service.icon;
               return (
-                <button key={service.slug} className="app-service-tile" onClick={() => navigate(`/${service.slug}`)}>
-                  <span className={`grid h-8 w-8 sm:h-9 sm:w-9 place-items-center rounded-lg ${service.tone}`}>
-                    <Icon className="h-4 w-4 sm:h-4.5 sm:w-4.5" />
+                <button
+                  key={service.slug}
+                  className={`relative flex flex-col items-center gap-1 overflow-hidden rounded-2xl border bg-gradient-to-b px-1 pb-2 pt-2.5 text-center shadow-sm transition-transform active:scale-95 ${service.card}`}
+                  onClick={() => navigate(`/${service.slug}`)}
+                  data-testid={`service-${service.slug}`}
+                >
+                  {service.fast && (
+                    <span className="absolute right-1 top-1 flex items-center rounded-full bg-white/90 px-1 text-[8px] font-extrabold text-green-700 shadow-sm">⚡{FAST_DELIVERY_MINUTES}m</span>
+                  )}
+                  <span className={`grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br text-white shadow-md ${service.iconBg}`}>
+                    <Icon className="h-5 w-5" strokeWidth={2.2} />
                   </span>
-                  <span className="truncate w-full px-0.5">{service.name}</span>
+                  <span className="mt-0.5 w-full truncate px-0.5 text-[11.5px] font-bold leading-tight text-slate-900">{service.name}</span>
+                  <span className="-mt-0.5 w-full truncate px-0.5 text-[9.5px] font-medium leading-tight text-slate-500">{service.tag}</span>
                 </button>
               );
             })}
