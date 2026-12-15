@@ -424,7 +424,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // latest: older apps see a dismissible popup; min: older apps get a popup without "Later".
   app.get("/api/app-version", (_req, res) => {
     res.json({
-      latestVersionCode: Number(process.env.ANDROID_LATEST_VERSION_CODE) || 0,
+      // Without the env var, ask apps older than 1.5.1 (code 18) to update: that version is on
+      // the Play Store and is the first that opens the page a notification points to.
+      latestVersionCode: Number(process.env.ANDROID_LATEST_VERSION_CODE) || 18,
       minVersionCode: Number(process.env.ANDROID_MIN_VERSION_CODE) || 0,
     });
   });

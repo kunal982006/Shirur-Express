@@ -11,6 +11,9 @@ import { iosPushPermission, isIosApp, requestIosPush } from "@/components/IosPus
 
 const SNOOZE_KEY = "notif-prompt-snoozed-until";
 const SNOOZE_MS = 3 * 24 * 60 * 60 * 1000;
+// Change this to ask once more everyone whose notifications are off, even if snoozed.
+const CAMPAIGN = "2026-12-15";
+const CAMPAIGN_KEY = "notif-prompt-campaign-shown";
 const HIDDEN_ON = ["/checkout", "/order-success", "/admin", "/provider", "/delivery-partner", "/rider", "/runner", "/login", "/signup"];
 
 const androidBridge = () => (typeof window !== "undefined" ? (window as any).AndroidApp : undefined);
@@ -32,7 +35,10 @@ async function notificationState(): Promise<{ platform: Platform; state: State }
 }
 
 function snoozed(): boolean {
-  try { return Number(localStorage.getItem(SNOOZE_KEY) || 0) > Date.now(); } catch { return false; }
+  try {
+    if (localStorage.getItem(CAMPAIGN_KEY) !== CAMPAIGN) return false; // one fresh ask per campaign
+    return Number(localStorage.getItem(SNOOZE_KEY) || 0) > Date.now();
+  } catch { return false; }
 }
 function snooze() {
   try { localStorage.setItem(SNOOZE_KEY, String(Date.now() + SNOOZE_MS)); } catch { /* private mode */ }
@@ -51,14 +57,19 @@ export function NotificationPrompt() {
     if (!eligible || snoozed()) return;
     let cancelled = false;
     // Let the screen settle first.
-    const timer = setTimeout(async () => {
+    let timer: ReturnType<typeof setTimeout>;
+    const ask = async () => {
+      // Don't stack on top of the "new update" popup: wait until it is closed.
+      if ((window as any).__appUpdatePopupOpen) { timer = setTimeout(ask, 2500); return; }
       const current = await notificationState().catch(() => null);
       if (!cancelled && current) {
+        try { localStorage.setItem(CAMPAIGN_KEY, CAMPAIGN); } catch { /* private mode */ }
         setInfo(current);
         setShowSteps(false);
         setOpen(true);
       }
-    }, 4000);
+    };
+    timer = setTimeout(ask, 4000);
     return () => { cancelled = true; clearTimeout(timer); };
   }, [eligible, user?.id]);
 

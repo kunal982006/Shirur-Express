@@ -18,6 +18,9 @@ import {
 const PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=com.shirurexpress.app";
 const SNOOZE_KEY = "appUpdateSnoozedUntil";
 const SNOOZE_MS = 24 * 60 * 60 * 1000;
+// Change this to show the popup once more to everyone on an old version, even if they chose "Later".
+const CAMPAIGN = "2026-12-15";
+const CAMPAIGN_KEY = "appUpdateCampaignShown";
 
 function installedVersionCode(): number | null {
   const bridge = (window as any).AndroidApp;
@@ -44,9 +47,15 @@ export default function AppUpdatePopup() {
         if (!mustUpdate && installed >= latestVersionCode) return;
         if (!mustUpdate) {
           let snoozedUntil = 0;
-          try { snoozedUntil = Number(localStorage.getItem(SNOOZE_KEY)) || 0; } catch {}
-          if (Date.now() < snoozedUntil) return;
+          let campaignShown = true;
+          try {
+            snoozedUntil = Number(localStorage.getItem(SNOOZE_KEY)) || 0;
+            campaignShown = localStorage.getItem(CAMPAIGN_KEY) === CAMPAIGN;
+            localStorage.setItem(CAMPAIGN_KEY, CAMPAIGN);
+          } catch {}
+          if (campaignShown && Date.now() < snoozedUntil) return;
         }
+        (window as any).__appUpdatePopupOpen = true;
         setForced(mustUpdate);
         setOpen(true);
       })
@@ -55,6 +64,7 @@ export default function AppUpdatePopup() {
 
   const later = () => {
     try { localStorage.setItem(SNOOZE_KEY, String(Date.now() + SNOOZE_MS)); } catch {}
+    (window as any).__appUpdatePopupOpen = false;
     setOpen(false);
   };
 
