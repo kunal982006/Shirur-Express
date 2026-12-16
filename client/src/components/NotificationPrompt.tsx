@@ -14,7 +14,7 @@ const SNOOZE_MS = 3 * 24 * 60 * 60 * 1000;
 // Change this to ask once more everyone whose notifications are off, even if snoozed.
 const CAMPAIGN = "2026-12-15";
 const CAMPAIGN_KEY = "notif-prompt-campaign-shown";
-const HIDDEN_ON = ["/checkout", "/order-success", "/admin", "/provider", "/delivery-partner", "/rider", "/runner", "/login", "/signup"];
+const HIDDEN_ON = ["/checkout", "/order-success", "/admin", "/provider", "/delivery-partner", "/rider", "/runner", "/login", "/signup", "/join-technician"];
 
 const androidBridge = () => (typeof window !== "undefined" ? (window as any).AndroidApp : undefined);
 

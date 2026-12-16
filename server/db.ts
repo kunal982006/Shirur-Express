@@ -124,6 +124,22 @@ export async function checkDatabaseConnection(): Promise<boolean> {
             created_at TIMESTAMP DEFAULT NOW()
           );
           CREATE INDEX IF NOT EXISTS qr_scans_code_idx ON qr_scans (code, created_at);
+          CREATE TABLE IF NOT EXISTS technician_applications (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            phone VARCHAR(15) NOT NULL,
+            area TEXT,
+            skills JSONB NOT NULL DEFAULT '[]',
+            availability TEXT NOT NULL,
+            days JSONB NOT NULL DEFAULT '[]',
+            time_from TEXT,
+            time_to TEXT,
+            experience TEXT NOT NULL,
+            photo_url TEXT NOT NULL,
+            note TEXT,
+            status TEXT NOT NULL DEFAULT 'new',
+            created_at TIMESTAMP DEFAULT NOW()
+          );
           CREATE TABLE IF NOT EXISTS qr_agents (
             code VARCHAR(12) PRIMARY KEY,
             name TEXT NOT NULL,

@@ -11,7 +11,7 @@ import { useAuth } from "@/hooks/use-auth";
 // again after a logout.
 const SHOWN_KEY = "signup-prompt-shown";
 // Pages where the popup would get in the way.
-const HIDDEN_ON = ["/login", "/signup", "/checkout", "/order-success", "/menu/", "/s/", "/share-snap", "/privacy", "/delete-account", "/admin", "/provider", "/delivery-partner"];
+const HIDDEN_ON = ["/login", "/signup", "/checkout", "/order-success", "/menu/", "/s/", "/share-snap", "/privacy", "/delete-account", "/admin", "/provider", "/delivery-partner", "/join-technician"];
 
 function snoozed(): boolean {
   try { return sessionStorage.getItem(SHOWN_KEY) === "1"; } catch { return false; }

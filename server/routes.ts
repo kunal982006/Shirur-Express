@@ -7,6 +7,7 @@ import { isCallRequest } from "@shared/call-request";
 import { registerReviewPromptRoutes } from "./review-prompt";
 import { registerSnapShareRoutes } from "./snap-share";
 import { registerQrLandingRoutes } from "./qr-landing";
+import { registerTechnicianApplicationRoutes } from "./technician-applications";
 import { attachSettlements, registerSettlementRoutes } from "./rider-settlement";
 // server/routes.ts (FIXED FOR DATE BUG)
 
@@ -418,6 +419,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   registerQrLandingRoutes(app, isAdmin as any);
+  registerTechnicianApplicationRoutes(app, isAdmin as any, upload);
 
   // --- ANDROID APP UPDATE POPUP ---
   // Set these on Render only AFTER that version is live on the Play Store (0 = popup off).

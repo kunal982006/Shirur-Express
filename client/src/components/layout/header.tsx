@@ -230,11 +230,13 @@ export default function Header() {
   const isHomePage = location === "/" || location === "";
   // Checkout is one screen with its own back button and pay bar.
   const isCheckout = location === "/checkout";
-  const hideTopHeader = isHomePage || isCheckout || location.startsWith("/admin") || location.startsWith("/search");
+  // The technician sign-up form is a standalone page shared by link.
+  const isJoinForm = location === "/join-technician";
+  const hideTopHeader = isHomePage || isCheckout || isJoinForm || location.startsWith("/admin") || location.startsWith("/search");
   // The admin console has its own bottom bar on phones (Overview, Orders, ...),
   // so the app's bar stays out of the way there. The street food admin's console
   // has no bar of its own and keeps the app's.
-  const pageHasOwnBottomBar = isCheckout || (location.startsWith("/admin") && user?.role === "admin" && user?.username !== "streetfood_admin");
+  const pageHasOwnBottomBar = isCheckout || isJoinForm || (location.startsWith("/admin") && user?.role === "admin" && user?.username !== "streetfood_admin");
 
   // One list of bottom tabs, drawn either by the website or by the Android app.
   const bottomTabs: NativeNavItem[] = [

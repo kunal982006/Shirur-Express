@@ -32,6 +32,7 @@ const Electrician = page(() => import("@/pages/electrician"), true);
 const ElectricianBook = page(() => import("@/pages/electrician-detail"));
 const PlumberBook = page(() => import("@/pages/plumber-detail"));
 const Plumber = page(() => import("@/pages/plumber"), true);
+const JoinTechnician = page(() => import("@/pages/join-technician"));
 const Beauty = page(() => import("@/pages/beauty"), true);
 const BeautyDetail = page(() => import("@/pages/BeautyDetail"));
 const BookBeauty = page(() => import("@/pages/book-beauty"));
@@ -157,6 +158,7 @@ function RouterComponent() {
         <Route path="/electrician" component={Electrician} />
         <Route path="/plumber/book" component={PlumberBook} />
         <Route path="/plumber" component={Plumber} />
+        <Route path="/join-technician" component={JoinTechnician} />
 
         {/* Beauty Services Routes - More specific routes first */}
         <Route path="/beauty/:parlorId" component={BeautyDetail} />
