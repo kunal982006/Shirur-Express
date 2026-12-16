@@ -123,7 +123,8 @@ export default function JoinTechnician() {
       form.append("experience", experience);
       form.append("note", note.trim());
       form.append("photo", await shrinkPhoto(photo), "photo.jpg");
-      await api.post("/technician-applications", form);
+      // The shared axios instance defaults to JSON, which would drop the photo.
+      await api.post("/technician-applications", form, { headers: { "Content-Type": "multipart/form-data" } });
       setDone(true);
       window.scrollTo({ top: 0 });
     } catch (e: any) {
