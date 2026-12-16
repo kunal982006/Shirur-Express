@@ -39,14 +39,15 @@ function time12(t: string | null) {
   return `${((h + 11) % 12) + 1}:${String(m || 0).padStart(2, "0")} ${h >= 12 ? "PM" : "AM"}`;
 }
 
-// Skills are stored as "Plumber: Tap & Mixer"; group them by role for display.
+// Stored as "Electrician", "Plumber" or "Appliance Technician: Refrigerator"; group by role.
 function groupSkills(skills: string[]) {
   const groups = new Map<string, string[]>();
   for (const s of skills) {
     const i = s.indexOf(": ");
-    const role = i > 0 ? s.slice(0, i) : "Work";
-    const item = i > 0 ? s.slice(i + 2) : s;
-    groups.set(role, [...(groups.get(role) || []), item]);
+    const role = i > 0 ? s.slice(0, i) : s;
+    const items = groups.get(role) || [];
+    if (i > 0) items.push(s.slice(i + 2));
+    groups.set(role, items);
   }
   return Array.from(groups.entries());
 }
@@ -116,7 +117,6 @@ export default function AdminTechnicianForms() {
                 <p className="mt-1 text-xs text-gray-300">🧰 {a.experience}</p>
                 <p className="text-xs text-gray-300">
                   ⏰ {a.availability === "full_time" ? "Full time" : `Part time · ${time12(a.time_from)} – ${time12(a.time_to)}`}
-                  {a.availability === "part_time" && a.days?.length > 0 && <span className="text-gray-400"> · {a.days.join(", ")}</span>}
                 </p>
               </div>
             </div>
@@ -125,9 +125,9 @@ export default function AdminTechnicianForms() {
               {groupSkills(a.skills || []).map(([role, items]) => (
                 <div key={role}>
                   <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">{role}</p>
-                  <div className="mt-0.5 flex flex-wrap gap-1">
+                  {items.length > 0 && <div className="mt-0.5 flex flex-wrap gap-1">
                     {items.map((s) => <span key={s} className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[11px] text-gray-200">{s}</span>)}
-                  </div>
+                  </div>}
                 </div>
               ))}
             </div>

@@ -14,21 +14,17 @@ const ROLES: { id: Role; label: string; mr: string; icon: typeof Wrench }[] = [
   { id: "plumber", label: "Plumber", mr: "प्लंबर", icon: Droplets },
 ];
 
-// Used if the app's own lists can't be loaded.
-const FALLBACK: Record<Role, string[]> = {
-  technician: ["Air Conditioner (AC)", "Refrigerator", "Television (TV)", "Microwave Oven", "Water Heater (Geyser)", "Washing Machine", "Welding & Fabrication"],
-  electrician: ["House Wiring", "Switchboard & Sockets", "Fan & Light Fitting", "Inverter & Battery", "MCB & Meter Board"],
-  plumber: ["Tap & Mixer", "Toilet", "Water Tank", "Basin & Sink", "Pipe & Leakage", "Water Heater (Geyser)", "Water Pump"],
-};
-
-const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+// Appliances a technician can pick (only technicians choose what they repair).
+// Used if the app's own list can't be loaded.
+const FALLBACK_APPLIANCES = ["Air Conditioner (AC)", "Refrigerator", "Television (TV)", "Microwave Oven", "Water Heater (Geyser)", "Washing Machine"];
+const notAppliance = (name: string) => /weld|fabricat/i.test(name);
 const EXPERIENCE = ["Less than 1 year", "1–3 years", "3–5 years", "5–10 years", "10+ years"];
 
-function useServiceList(category: "electrician" | "plumber") {
+function useApplianceList() {
   return useQuery<string[]>({
-    queryKey: ["join-technician", category],
-    queryFn: () => api.get(`/service-problems?category=${category}`).then((r) =>
-      (r.data as { name: string }[]).map((p) => p.name).filter((n) => n && n.toLowerCase() !== "others")),
+    queryKey: ["join-technician", "appliances"],
+    queryFn: () => api.get("/service-problems?category=electrician").then((r) =>
+      (r.data as { name: string }[]).map((p) => p.name).filter((n) => n && n.toLowerCase() !== "others" && !notAppliance(n))),
     staleTime: 60 * 60 * 1000,
   });
 }
@@ -57,8 +53,7 @@ const chip = (on: boolean) =>
   `rounded-full border px-3 py-1.5 text-[13px] font-semibold transition-colors ${on ? "border-primary bg-primary text-white" : "border-slate-200 bg-white text-slate-700"}`;
 
 export default function JoinTechnician() {
-  const appliances = useServiceList("electrician");
-  const plumbing = useServiceList("plumber");
+  const appliances = useApplianceList();
 
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -66,7 +61,6 @@ export default function JoinTechnician() {
   const [roles, setRoles] = useState<Role[]>([]);
   const [skills, setSkills] = useState<string[]>([]);
   const [availability, setAvailability] = useState<"" | "full_time" | "part_time">("");
-  const [days, setDays] = useState<string[]>([]);
   const [timeFrom, setTimeFrom] = useState("");
   const [timeTo, setTimeTo] = useState("");
   const [experience, setExperience] = useState("");
@@ -80,19 +74,15 @@ export default function JoinTechnician() {
   useEffect(() => { document.title = "Join Shirur Express as a Technician"; }, []);
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
 
-  const lists = useMemo<Record<Role, string[]>>(() => ({
-    technician: appliances.data?.length ? appliances.data : FALLBACK.technician,
-    electrician: FALLBACK.electrician,
-    plumber: plumbing.data?.length ? plumbing.data : FALLBACK.plumber,
-  }), [appliances.data, plumbing.data]);
+  const applianceList = useMemo(() => (appliances.data?.length ? appliances.data : FALLBACK_APPLIANCES), [appliances.data]);
 
   const toggle = <T,>(arr: T[], v: T) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
-  const skillKey = (role: Role, item: string) => `${ROLES.find((r) => r.id === role)!.label}: ${item}`;
+  const roleLabel = (role: Role) => ROLES.find((r) => r.id === role)!.label;
 
   const toggleRole = (role: Role) => {
     setRoles((r) => toggle(r, role));
-    // Dropping a role drops its ticked items too.
-    if (roles.includes(role)) setSkills((s) => s.filter((k) => !k.startsWith(`${ROLES.find((r) => r.id === role)!.label}:`)));
+    // Unticking "technician" drops the appliances picked under it.
+    if (role === "technician" && roles.includes(role)) setSkills([]);
   };
 
   const pickPhoto = (file: File | undefined) => {
@@ -107,7 +97,7 @@ export default function JoinTechnician() {
     if (!name.trim()) return setError("Please enter your name / तुमचे नाव लिहा");
     if (!/^[6-9]\d{9}$/.test(digits)) return setError("Please enter a valid 10-digit mobile number / मोबाईल नंबर तपासा");
     if (roles.length === 0) return setError("Please choose your work / तुमचे काम निवडा");
-    if (skills.length === 0) return setError("Please tick what you repair / तुम्ही काय दुरुस्त करता ते निवडा");
+    if (roles.includes("technician") && skills.length === 0) return setError("Please tick what you repair / तुम्ही काय दुरुस्त करता ते निवडा");
     if (!availability) return setError("Full time or part time? / फुल टाइम की पार्ट टाइम?");
     if (availability === "part_time" && (!timeFrom || !timeTo)) return setError("Please enter your timing / वेळ लिहा");
     if (!experience) return setError("Please choose your experience / अनुभव निवडा");
@@ -119,9 +109,13 @@ export default function JoinTechnician() {
       form.append("name", name.trim());
       form.append("phone", digits);
       form.append("area", area.trim());
-      form.append("skills", JSON.stringify(skills));
+      // Electrician / Plumber as they are; a technician with the appliances he repairs.
+      const work = [
+        ...roles.filter((r) => r !== "technician").map(roleLabel),
+        ...(roles.includes("technician") ? skills.map((x) => `${roleLabel("technician")}: ${x}`) : []),
+      ];
+      form.append("skills", JSON.stringify(work));
       form.append("availability", availability);
-      form.append("days", JSON.stringify(availability === "part_time" ? days : []));
       form.append("timeFrom", timeFrom);
       form.append("timeTo", timeTo);
       form.append("experience", experience);
@@ -189,24 +183,20 @@ export default function JoinTechnician() {
             ))}
           </div>
 
-          {roles.map((role) => (
-            <div key={role} className="mt-4">
+          {roles.includes("technician") && (
+            <div className="mt-4">
               <p className="mb-2 text-[13px] font-bold text-slate-700">
-                {role === "plumber" ? "What plumbing work do you do?" : "What do you repair?"}{" "}
-                <span className={sub}>/ काय काम करता?</span>
+                What do you repair? <span className={sub}>/ काय दुरुस्त करता?</span>
               </p>
               <div className="flex flex-wrap gap-2">
-                {lists[role].map((item) => {
-                  const key = skillKey(role, item);
-                  return (
-                    <button key={key} type="button" className={chip(skills.includes(key))} onClick={() => setSkills((s) => toggle(s, key))}>
-                      {item}
-                    </button>
-                  );
-                })}
+                {applianceList.map((item) => (
+                  <button key={item} type="button" className={chip(skills.includes(item))} onClick={() => setSkills((s) => toggle(s, item))}>
+                    {item}
+                  </button>
+                ))}
               </div>
             </div>
-          ))}
+          )}
         </section>
 
         <section className={card}>
@@ -229,14 +219,6 @@ export default function JoinTechnician() {
                   <input type="time" className={input} value={timeFrom} onChange={(e) => setTimeFrom(e.target.value)} aria-label="From" />
                   <span className="text-sm font-semibold text-slate-500">to</span>
                   <input type="time" className={input} value={timeTo} onChange={(e) => setTimeTo(e.target.value)} aria-label="To" />
-                </div>
-              </div>
-              <div>
-                <p className="mb-2 text-[13px] font-bold text-slate-700">Days <span className={sub}>/ कोणते दिवस? (optional)</span></p>
-                <div className="flex flex-wrap gap-2">
-                  {DAYS.map((d) => (
-                    <button key={d} type="button" className={chip(days.includes(d))} onClick={() => setDays((s) => toggle(s, d))}>{d}</button>
-                  ))}
                 </div>
               </div>
             </div>
