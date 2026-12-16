@@ -781,6 +781,19 @@ class MainActivity : AppCompatActivity(), PaymentResultWithDataListener {
             }
         }
 
+        // Opens this app's own settings page, so a customer who said "Don't allow"
+        // can turn location back on (Android stops showing the popup after that).
+        @android.webkit.JavascriptInterface
+        fun openAppSettings() {
+            runOnUiThread {
+                try {
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                } catch (e: Exception) {
+                    Log.e("Settings", "Could not open app settings", e)
+                }
+            }
+        }
+
         @android.webkit.JavascriptInterface
         fun openBluetoothSettings() {
             runOnUiThread {

@@ -13,15 +13,16 @@ interface LocationPickerProps {
     mapHeight?: number;
 }
 
-// Where to turn location back on, in the customer's own setup.
-function locationSettingsSteps(): string {
-    const ua = navigator.userAgent;
-    const isIos = /iPhone|iPad|iPod/.test(ua);
-    const isIosApp = isIos && !!(window as any).Capacitor?.isNativePlatform?.();
-    if (isIosApp) return "iPhone Settings → Shirur Express → Location → While Using the App.";
-    if (isIos) return "iPhone Settings → Privacy & Security → Location Services → Safari Websites → While Using the App. Then reload this page.";
-    if ((window as any).AndroidApp) return "Phone Settings → Apps → Shirur Express → Permissions → Location → Allow.";
-    return "tap the lock icon next to the website address, allow Location, then reload the page.";
+// "Turn on location": the phone only shows its permission popup again where it allows it.
+// iPhone app: open our page in iPhone Settings. Android app: ask again (popup), or open app
+// settings on app versions that support it. Browsers: ask again.
+function openLocationSettings(retry: () => void) {
+    const w = window as any;
+    const isIosApp = /iPhone|iPad|iPod/.test(navigator.userAgent) && !!w.Capacitor?.isNativePlatform?.();
+    if (isIosApp) { window.location.href = "app-settings:"; return; }
+    if (w.AndroidApp?.openAppSettings && w.__locationAskedOnce) { w.AndroidApp.openAppSettings(); return; }
+    w.__locationAskedOnce = true;
+    retry();
 }
 
 // About 25 km around Shirur, the area we deliver in.
@@ -391,18 +392,15 @@ export function LocationPicker({ onAddressSelect, currentAddress, initialPositio
 
             {locHelp && !pinPlaced ? (
                 <div className="rounded-lg bg-amber-50 px-3 py-2.5 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-                    {locHelp === "denied" ? (
-                        <>
-                            <p className="font-bold">Location is turned off for Shirur Express</p>
-                            <p className="mt-1">To turn it on: {locationSettingsSteps()}</p>
-                            <p className="mt-1">Or simply search your area above, or tap your house on the map.</p>
-                        </>
-                    ) : (
-                        <>
-                            <p className="font-bold">Couldn't find your location right now</p>
-                            <p className="mt-1">Please check that phone GPS / Location is on, then tap "Use Current Location" again. Or search your area above.</p>
-                        </>
-                    )}
+                    <p className="font-bold">{locHelp === "denied" ? "Location is off" : "Couldn't find your location"}</p>
+                    <button
+                        type="button"
+                        onClick={() => (locHelp === "denied" ? openLocationSettings(handleCurrentLocation) : handleCurrentLocation())}
+                        className="mt-2 flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-amber-500 text-sm font-bold text-white active:scale-[0.98]"
+                    >
+                        <MapPin className="h-4 w-4" /> Turn on location
+                    </button>
+                    <p className="mt-1.5 text-center">or search your area above</p>
                 </div>
             ) : accuracy !== null && accuracy > 50 ? (
                 <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
