@@ -62,7 +62,8 @@ export function AddressSheet() {
   const startMap = ({ locate = false, startPin = null as Pin | null, id = undefined as string | undefined } = {}) => {
     const existing = id ? savedAddresses.find((item) => item.id === id) : undefined;
     setEditId(existing?.id);
-    setAutoLocate(locate);
+    // A new address starts from the customer's GPS location; they only adjust the pin if needed.
+    setAutoLocate(locate || (!startPin && !existing));
     setPin(startPin ?? (existing ? { formattedAddress: existing.formattedAddress, lat: existing.lat, lng: existing.lng } : null));
     setHouseDetails(existing?.houseDetails || "");
     setLandmark(existing?.landmark || "");
@@ -76,7 +77,8 @@ export function AddressSheet() {
     if (sheetIntent.step === "map") {
       startMap({ locate: sheetIntent.locate, startPin: sheetIntent.pin ?? null, id: sheetIntent.editId });
     } else {
-      setStep(savedAddresses.length === 0 && !mustChoose ? "map" : "choose");
+      if (savedAddresses.length === 0 && !mustChoose) startMap({ locate: true });
+      else setStep("choose");
     }
   }, [open, sheetIntent]); // eslint-disable-line react-hooks/exhaustive-deps
 

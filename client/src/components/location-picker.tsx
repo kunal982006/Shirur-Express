@@ -30,6 +30,7 @@ export function LocationPicker({ onAddressSelect, currentAddress, initialPositio
     const [showPredictions, setShowPredictions] = useState(false);
     const [mapLoaded, setMapLoaded] = useState(false);
     const [accuracy, setAccuracy] = useState<number | null>(null);
+    const [pinPlaced, setPinPlaced] = useState(!!initialPosition);
 
     const mapRef = useRef<google.maps.Map | null>(null);
     const markerRef = useRef<google.maps.Marker | null>(null);
@@ -180,6 +181,8 @@ export function LocationPicker({ onAddressSelect, currentAddress, initialPositio
                     const lat = place.geometry.location.lat();
                     const lng = place.geometry.location.lng();
                     userPlacedPinRef.current = true;
+                    setAccuracy(null);
+                    setPinPlaced(true);
                     geocodeSeqRef.current++; // drop any pending reverse-geocode result
 
                     mapRef.current?.setCenter({ lat, lng });
@@ -253,6 +256,7 @@ export function LocationPicker({ onAddressSelect, currentAddress, initialPositio
     const handleMapClick = useCallback((lat: number, lng: number) => {
         userPlacedPinRef.current = true;
         setAccuracy(null);
+        setPinPlaced(true);
         updateMarker(lat, lng);
         fetchAddress(lat, lng);
     }, [updateMarker, fetchAddress]);
@@ -379,8 +383,14 @@ export function LocationPicker({ onAddressSelect, currentAddress, initialPositio
                 <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
                     GPS is weak here (±{accuracy} m), so the pin may be wrong. Drag the map until the pin is on your house.
                 </p>
+            ) : accuracy !== null ? (
+                <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                    ✓ Your current location is picked. Move the pin only if it is not your house.
+                </p>
+            ) : pinPlaced ? (
+                <p className="text-xs text-muted-foreground">Pin is set. Drag the map if you need to adjust it.</p>
             ) : (
-                <p className="text-xs text-muted-foreground">Drag the map or tap to move the pin to your exact door.</p>
+                <p className="text-xs text-muted-foreground">Search your area, or tap "Use Current Location".</p>
             )}
         </div>
     );
