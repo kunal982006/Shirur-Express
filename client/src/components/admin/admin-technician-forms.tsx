@@ -18,7 +18,7 @@ interface Application {
   time_from: string | null;
   time_to: string | null;
   experience: string;
-  photo_url: string;
+  photo_url: string | null;
   note: string | null;
   status: "new" | "called" | "joined" | "rejected";
   created_at: string;
@@ -107,9 +107,15 @@ export default function AdminTechnicianForms() {
         {shown.map((a) => (
           <div key={a.id} className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
             <div className="flex gap-3">
-              <a href={a.photo_url} target="_blank" rel="noreferrer" className="shrink-0">
-                <img src={a.photo_url} alt={a.name} className="h-24 w-20 rounded-xl object-cover" loading="lazy" />
-              </a>
+              {a.photo_url ? (
+                <a href={a.photo_url} target="_blank" rel="noreferrer" className="shrink-0">
+                  <img src={a.photo_url} alt={a.name} className="h-24 w-20 rounded-xl object-cover" loading="lazy" />
+                </a>
+              ) : (
+                <span className="grid h-24 w-20 shrink-0 place-items-center rounded-xl bg-white/[0.06] text-2xl font-bold text-gray-400">
+                  {a.name.slice(0, 1).toUpperCase()}
+                </span>
+              )}
               <div className="min-w-0 flex-1">
                 <p className="truncate text-base font-bold text-white">{a.name}</p>
                 <a href={`tel:${a.phone}`} className="mt-0.5 flex items-center gap-1 text-sm text-blue-300"><Phone className="h-3.5 w-3.5" /> {a.phone}</a>

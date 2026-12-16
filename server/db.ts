@@ -135,11 +135,12 @@ export async function checkDatabaseConnection(): Promise<boolean> {
             time_from TEXT,
             time_to TEXT,
             experience TEXT NOT NULL,
-            photo_url TEXT NOT NULL,
+            photo_url TEXT,
             note TEXT,
             status TEXT NOT NULL DEFAULT 'new',
             created_at TIMESTAMP DEFAULT NOW()
           );
+          ALTER TABLE technician_applications ALTER COLUMN photo_url DROP NOT NULL;
           CREATE TABLE IF NOT EXISTS qr_agents (
             code VARCHAR(12) PRIMARY KEY,
             name TEXT NOT NULL,

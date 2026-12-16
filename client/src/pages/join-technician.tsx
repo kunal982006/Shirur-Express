@@ -101,7 +101,6 @@ export default function JoinTechnician() {
     if (!availability) return setError("Full time or part time? / फुल टाइम की पार्ट टाइम?");
     if (availability === "part_time" && (!timeFrom || !timeTo)) return setError("Please enter your timing / वेळ लिहा");
     if (!experience) return setError("Please choose your experience / अनुभव निवडा");
-    if (!photo) return setError("Please add a passport size photo / फोटो जोडा");
 
     setSending(true);
     try {
@@ -120,7 +119,7 @@ export default function JoinTechnician() {
       form.append("timeTo", timeTo);
       form.append("experience", experience);
       form.append("note", note.trim());
-      form.append("photo", await shrinkPhoto(photo), "photo.jpg");
+      if (photo) form.append("photo", await shrinkPhoto(photo), "photo.jpg");
       await api.post("/technician-applications", form);
       setDone(true);
       window.scrollTo({ top: 0 });
@@ -235,7 +234,7 @@ export default function JoinTechnician() {
         </section>
 
         <section className={card}>
-          <label className={label}>Passport size photo <span className={sub}>/ पासपोर्ट फोटो</span></label>
+          <label className={label}>Your photo <span className={sub}>/ तुमचा फोटो (optional)</span></label>
           <label className="flex cursor-pointer items-center gap-3 rounded-2xl border-2 border-dashed border-slate-200 p-3">
             {preview ? (
               <img src={preview} alt="" className="h-20 w-16 rounded-xl object-cover" />
@@ -244,7 +243,7 @@ export default function JoinTechnician() {
             )}
             <span className="text-sm">
               <span className="block font-bold text-primary">{preview ? "Change photo" : "Take or choose a photo"}</span>
-              <span className="text-[12px] text-slate-500">Clear face, plain background / चेहरा स्पष्ट दिसावा</span>
+              <span className="text-[12px] text-slate-500">Any photo where your face is clear / चेहरा दिसेल असा कोणताही फोटो</span>
             </span>
             <input type="file" accept="image/*" className="hidden" onChange={(e) => pickPhoto(e.target.files?.[0])} />
           </label>
