@@ -6,7 +6,7 @@ import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
 import { useCartStore } from "@/hooks/use-cart-store";
 import { useToast } from "@/hooks/use-toast";
-import { ArrowLeft, ShoppingCart, Minus, Plus, Trash2, Loader2, MapPin, AlertCircle, Ban, Clock, CalendarClock, Zap, Tag, X, CheckCircle2, ChevronRight, Gift } from "lucide-react";
+import { ArrowLeft, ShoppingCart, Minus, Plus, Trash2, Loader2, MapPin, AlertCircle, Ban, Clock, CalendarClock, Zap, Tag, X, CheckCircle2, ChevronRight, Gift, Crown, Navigation, Headphones, ShieldCheck } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 // --- NAYE IMPORTS ---
@@ -26,7 +26,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { priceOrder, normalizeCouponCode, SMALL_ORDER_FREE_FROM, type CouponRules } from "@shared/coupons";
 import SmallOrderFeeNudge, { menuPathForCart } from "@/components/SmallOrderFeeNudge";
-import { COINS_FOR_FREE_DELIVERY, coinsEarnedFor, redeemCoinsForDelivery } from "@shared/coins";
+import { COINS_FOR_FREE_DELIVERY, coinsEarnedFor, formatCoins, redeemCoinsForDelivery } from "@shared/coins";
 import { COIN_WALLET_KEY, useCoinWallet } from "@/hooks/use-coins";
 import CoinCheckoutCard from "@/components/coins/CoinCheckoutCard";
 // --- IMPORTS KHATAM ---
@@ -969,6 +969,42 @@ export default function Checkout() {
                 </div>
               )}
             </div>
+
+            {/* Priority customer card: a premium thank-you plus what this order earns for next time */}
+            {/* Hidden while the "add more" nudge already fills the screen on small orders */}
+            {items.length > 0 && !(pricing.smallOrderFee > 0) && (
+              <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-3.5 text-white shadow-lg ring-1 ring-amber-300/30 xshort:hidden">
+                <div aria-hidden className="pointer-events-none absolute -right-8 -top-10 h-28 w-28 rounded-full bg-amber-400/20 blur-2xl" />
+                <div aria-hidden className="pointer-events-none absolute inset-0 animate-[sheen_4.5s_ease-in-out_infinite] bg-gradient-to-r from-transparent via-white/10 to-transparent" />
+                <div className="relative flex items-center gap-3">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-amber-200 via-amber-400 to-amber-600 shadow-md shadow-amber-500/30">
+                    <Crown className="h-5 w-5 text-slate-900" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-amber-300">Priority customer</p>
+                    <p className="truncate text-[15px] font-extrabold leading-tight">
+                      Thank you{user?.username ? `, ${user.username.split(" ")[0]}` : ""} ✨
+                    </p>
+                  </div>
+                  {coinsToEarn > 0 && (
+                    <Link href="/coins" className="shrink-0 rounded-full bg-gradient-to-r from-amber-300 to-yellow-400 px-2.5 py-1 text-right text-slate-900 shadow">
+                      <span className="block text-[13px] font-black leading-none tabular-nums">+{formatCoins(coinsToEarn)}</span>
+                      <span className="block text-[9px] font-bold uppercase tracking-wide">coins</span>
+                    </Link>
+                  )}
+                </div>
+                {coinsToEarn > 0 && (
+                  <p className="relative mt-2 text-xs text-white/75">
+                    This order earns <b className="text-amber-300">{formatCoins(coinsToEarn)} Express Coins</b>. Collect {formatCoins(COINS_FOR_FREE_DELIVERY)} for a <b className="text-white">FREE delivery</b> next time.
+                  </p>
+                )}
+                <div className="relative mt-2.5 grid grid-cols-3 gap-1.5 text-[11px] font-semibold text-white/85">
+                  <span className="flex items-center justify-center gap-1 rounded-lg bg-white/10 py-1.5"><Navigation className="h-3.5 w-3.5 text-amber-300" /> Live tracking</span>
+                  <span className="flex items-center justify-center gap-1 rounded-lg bg-white/10 py-1.5"><ShieldCheck className="h-3.5 w-3.5 text-amber-300" /> Safe packing</span>
+                  <span className="flex items-center justify-center gap-1 rounded-lg bg-white/10 py-1.5"><Headphones className="h-3.5 w-3.5 text-amber-300" /> Local support</span>
+                </div>
+              </div>
+            )}
 
             {/* Offers: coupon ticket */}
             <div>

@@ -501,3 +501,12 @@ html[data-nav="forward"]::view-transition-new(root) {
   50% { transform: rotate(4deg); }
   60% { transform: rotate(0); }
 }
+
+/* Soft light sweep across the checkout priority card */
+@keyframes sheen {
+  0%, 60% { transform: translateX(-120%); }
+  100% { transform: translateX(120%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-\[sheen_4\.5s_ease-in-out_infinite\] { animation: none; }
+}
