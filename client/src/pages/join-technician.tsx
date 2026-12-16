@@ -1,7 +1,7 @@
 // Public form for technicians, electricians and plumbers who want to work with Shirur Express.
 // Share link: https://shirur-express.onrender.com/join-technician
 // Answers: Admin → People → Technician Forms.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Camera, CheckCircle2, Loader2, Wrench, Zap, Droplets } from "lucide-react";
 import api from "@/lib/api";
@@ -59,6 +59,7 @@ export default function JoinTechnician() {
   const [phone, setPhone] = useState("");
   const [area, setArea] = useState("");
   const [roles, setRoles] = useState<Role[]>([]);
+  const photoInputRef = useRef<HTMLInputElement>(null);
   const [skills, setSkills] = useState<string[]>([]);
   const [availability, setAvailability] = useState<"" | "full_time" | "part_time">("");
   const [timeFrom, setTimeFrom] = useState("");
@@ -79,10 +80,11 @@ export default function JoinTechnician() {
   const toggle = <T,>(arr: T[], v: T) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
   const roleLabel = (role: Role) => ROLES.find((r) => r.id === role)!.label;
 
+  // One work type at a time: picking Electrician or Plumber hides the appliance list.
   const toggleRole = (role: Role) => {
-    setRoles((r) => toggle(r, role));
-    // Unticking "technician" drops the appliances picked under it.
-    if (role === "technician" && roles.includes(role)) setSkills([]);
+    const next: Role[] = roles.includes(role) ? [] : [role];
+    setRoles(next);
+    if (!next.includes("technician")) setSkills([]);
   };
 
   const pickPhoto = (file: File | undefined) => {
@@ -236,7 +238,7 @@ export default function JoinTechnician() {
 
         <section className={card}>
           <label className={label}>Your photo <span className={sub}>/ तुमचा फोटो</span></label>
-          <label className="flex cursor-pointer items-center gap-3 rounded-2xl border-2 border-dashed border-slate-200 p-3">
+          <button type="button" onClick={() => photoInputRef.current?.click()} className="flex w-full cursor-pointer text-left items-center gap-3 rounded-2xl border-2 border-dashed border-slate-200 p-3">
             {preview ? (
               <img src={preview} alt="" className="h-20 w-16 rounded-xl object-cover" />
             ) : (
@@ -246,8 +248,10 @@ export default function JoinTechnician() {
               <span className="block font-bold text-primary">{preview ? "Change photo" : "Take or choose a photo"}</span>
               <span className="text-[12px] text-slate-500">Any photo where your face is clear / चेहरा दिसेल असा कोणताही फोटो</span>
             </span>
-            <input type="file" accept="image/*" className="hidden" onChange={(e) => pickPhoto(e.target.files?.[0])} />
-          </label>
+          </button>
+          {/* Visually hidden (not display:none) so in-app browsers like WhatsApp open the picker. */}
+          <input ref={photoInputRef} type="file" accept="image/*" className="sr-only" tabIndex={-1}
+            onChange={(e) => { pickPhoto(e.target.files?.[0]); e.target.value = ""; }} />
         </section>
 
         <section className={card}>
