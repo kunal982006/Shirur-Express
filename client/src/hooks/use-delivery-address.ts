@@ -25,6 +25,8 @@ interface DeliveryAddressState {
   savedAddresses: DeliveryAddress[];
   isSheetOpen: boolean;
   sheetIntent: SheetIntent;
+  skipped: boolean;                         // New customer chose "Skip for now" (asked again at checkout)
+  skipAddress: () => void;
   saveAddress: (address: Omit<DeliveryAddress, 'id'> & { id?: string }) => DeliveryAddress;
   selectAddress: (id: string) => void;
   removeAddress: (id: string) => void;
@@ -43,6 +45,8 @@ export const useDeliveryAddress = create<DeliveryAddressState>()(
       savedAddresses: [],
       isSheetOpen: false,
       sheetIntent: { step: 'choose' },
+      skipped: false,
+      skipAddress: () => set({ skipped: true, isSheetOpen: false }),
       saveAddress: (input) => {
         const saved: DeliveryAddress = { ...input, id: input.id || newId() };
         const others = get().savedAddresses.filter((item) => item.id !== saved.id);
@@ -75,7 +79,7 @@ export const useDeliveryAddress = create<DeliveryAddressState>()(
     {
       name: 'shirur-delivery-address',
       version: 1,
-      partialize: (state) => ({ address: state.address, savedAddresses: state.savedAddresses }),
+      partialize: (state) => ({ address: state.address, savedAddresses: state.savedAddresses, skipped: state.skipped }),
       // v0 kept a single address without an id
       migrate: (persisted: any, version) => {
         if (version === 0 && persisted?.address) {

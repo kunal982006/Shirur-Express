@@ -13,6 +13,9 @@ interface LocationPickerProps {
     mapHeight?: number;
 }
 
+// About 25 km around Shirur, the area we deliver in.
+const SHIRUR_AREA = { north: 19.05, south: 18.6, east: 74.6, west: 74.15 };
+
 declare global {
     interface Window {
         initGoogleMapsCallback?: () => void;
@@ -143,6 +146,8 @@ export function LocationPicker({ onAddressSelect, currentAddress, initialPositio
             {
                 input: value,
                 componentRestrictions: { country: 'in' }, // Restrict to India
+                // Only places around Shirur: a plain "Ganesh Nagar" otherwise matches other cities.
+                locationRestriction: SHIRUR_AREA,
             },
             (results, status) => {
                 if (status === google.maps.places.PlacesServiceStatus.OK && results) {
@@ -370,11 +375,13 @@ export function LocationPicker({ onAddressSelect, currentAddress, initialPositio
                 )}
             </div>
 
-            <p className="text-xs text-muted-foreground">
-                {accuracy !== null && accuracy > 50
-                    ? `Location is approximate (±${accuracy} m). Drag the map or pin to your exact door.`
-                    : "Drag the map or tap to move the pin to your exact door."}
-            </p>
+            {accuracy !== null && accuracy > 50 ? (
+                <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+                    GPS is weak here (±{accuracy} m), so the pin may be wrong. Drag the map until the pin is on your house.
+                </p>
+            ) : (
+                <p className="text-xs text-muted-foreground">Drag the map or tap to move the pin to your exact door.</p>
+            )}
         </div>
     );
 }

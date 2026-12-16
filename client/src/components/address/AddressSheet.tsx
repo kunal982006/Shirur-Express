@@ -14,6 +14,10 @@ import {
   type AddressLabel,
 } from "@/hooks/use-delivery-address";
 import api from "@/lib/api";
+import { calculateDistance } from "@/lib/location";
+
+const SHIRUR = { lat: 18.8285, lng: 74.3734 };
+const MAX_KM_FROM_SHIRUR = 25;
 
 // Pages where a customer browses or orders and therefore needs a delivery address.
 const ADDRESS_REQUIRED_ROUTES = ["/", "/restaurants", "/street-food", "/cake-shop", "/grocery", "/search", "/checkout"];
@@ -36,12 +40,15 @@ type Pin = { formattedAddress: string; lat: number; lng: number };
 export function AddressSheet() {
   const [location] = useLocation();
   const { user } = useAuth();
-  const { address, savedAddresses, isSheetOpen, sheetIntent, saveAddress, selectAddress, removeAddress, closeSheet } = useDeliveryAddress();
+  const { address, savedAddresses, isSheetOpen, sheetIntent, skipped, skipAddress, saveAddress, selectAddress, removeAddress, closeSheet } = useDeliveryAddress();
 
   const isRequiredRoute = ADDRESS_REQUIRED_ROUTES.some((route) =>
     route === "/" ? location === "/" : location === route || location.startsWith(`${route}/`)
   );
-  const mustChoose = !address && isRequiredRoute && user?.role !== "admin";
+  const atCheckout = location === "/checkout";
+  // A new customer may skip and browse first; checkout still needs the address.
+  const mustChoose = !address && isRequiredRoute && user?.role !== "admin" && (!skipped || atCheckout);
+  const canSkip = mustChoose && !atCheckout;
   const open = isSheetOpen || mustChoose;
 
   const [step, setStep] = useState<"choose" | "map">("choose");
@@ -78,8 +85,12 @@ export function AddressSheet() {
     if (user) api.patch("/auth/profile", { address: fullAddress }).catch(() => {});
   };
 
+  // A pin far outside Shirur is almost always a wrong search result or a rough GPS fix.
+  const kmFromShirur = pin ? calculateDistance(pin.lat, pin.lng, SHIRUR.lat, SHIRUR.lng) / 1200 : 0;
+  const pinTooFar = kmFromShirur > MAX_KM_FROM_SHIRUR;
+
   const save = () => {
-    if (!pin || !houseDetails.trim()) return;
+    if (!pin || !houseDetails.trim() || pinTooFar) return;
     const saved = saveAddress({
       ...pin,
       id: editId,
@@ -103,6 +114,7 @@ export function AddressSheet() {
         className={`max-h-[92vh] overflow-y-auto rounded-t-3xl border-0 bg-slate-50 px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3 dark:bg-background ${mustChoose ? "[&>button:last-child]:hidden" : ""}`}
         onInteractOutside={(event) => { if (mustChoose) event.preventDefault(); }}
         onEscapeKeyDown={(event) => { if (mustChoose) event.preventDefault(); }}
+        onOpenAutoFocus={(event) => event.preventDefault()}
       >
         <div className="mx-auto w-full max-w-lg">
           <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-muted-foreground/25" />
@@ -221,6 +233,16 @@ export function AddressSheet() {
                   </div>
                 </div>
               )}
+
+              {canSkip && (
+                <button
+                  type="button"
+                  onClick={skipAddress}
+                  className="mx-auto mt-4 block animate-pop-in rounded-full px-5 py-2 text-sm font-bold text-muted-foreground underline-offset-4 [animation-delay:200ms] hover:underline"
+                >
+                  Skip for now
+                </button>
+              )}
             </div>
           ) : (
             <div key="map" className="animate-pop-in">
@@ -248,9 +270,16 @@ export function AddressSheet() {
               </div>
 
               {pin && (
-                <div className="mt-3 flex items-start gap-2 rounded-xl bg-emerald-50 p-3 text-sm dark:bg-emerald-950/30">
-                  <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
-                  <span>{pin.formattedAddress}</span>
+                <div className={`mt-3 flex items-start gap-2 rounded-xl p-3 text-sm ${pinTooFar ? "bg-red-50 text-red-700 dark:bg-red-950/30" : "bg-emerald-50 dark:bg-emerald-950/30"}`}>
+                  <MapPin className={`mt-0.5 h-4 w-4 shrink-0 ${pinTooFar ? "text-red-600" : "text-emerald-700"}`} />
+                  <span>
+                    {pin.formattedAddress}
+                    {pinTooFar && (
+                      <span className="mt-1 block font-bold">
+                        This pin is {Math.round(kmFromShirur)} km from Shirur. Please move the pin to your house.
+                      </span>
+                    )}
+                  </span>
                 </div>
               )}
 
@@ -277,8 +306,8 @@ export function AddressSheet() {
                     </button>
                   ))}
                 </div>
-                <Button className="h-12 w-full text-base font-bold" disabled={!pin || !houseDetails.trim()} onClick={save}>
-                  {!pin ? "Pick a location on the map" : !houseDetails.trim() ? "Enter house / flat details" : "Save address & continue"}
+                <Button className="h-12 w-full text-base font-bold" disabled={!pin || !houseDetails.trim() || pinTooFar} onClick={save}>
+                  {!pin ? "Pick a location on the map" : pinTooFar ? "Move the pin to your house" : !houseDetails.trim() ? "Enter house / flat details" : "Save address & continue"}
                 </Button>
               </div>
             </div>

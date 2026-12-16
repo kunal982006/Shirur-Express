@@ -6,7 +6,7 @@ import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
 import { useCartStore } from "@/hooks/use-cart-store";
 import { useToast } from "@/hooks/use-toast";
-import { ArrowLeft, ShoppingCart, Minus, Plus, Trash2, Loader2, MapPin, AlertCircle, Ban, Clock, CalendarClock, Zap, Tag, X, CheckCircle2, ChevronRight } from "lucide-react";
+import { ArrowLeft, ShoppingCart, Minus, Plus, Trash2, Loader2, MapPin, AlertCircle, Ban, Clock, CalendarClock, Zap, Tag, X, CheckCircle2, ChevronRight, Gift } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 // --- NAYE IMPORTS ---
@@ -76,6 +76,10 @@ export default function Checkout() {
   const [deliveryMode, setDeliveryMode] = useState<"now" | "scheduled">("now");
   const [selectedSlot, setSelectedSlot] = useState<string>("");
   const [customTime, setCustomTime] = useState<string>("");
+  // "Order for someone else": the receiver's name and number go with the address for the rider.
+  const [forSomeone, setForSomeone] = useState(false);
+  const [receiverName, setReceiverName] = useState("");
+  const [receiverPhone, setReceiverPhone] = useState("");
 
   // Generate time slots from next full hour up to 10 PM
   const generateTimeSlots = () => {
@@ -268,8 +272,14 @@ export default function Checkout() {
       openAddressSheet();
       return;
     }
+    const receiverDigits = receiverPhone.replace(/\D/g, "").slice(-10);
+    if (forSomeone && (!receiverName.trim() || !/^[6-9]\d{9}$/.test(receiverDigits))) {
+      toast({ title: "Receiver details needed", description: "Enter the name and 10-digit mobile number of the person receiving the order.", variant: "destructive" });
+      return;
+    }
     // Readable address for people, plus the exact map pin so admins/riders open the right spot
-    const deliveryAddress = withDeliveryPin(formatFullAddress(savedAddress), savedAddress);
+    const receiverPrefix = forSomeone ? `Deliver to: ${receiverName.trim()} (${receiverDigits}) - ` : "";
+    const deliveryAddress = withDeliveryPin(receiverPrefix + formatFullAddress(savedAddress), savedAddress);
 
     if (!isDeliverable) {
       toast({ title: "Not Deliverable", description: "Sorry, we do not deliver to this location (too far).", variant: "destructive" });
@@ -695,6 +705,42 @@ export default function Checkout() {
               <button type="button" className="flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-white text-sm font-bold text-green-700" onClick={() => openAddressSheet()}>
                 <MapPin className="h-4 w-4" /> Select delivery address
               </button>
+            )}
+
+            {/* Order for someone else (parents, friends): who receives it and their number */}
+            <button
+              type="button"
+              onClick={() => setForSomeone((v) => !v)}
+              className="mt-2 flex w-full items-center gap-2 rounded-xl px-1 py-1 text-left text-[13px] font-bold"
+              aria-pressed={forSomeone}
+            >
+              <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 ${forSomeone ? "border-white bg-white text-green-700" : "border-white/70"}`}>
+                {forSomeone && <CheckCircle2 className="h-3.5 w-3.5" />}
+              </span>
+              <Gift className="h-4 w-4 shrink-0" /> Ordering for someone else?
+            </button>
+            {forSomeone && (
+              <div className="mt-1.5 space-y-1.5">
+                <div className="grid grid-cols-2 gap-1.5">
+                  <input
+                    value={receiverName}
+                    onChange={(e) => setReceiverName(e.target.value)}
+                    placeholder="Their name"
+                    autoComplete="off"
+                    className="h-9 min-w-0 rounded-lg bg-white px-2.5 text-sm text-slate-900 outline-none placeholder:text-slate-400"
+                  />
+                  <input
+                    value={receiverPhone}
+                    onChange={(e) => setReceiverPhone(e.target.value)}
+                    placeholder="Their mobile no."
+                    inputMode="numeric"
+                    maxLength={14}
+                    autoComplete="off"
+                    className="h-9 min-w-0 rounded-lg bg-white px-2.5 text-sm text-slate-900 outline-none placeholder:text-slate-400"
+                  />
+                </div>
+                <p className="text-[11px] font-medium text-white/85">Tap <b>Change</b> above to pick their address. The rider will call them on arrival.</p>
+              </div>
             )}
 
             <div className="mt-2.5 grid grid-cols-2 gap-1 rounded-full bg-black/15 p-1 short:mt-2">
