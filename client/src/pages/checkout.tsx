@@ -31,6 +31,9 @@ import { COIN_WALLET_KEY, useCoinWallet } from "@/hooks/use-coins";
 import CoinCheckoutCard from "@/components/coins/CoinCheckoutCard";
 // --- IMPORTS KHATAM ---
 
+
+// Quick picks / examples for "Ordering for someone else?"
+const RECEIVER_EXAMPLES = ["आई", "बाबा", "ताई", "दादा", "आजी", "आजोबा", "भाऊ", "बहीण", "बायको", "नवरा", "मित्र", "मैत्रीण"];
 // Delivery Address ke liye Schema
 const checkoutSchema = z.object({
   deliveryMode: z.enum(["now", "scheduled"]).default("now"),
@@ -80,6 +83,13 @@ export default function Checkout() {
   const [forSomeone, setForSomeone] = useState(false);
   const [receiverName, setReceiverName] = useState("");
   const [receiverPhone, setReceiverPhone] = useState("");
+  const [exampleIndex, setExampleIndex] = useState(0);
+  // Cycle the example in the empty name box: आई, बाबा, ताई ...
+  useEffect(() => {
+    if (!forSomeone || receiverName) return;
+    const id = window.setInterval(() => setExampleIndex((i) => (i + 1) % RECEIVER_EXAMPLES.length), 1400);
+    return () => window.clearInterval(id);
+  }, [forSomeone, receiverName]);
 
   // Generate time slots from next full hour up to 10 PM
   const generateTimeSlots = () => {
@@ -725,7 +735,7 @@ export default function Checkout() {
                   <input
                     value={receiverName}
                     onChange={(e) => setReceiverName(e.target.value)}
-                    placeholder="Their name"
+                    placeholder={`e.g. ${RECEIVER_EXAMPLES[exampleIndex]}`}
                     autoComplete="off"
                     className="h-9 min-w-0 rounded-lg bg-white px-2.5 text-sm text-slate-900 outline-none placeholder:text-slate-400"
                   />
@@ -738,6 +748,18 @@ export default function Checkout() {
                     autoComplete="off"
                     className="h-9 min-w-0 rounded-lg bg-white px-2.5 text-sm text-slate-900 outline-none placeholder:text-slate-400"
                   />
+                </div>
+                <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  {RECEIVER_EXAMPLES.map((who) => (
+                    <button
+                      key={who}
+                      type="button"
+                      onClick={() => setReceiverName(who)}
+                      className={`h-7 shrink-0 rounded-full px-3 text-xs font-bold transition-colors ${receiverName === who ? "bg-white text-green-700" : "bg-white/20 text-white"}`}
+                    >
+                      {who}
+                    </button>
+                  ))}
                 </div>
                 <p className="text-[11px] font-medium text-white/85">Tap <b>Change</b> above to pick their address. The rider will call them on arrival.</p>
               </div>
