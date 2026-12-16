@@ -101,6 +101,7 @@ export default function JoinTechnician() {
     if (!availability) return setError("Full time or part time? / फुल टाइम की पार्ट टाइम?");
     if (availability === "part_time" && (!timeFrom || !timeTo)) return setError("Please enter your timing / वेळ लिहा");
     if (!experience) return setError("Please choose your experience / अनुभव निवडा");
+    if (!photo) return setError("Please add your photo / तुमचा फोटो जोडा");
 
     setSending(true);
     try {
@@ -119,7 +120,7 @@ export default function JoinTechnician() {
       form.append("timeTo", timeTo);
       form.append("experience", experience);
       form.append("note", note.trim());
-      if (photo) form.append("photo", await shrinkPhoto(photo), "photo.jpg");
+      form.append("photo", await shrinkPhoto(photo), "photo.jpg");
       await api.post("/technician-applications", form);
       setDone(true);
       window.scrollTo({ top: 0 });
@@ -234,7 +235,7 @@ export default function JoinTechnician() {
         </section>
 
         <section className={card}>
-          <label className={label}>Your photo <span className={sub}>/ तुमचा फोटो (optional)</span></label>
+          <label className={label}>Your photo <span className={sub}>/ तुमचा फोटो</span></label>
           <label className="flex cursor-pointer items-center gap-3 rounded-2xl border-2 border-dashed border-slate-200 p-3">
             {preview ? (
               <img src={preview} alt="" className="h-20 w-16 rounded-xl object-cover" />

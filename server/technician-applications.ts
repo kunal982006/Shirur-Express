@@ -41,13 +41,13 @@ export function registerTechnicianApplicationRoutes(app: Express, isAdmin: Reque
     if (!AVAILABILITY.has(availability)) return res.status(400).json({ message: "Please choose full time or part time." });
     if (availability === "part_time" && (!timeFrom || !timeTo)) return res.status(400).json({ message: "Please enter your part-time timing." });
     if (!experience) return res.status(400).json({ message: "Please select your experience." });
-    // Photo is optional: any photo of the technician.
-    if (req.file && (!req.file.mimetype.startsWith("image/") || req.file.size > MAX_PHOTO_BYTES)) {
+    if (!req.file) return res.status(400).json({ message: "Please add your photo (face clearly visible)." });
+    if (!req.file.mimetype.startsWith("image/") || req.file.size > MAX_PHOTO_BYTES) {
       return res.status(400).json({ message: "Photo must be an image under 6 MB." });
     }
 
     try {
-      const photoUrl = req.file ? await uploadToCloudinary(req.file.buffer, "technician-applications") : null;
+      const photoUrl = await uploadToCloudinary(req.file.buffer, "technician-applications");
       const id = randomUUID();
       await pool.query(
         `INSERT INTO technician_applications
