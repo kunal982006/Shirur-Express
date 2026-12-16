@@ -13,6 +13,17 @@ interface LocationPickerProps {
     mapHeight?: number;
 }
 
+// Where to turn location back on, in the customer's own setup.
+function locationSettingsSteps(): string {
+    const ua = navigator.userAgent;
+    const isIos = /iPhone|iPad|iPod/.test(ua);
+    const isIosApp = isIos && !!(window as any).Capacitor?.isNativePlatform?.();
+    if (isIosApp) return "iPhone Settings → Shirur Express → Location → While Using the App.";
+    if (isIos) return "iPhone Settings → Privacy & Security → Location Services → Safari Websites → While Using the App. Then reload this page.";
+    if ((window as any).AndroidApp) return "Phone Settings → Apps → Shirur Express → Permissions → Location → Allow.";
+    return "tap the lock icon next to the website address, allow Location, then reload the page.";
+}
+
 // About 25 km around Shirur, the area we deliver in.
 const SHIRUR_AREA = { north: 19.05, south: 18.6, east: 74.6, west: 74.15 };
 
@@ -31,6 +42,7 @@ export function LocationPicker({ onAddressSelect, currentAddress, initialPositio
     const [mapLoaded, setMapLoaded] = useState(false);
     const [accuracy, setAccuracy] = useState<number | null>(null);
     const [pinPlaced, setPinPlaced] = useState(!!initialPosition);
+    const [locHelp, setLocHelp] = useState<null | "denied" | "unavailable">(null);
 
     const mapRef = useRef<google.maps.Map | null>(null);
     const markerRef = useRef<google.maps.Marker | null>(null);
@@ -183,6 +195,7 @@ export function LocationPicker({ onAddressSelect, currentAddress, initialPositio
                     userPlacedPinRef.current = true;
                     setAccuracy(null);
                     setPinPlaced(true);
+                    setLocHelp(null);
                     geocodeSeqRef.current++; // drop any pending reverse-geocode result
 
                     mapRef.current?.setCenter({ lat, lng });
@@ -257,13 +270,16 @@ export function LocationPicker({ onAddressSelect, currentAddress, initialPositio
         userPlacedPinRef.current = true;
         setAccuracy(null);
         setPinPlaced(true);
+        setLocHelp(null);
         updateMarker(lat, lng);
         fetchAddress(lat, lng);
     }, [updateMarker, fetchAddress]);
 
-    // Get current location, refining the pin as more accurate GPS fixes arrive
+    // Get current location, refining the pin as more accurate GPS fixes arrive.
+    // Problems are shown as a short help note under the map, never as a red error.
     const handleCurrentLocation = useCallback(() => {
         userPlacedPinRef.current = false; // customer asked for GPS: let it place the pin
+        setLocHelp(null);
         setIsLoadingAddress(true);
 
         const showPosition = (position: GeolocationPosition) => {
@@ -271,6 +287,7 @@ export function LocationPicker({ onAddressSelect, currentAddress, initialPositio
             const lat = position.coords.latitude;
             const lng = position.coords.longitude;
             setAccuracy(Math.round(position.coords.accuracy));
+            setPinPlaced(true);
             mapRef.current?.setCenter({ lat, lng });
             mapRef.current?.setZoom(18);
             updateMarker(lat, lng);
@@ -284,16 +301,9 @@ export function LocationPicker({ onAddressSelect, currentAddress, initialPositio
             .catch((error: GeolocationPositionError | Error) => {
                 setIsLoadingAddress(false);
                 if (userPlacedPinRef.current) return;
-                let msg = "Could not fetch location. Please search or tap on the map.";
-                if ("code" in error && error.code === 1) msg = "Location permission denied. Please allow location access.";
-                if (!navigator.geolocation) msg = "Geolocation not supported";
-                toast({
-                    title: "Error",
-                    description: msg,
-                    variant: "destructive"
-                });
+                setLocHelp(!navigator.geolocation ? "unavailable" : "code" in error && error.code === 1 ? "denied" : "unavailable");
             });
-    }, [updateMarker, fetchAddress, toast]);
+    }, [updateMarker, fetchAddress]);
 
     // Show the saved pin, or locate the user straight away when asked to
     useEffect(() => {
@@ -379,7 +389,22 @@ export function LocationPicker({ onAddressSelect, currentAddress, initialPositio
                 )}
             </div>
 
-            {accuracy !== null && accuracy > 50 ? (
+            {locHelp && !pinPlaced ? (
+                <div className="rounded-lg bg-amber-50 px-3 py-2.5 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+                    {locHelp === "denied" ? (
+                        <>
+                            <p className="font-bold">Location is turned off for Shirur Express</p>
+                            <p className="mt-1">To turn it on: {locationSettingsSteps()}</p>
+                            <p className="mt-1">Or simply search your area above, or tap your house on the map.</p>
+                        </>
+                    ) : (
+                        <>
+                            <p className="font-bold">Couldn't find your location right now</p>
+                            <p className="mt-1">Please check that phone GPS / Location is on, then tap "Use Current Location" again. Or search your area above.</p>
+                        </>
+                    )}
+                </div>
+            ) : accuracy !== null && accuracy > 50 ? (
                 <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
                     GPS is weak here (±{accuracy} m), so the pin may be wrong. Drag the map until the pin is on your house.
                 </p>
