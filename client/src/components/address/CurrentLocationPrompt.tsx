@@ -22,7 +22,7 @@ export function CurrentLocationPrompt() {
   const checked = useRef(false);
 
   useEffect(() => {
-    if (!address || checked.current) return;
+    if (!address || address.manual || checked.current) return;
     checked.current = true;
 
     (async () => {

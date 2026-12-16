@@ -291,7 +291,10 @@ export default function Checkout() {
     }
     // Readable address for people, plus the exact map pin so admins/riders open the right spot
     const receiverPrefix = forSomeone ? `Deliver to: ${receiverName.trim()} (${receiverDigits}) - ` : "";
-    const deliveryAddress = withDeliveryPin(receiverPrefix + formatFullAddress(savedAddress), savedAddress);
+    // A hand-typed address has no real pin: send the text only, so nobody follows a fake map point.
+    const deliveryAddress = savedAddress.manual
+      ? receiverPrefix + formatFullAddress(savedAddress)
+      : withDeliveryPin(receiverPrefix + formatFullAddress(savedAddress), savedAddress);
 
     if (!isDeliverable) {
       toast({ title: "Not Deliverable", description: "Sorry, we do not deliver to this location (too far).", variant: "destructive" });
@@ -705,7 +708,7 @@ export default function Checkout() {
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/20"><MapPin className="h-5 w-5" /></span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[15px] font-bold">{savedAddress.label} · {shortAddress(savedAddress)}</p>
-                  {deliveryEstimate && (
+                  {deliveryEstimate && !savedAddress.manual && (
                     <p className="truncate text-xs font-medium text-white/85">{formatDistance(deliveryEstimate.distanceKm)} away</p>
                   )}
                 </div>
@@ -921,7 +924,7 @@ export default function Checkout() {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">
-                    Delivery fee{distanceInMeters !== null && <span className="ml-1 text-xs">({distanceInKm.toFixed(1)} km)</span>}
+                    Delivery fee{distanceInMeters !== null && !savedAddress?.manual && <span className="ml-1 text-xs">({distanceInKm.toFixed(1)} km)</span>}
                   </span>
                   {pricing.deliveryDiscount > 0 ? (
                     <span>

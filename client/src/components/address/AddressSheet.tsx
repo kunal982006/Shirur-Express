@@ -53,7 +53,8 @@ export function AddressSheet() {
   // Picking someone else's address ("Ordering for someone else"): never use this phone's GPS.
   const forName = isSheetOpen ? sheetIntent.forName : undefined;
 
-  const [step, setStep] = useState<"choose" | "map">("choose");
+  const [step, setStep] = useState<"choose" | "map" | "manual">("choose");
+  const [area, setArea] = useState("");
   const [autoLocate, setAutoLocate] = useState(false);
   const [editId, setEditId] = useState<string | undefined>();
   const [pin, setPin] = useState<Pin | null>(null);
@@ -61,8 +62,35 @@ export function AddressSheet() {
   const [landmark, setLandmark] = useState("");
   const [label, setLabel] = useState<AddressLabel>("Home");
 
+  // Someone else's address is typed by hand: a pin dropped by guess sends the rider to the wrong place.
+  const startManual = (id?: string) => {
+    const existing = id ? savedAddresses.find((item) => item.id === id) : undefined;
+    setEditId(existing?.id);
+    setHouseDetails(existing?.houseDetails || "");
+    setArea(existing ? existing.formattedAddress.replace(/,\s*Shirur$/i, "") : "");
+    setLandmark(existing?.landmark || "");
+    setStep("manual");
+  };
+
+  const saveManual = () => {
+    if (!houseDetails.trim() || !area.trim()) return;
+    const typedArea = area.trim();
+    const saved = saveAddress({
+      id: editId,
+      label: "Other",
+      houseDetails: houseDetails.trim(),
+      landmark: landmark.trim() || undefined,
+      formattedAddress: /shirur/i.test(typedArea) ? typedArea : `${typedArea}, Shirur`,
+      lat: SHIRUR.lat,
+      lng: SHIRUR.lng,
+      manual: true,
+    });
+    syncProfile(formatFullAddress(saved));
+  };
+
   const startMap = ({ locate = false, startPin = null as Pin | null, id = undefined as string | undefined } = {}) => {
     const existing = id ? savedAddresses.find((item) => item.id === id) : undefined;
+    if (existing?.manual) { startManual(existing.id); return; }
     setEditId(existing?.id);
     // A new address starts from the customer's GPS location; they only adjust the pin if needed.
     setAutoLocate(!forName && (locate || (!startPin && !existing)));
@@ -148,7 +176,7 @@ export function AddressSheet() {
                   {forName ? `Where should we deliver for ${forName}?` : mustChoose ? "Where should we deliver?" : "Select delivery location"}
                 </SheetTitle>
                 <SheetDescription className="animate-pop-in [animation-delay:60ms]">
-                  {forName ? `Search ${forName}'s area and put the pin on their house.` : "Choose a saved address or use your current location."}
+                  {forName ? `Type ${forName}'s full address, or pick a saved one.` : "Choose a saved address or use your current location."}
                 </SheetDescription>
               </SheetHeader>
 
@@ -172,7 +200,7 @@ export function AddressSheet() {
                 </>)}
                 <button
                   type="button"
-                  onClick={() => startMap()}
+                  onClick={() => (forName ? startManual() : startMap())}
                   className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-muted/60 active:bg-muted"
                 >
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted">
@@ -180,7 +208,7 @@ export function AddressSheet() {
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block font-bold text-emerald-700 dark:text-emerald-400">{forName ? `Add ${forName}'s address` : "Add new address"}</span>
-                    <span className="block text-xs text-muted-foreground">Search area or pick on map</span>
+                    <span className="block text-xs text-muted-foreground">{forName ? "Type their full address" : "Search area or pick on map"}</span>
                   </span>
                   <ChevronRight className="h-5 w-5 text-muted-foreground" />
                 </button>
@@ -249,6 +277,28 @@ export function AddressSheet() {
                   Skip for now
                 </button>
               )}
+            </div>
+          ) : step === "manual" ? (
+            <div key="manual" className="animate-pop-in">
+              <SheetHeader className="text-left">
+                <div className="flex items-center gap-2">
+                  <Button variant="ghost" size="icon" className="-ml-2 h-8 w-8" onClick={() => setStep("choose")} aria-label="Back">
+                    <ArrowLeft className="h-5 w-5" />
+                  </Button>
+                  <SheetTitle className="text-lg font-extrabold">
+                    {forName && forName !== "them" ? `${forName}'s address` : "Their address"}
+                  </SheetTitle>
+                </div>
+                <SheetDescription className="text-left">Write the full address so the rider can find the house. The rider will call them if needed.</SheetDescription>
+              </SheetHeader>
+              <div className="mt-4 space-y-3">
+                <Input placeholder="House / Flat no., Building / Society *" value={houseDetails} onChange={(event) => setHouseDetails(event.target.value)} />
+                <Input placeholder="Area / Road, e.g. Ramling Road, Shirur *" value={area} onChange={(event) => setArea(event.target.value)} />
+                <Input placeholder="Nearby landmark, e.g. near Ganpati temple" value={landmark} onChange={(event) => setLandmark(event.target.value)} />
+                <Button className="h-12 w-full text-base font-bold" disabled={!houseDetails.trim() || !area.trim()} onClick={saveManual}>
+                  {!houseDetails.trim() ? "Enter house / flat details" : !area.trim() ? "Enter area / road" : "Save address & continue"}
+                </Button>
+              </div>
             </div>
           ) : (
             <div key="map" className="animate-pop-in">

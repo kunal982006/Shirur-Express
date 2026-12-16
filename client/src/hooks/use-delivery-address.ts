@@ -11,6 +11,9 @@ export interface DeliveryAddress extends Coordinates {
   houseDetails: string;      // House / flat no., floor, building
   landmark?: string;
   formattedAddress: string;  // Address resolved from the map pin
+  // Typed by hand for someone else (no map pin): lat/lng are only Shirur's centre for
+  // the fee estimate, so the order carries no pin and the rider uses the text + a call.
+  manual?: boolean;
 }
 
 // What the address sheet should show when it opens.
