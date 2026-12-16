@@ -81,6 +81,8 @@ export default function Checkout() {
   const [customTime, setCustomTime] = useState<string>("");
   // "Order for someone else": the receiver's name and number go with the address for the rider.
   const [forSomeone, setForSomeone] = useState(false);
+  // The option appears only after the customer taps "Change" on the address.
+  const [addressChangeTapped, setAddressChangeTapped] = useState(false);
   const [receiverName, setReceiverName] = useState("");
   const [receiverPhone, setReceiverPhone] = useState("");
   const [exampleIndex, setExampleIndex] = useState(0);
@@ -707,7 +709,7 @@ export default function Checkout() {
                     <p className="truncate text-xs font-medium text-white/85">{formatDistance(deliveryEstimate.distanceKm)} away</p>
                   )}
                 </div>
-                <button type="button" className="shrink-0 rounded-full bg-white/20 px-3 py-1.5 text-xs font-bold hover:bg-white/30" onClick={() => openAddressSheet()}>
+                <button type="button" className="shrink-0 rounded-full bg-white/20 px-3 py-1.5 text-xs font-bold hover:bg-white/30" onClick={() => { setAddressChangeTapped(true); openAddressSheet(); }}>
                   Change
                 </button>
               </div>
@@ -718,6 +720,7 @@ export default function Checkout() {
             )}
 
             {/* Order for someone else (parents, friends): who receives it and their number */}
+            {addressChangeTapped && (<>
             <button
               type="button"
               onClick={() => setForSomeone((v) => !v)}
@@ -761,9 +764,10 @@ export default function Checkout() {
                     </button>
                   ))}
                 </div>
-                <p className="text-[11px] font-medium text-white/85">Tap <b>Change</b> above to pick their address. The rider will call them on arrival.</p>
+                <p className="text-[11px] font-medium text-white/85">Use <b>Change</b> above to pick their address. The rider will call them on arrival.</p>
               </div>
             )}
+            </>)}
 
             <div className="mt-2.5 grid grid-cols-2 gap-1 rounded-full bg-black/15 p-1 short:mt-2">
               <button
