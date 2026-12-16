@@ -10,7 +10,8 @@
 		]
 	},
 	"packageClassList": [
-		"PushNotificationsPlugin"
+		"PushNotificationsPlugin",
+		"GeolocationPlugin"
 	],
 	"plugins": {
 		"PushNotifications": {

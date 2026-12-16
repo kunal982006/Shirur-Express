@@ -64,10 +64,35 @@ export function pickBestAddress(results: google.maps.GeocoderResult[]): string {
 
 // Phones report a rough network fix first and a precise GPS fix a few seconds
 // later. Watch briefly and keep the most accurate reading instead of the first one.
+// iPhone app builds that include the native Geolocation plugin ask iOS directly.
+// The web view's own location prompt is skipped then: once refused it keeps saying
+// "denied" even after the customer allows location in iPhone Settings.
+function nativeGeolocation(): any | null {
+  const cap = (window as any).Capacitor;
+  if (!cap?.isNativePlatform?.() || !cap.isPluginAvailable?.("Geolocation")) return null;
+  return cap.Plugins?.Geolocation ?? null;
+}
+
+async function getNativePosition(plugin: any, maxWaitMs: number): Promise<GeolocationPosition> {
+  const denied = () => Object.assign(new Error("Location permission denied"), { code: 1 });
+  let status = await plugin.checkPermissions().catch(() => null);
+  if (status?.location !== "granted") status = await plugin.requestPermissions({ permissions: ["location"] }).catch(() => null);
+  if (status?.location !== "granted") throw denied();
+  const position = await plugin.getCurrentPosition({ enableHighAccuracy: true, timeout: maxWaitMs, maximumAge: 0 });
+  return position as GeolocationPosition;
+}
+
 export function getAccuratePosition(
   onUpdate?: (position: GeolocationPosition) => void,
   { targetAccuracy = 25, maxWaitMs = 8000 } = {}
 ): Promise<GeolocationPosition> {
+  const plugin = nativeGeolocation();
+  if (plugin) {
+    return getNativePosition(plugin, maxWaitMs).then((position) => {
+      onUpdate?.(position);
+      return position;
+    });
+  }
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) {
       reject(new Error("Geolocation not supported"));

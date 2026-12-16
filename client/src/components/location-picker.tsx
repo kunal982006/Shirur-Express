@@ -13,16 +13,15 @@ interface LocationPickerProps {
     mapHeight?: number;
 }
 
-// "Turn on location": the phone only shows its permission popup again where it allows it.
-// iPhone app: open our page in iPhone Settings. Android app: ask again (popup), or open app
-// settings on app versions that support it. Browsers: ask again.
-function openLocationSettings(retry: () => void) {
+// "Turn on location": first ask again (the phone shows its popup where it still may).
+// If that is refused again, open the place where the customer can allow it:
+// iPhone app -> its page in iPhone Settings, Android app (newer versions) -> app settings.
+function openLocationSettings(): boolean {
     const w = window as any;
     const isIosApp = /iPhone|iPad|iPod/.test(navigator.userAgent) && !!w.Capacitor?.isNativePlatform?.();
-    if (isIosApp) { window.location.href = "app-settings:"; return; }
-    if (w.AndroidApp?.openAppSettings && w.__locationAskedOnce) { w.AndroidApp.openAppSettings(); return; }
-    w.__locationAskedOnce = true;
-    retry();
+    if (isIosApp) { window.location.href = "app-settings:"; return true; }
+    if (w.AndroidApp?.openAppSettings) { w.AndroidApp.openAppSettings(); return true; }
+    return false;
 }
 
 // About 25 km around Shirur, the area we deliver in.
@@ -44,6 +43,7 @@ export function LocationPicker({ onAddressSelect, currentAddress, initialPositio
     const [accuracy, setAccuracy] = useState<number | null>(null);
     const [pinPlaced, setPinPlaced] = useState(!!initialPosition);
     const [locHelp, setLocHelp] = useState<null | "denied" | "unavailable">(null);
+    const deniedTriesRef = useRef(0); // refusals in a row; after two, the button opens settings
 
     const mapRef = useRef<google.maps.Map | null>(null);
     const markerRef = useRef<google.maps.Marker | null>(null);
@@ -296,15 +296,26 @@ export function LocationPicker({ onAddressSelect, currentAddress, initialPositio
 
         getAccuratePosition(showPosition)
             .then((position) => {
+                deniedTriesRef.current = 0;
                 if (userPlacedPinRef.current) return;
                 fetchAddress(position.coords.latitude, position.coords.longitude);
             })
             .catch((error: GeolocationPositionError | Error) => {
                 setIsLoadingAddress(false);
                 if (userPlacedPinRef.current) return;
-                setLocHelp(!navigator.geolocation ? "unavailable" : "code" in error && error.code === 1 ? "denied" : "unavailable");
+                const denied = "code" in error && error.code === 1;
+                deniedTriesRef.current = denied ? deniedTriesRef.current + 1 : 0;
+                setLocHelp(denied ? "denied" : "unavailable");
             });
     }, [updateMarker, fetchAddress]);
+
+    // Back from phone Settings (or another app) with location still missing: try again by itself.
+    useEffect(() => {
+        if (!locHelp) return;
+        const onVisible = () => { if (document.visibilityState === "visible") handleCurrentLocation(); };
+        document.addEventListener("visibilitychange", onVisible);
+        return () => document.removeEventListener("visibilitychange", onVisible);
+    }, [locHelp, handleCurrentLocation]);
 
     // Show the saved pin, or locate the user straight away when asked to
     useEffect(() => {
@@ -395,7 +406,10 @@ export function LocationPicker({ onAddressSelect, currentAddress, initialPositio
                     <p className="font-bold">{locHelp === "denied" ? "Location is off" : "Couldn't find your location"}</p>
                     <button
                         type="button"
-                        onClick={() => (locHelp === "denied" ? openLocationSettings(handleCurrentLocation) : handleCurrentLocation())}
+                        onClick={() => {
+                            if (locHelp === "denied" && deniedTriesRef.current >= 2 && openLocationSettings()) return;
+                            handleCurrentLocation();
+                        }}
                         className="mt-2 flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-amber-500 text-sm font-bold text-white active:scale-[0.98]"
                     >
                         <MapPin className="h-4 w-4" /> Turn on location
