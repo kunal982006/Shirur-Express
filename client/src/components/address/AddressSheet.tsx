@@ -50,6 +50,8 @@ export function AddressSheet() {
   const mustChoose = !address && isRequiredRoute && user?.role !== "admin" && (!skipped || atCheckout);
   const canSkip = mustChoose && !atCheckout;
   const open = isSheetOpen || mustChoose;
+  // Picking someone else's address ("Ordering for someone else"): never use this phone's GPS.
+  const forName = isSheetOpen ? sheetIntent.forName : undefined;
 
   const [step, setStep] = useState<"choose" | "map">("choose");
   const [autoLocate, setAutoLocate] = useState(false);
@@ -63,11 +65,11 @@ export function AddressSheet() {
     const existing = id ? savedAddresses.find((item) => item.id === id) : undefined;
     setEditId(existing?.id);
     // A new address starts from the customer's GPS location; they only adjust the pin if needed.
-    setAutoLocate(locate || (!startPin && !existing));
+    setAutoLocate(!forName && (locate || (!startPin && !existing)));
     setPin(startPin ?? (existing ? { formattedAddress: existing.formattedAddress, lat: existing.lat, lng: existing.lng } : null));
     setHouseDetails(existing?.houseDetails || "");
     setLandmark(existing?.landmark || "");
-    setLabel(existing?.label || (savedAddresses.some((item) => item.label === "Home") ? "Other" : "Home"));
+    setLabel(existing?.label || (forName || savedAddresses.some((item) => item.label === "Home") ? "Other" : "Home"));
     setStep("map");
   };
 
@@ -143,14 +145,15 @@ export function AddressSheet() {
 
               <SheetHeader className="text-center sm:text-center">
                 <SheetTitle className="animate-pop-in text-xl font-extrabold">
-                  {mustChoose ? "Where should we deliver?" : "Select delivery location"}
+                  {forName ? `Where should we deliver for ${forName}?` : mustChoose ? "Where should we deliver?" : "Select delivery location"}
                 </SheetTitle>
                 <SheetDescription className="animate-pop-in [animation-delay:60ms]">
-                  Choose a saved address or use your current location.
+                  {forName ? `Search ${forName}'s area and put the pin on their house.` : "Choose a saved address or use your current location."}
                 </SheetDescription>
               </SheetHeader>
 
               <div className="mt-4 animate-pop-in overflow-hidden rounded-2xl border bg-background shadow-sm [animation-delay:120ms]">
+                {!forName && (<>
                 <button
                   type="button"
                   onClick={() => startMap({ locate: true })}
@@ -166,6 +169,7 @@ export function AddressSheet() {
                   <ChevronRight className="h-5 w-5 text-muted-foreground" />
                 </button>
                 <div className="mx-4 border-t" />
+                </>)}
                 <button
                   type="button"
                   onClick={() => startMap()}
@@ -175,7 +179,7 @@ export function AddressSheet() {
                     <Plus className="h-5 w-5 text-emerald-700 dark:text-emerald-400" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block font-bold text-emerald-700 dark:text-emerald-400">Add new address</span>
+                    <span className="block font-bold text-emerald-700 dark:text-emerald-400">{forName ? `Add ${forName}'s address` : "Add new address"}</span>
                     <span className="block text-xs text-muted-foreground">Search area or pick on map</span>
                   </span>
                   <ChevronRight className="h-5 w-5 text-muted-foreground" />
@@ -256,7 +260,7 @@ export function AddressSheet() {
                     </Button>
                   )}
                   <SheetTitle className="text-lg font-extrabold">
-                    {editId ? "Edit address" : "Confirm delivery location"}
+                    {editId ? "Edit address" : forName ? `${forName}'s location` : "Confirm delivery location"}
                   </SheetTitle>
                 </div>
               </SheetHeader>

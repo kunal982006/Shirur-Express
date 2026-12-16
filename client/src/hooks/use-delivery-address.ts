@@ -14,9 +14,10 @@ export interface DeliveryAddress extends Coordinates {
 }
 
 // What the address sheet should show when it opens.
+// forName: the customer is picking the address of someone else (e.g. "Mom"), so their own GPS is not used.
 export type SheetIntent =
-  | { step: 'choose' }
-  | { step: 'map'; locate?: boolean; pin?: { formattedAddress: string; lat: number; lng: number }; editId?: string };
+  | { step: 'choose'; forName?: string }
+  | { step: 'map'; locate?: boolean; pin?: { formattedAddress: string; lat: number; lng: number }; editId?: string; forName?: string };
 
 const MAX_SAVED_ADDRESSES = 5;
 

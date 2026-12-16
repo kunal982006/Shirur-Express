@@ -33,7 +33,7 @@ import CoinCheckoutCard from "@/components/coins/CoinCheckoutCard";
 
 
 // Quick picks / examples for "Ordering for someone else?"
-const RECEIVER_EXAMPLES = ["आई", "बाबा", "ताई", "दादा", "आजी", "आजोबा", "भाऊ", "बहीण", "बायको", "नवरा", "मित्र", "मैत्रीण"];
+const RECEIVER_EXAMPLES = ["Mom", "Dad", "Sister", "Brother", "Grandma", "Grandpa", "Wife", "Husband", "Son", "Daughter", "Friend"];
 // Delivery Address ke liye Schema
 const checkoutSchema = z.object({
   deliveryMode: z.enum(["now", "scheduled"]).default("now"),
@@ -764,7 +764,14 @@ export default function Checkout() {
                     </button>
                   ))}
                 </div>
-                <p className="text-[11px] font-medium text-white/85">Use <b>Change</b> above to pick their address. The rider will call them on arrival.</p>
+                <button
+                  type="button"
+                  onClick={() => openAddressSheet({ step: "choose", forName: receiverName.trim() || "them" })}
+                  className="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-white text-sm font-bold text-green-700 active:scale-[0.98]"
+                >
+                  <MapPin className="h-4 w-4" /> Choose {receiverName.trim() ? `${receiverName.trim()}'s` : "their"} address
+                </button>
+                <p className="text-[11px] font-medium text-white/85">The rider will call them on arrival.</p>
               </div>
             )}
             </>)}
