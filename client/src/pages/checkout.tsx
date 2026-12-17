@@ -29,6 +29,7 @@ import SmallOrderFeeNudge, { menuPathForCart } from "@/components/SmallOrderFeeN
 import { COINS_FOR_FREE_DELIVERY, coinsEarnedFor, redeemCoinsForDelivery } from "@shared/coins";
 import { COIN_WALLET_KEY, useCoinWallet } from "@/hooks/use-coins";
 import CoinCheckoutCard from "@/components/coins/CoinCheckoutCard";
+import CheckoutPromo from "@/components/CheckoutPromo";
 // --- IMPORTS KHATAM ---
 
 
@@ -981,6 +982,9 @@ export default function Checkout() {
                 </div>
               )}
             </div>
+
+            {/* Shirur Express's own services in the free space (bigger orders, no "add more" nudge) */}
+            {items.length > 0 && !(pricing.smallOrderFee > 0) && <CheckoutPromo className="xshort:hidden" />}
 
             {/* Offers: coupon ticket */}
             <div>
