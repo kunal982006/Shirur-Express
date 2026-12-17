@@ -27,6 +27,14 @@ type Point = { x: number; y: number };
 const HIDDEN_ON = ["/checkout", "/login", "/signup", "/admin", "/provider", "/rider", "/runner", "/delivery-partner", "/billing", "/menu/", "/pay/", "/print"];
 const GOLD = ["#fde047", "#facc15", "#f59e0b", "#fbbf24", "#fff7c2", "#d97706"];
 
+const CLAIMED_KEY = "coins-claimed-ids";
+function readClaimed(): Set<string> {
+  try { return new Set(JSON.parse(localStorage.getItem(CLAIMED_KEY) || "[]")); } catch { return new Set(); }
+}
+function saveClaimed(ids: Set<string>) {
+  try { localStorage.setItem(CLAIMED_KEY, JSON.stringify(Array.from(ids).slice(-50))); } catch { /* storage unavailable */ }
+}
+
 const reducedMotion = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 export default function CoinClaimPopup() {
@@ -43,12 +51,15 @@ export default function CoinClaimPopup() {
   const [hudValue, setHudValue] = useState(0);
   const [unlocked, setUnlocked] = useState(false);
   const dismissed = useRef(new Set<string>()); // "Later": not again until the app is reopened
+  // Claimed coins never show again, even if a wallet refresh that started before the
+  // claim reached the server still lists them (that showed the popup twice).
+  const claimed = useRef(readClaimed());
   const landed = useRef(0);
   const bigCoinRef = useRef<HTMLDivElement>(null);
   const hudCoinRef = useRef<HTMLSpanElement>(null);
   const hudControls = useAnimationControls();
 
-  const pending = (wallet?.unclaimed ?? []).filter((e) => !dismissed.current.has(e.id));
+  const pending = (wallet?.unclaimed ?? []).filter((e) => !dismissed.current.has(e.id) && !claimed.current.has(e.id));
   const pendingKey = pending.map((e) => e.id).join(",");
   const blocked = HIDDEN_ON.some((p) => location.startsWith(p));
 
@@ -136,7 +147,9 @@ export default function CoinClaimPopup() {
     unlockCoinSound();
     playCoinWhoosh();
     haptic("tap");
-    claim.mutate(batch.ids); // If this fails the coins still count; the popup just shows again later.
+    batch.ids.forEach((id) => claimed.current.add(id));
+    saveClaimed(claimed.current);
+    claim.mutate(batch.ids); // If this fails the coins still count on the server.
     if (reducedMotion()) {
       finish();
       return;

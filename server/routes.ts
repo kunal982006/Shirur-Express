@@ -3813,15 +3813,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // pending / paid: just placed, so the 20-minute countdown shows from the start.
       const active = ['pending', 'paid', 'accepted', 'preparing', 'ready_for_pickup', 'assigned', 'arrived_at_pickup', 'out_for_delivery'];
       const since = new Date(Date.now() - 24 * 60 * 60 * 1000); // ignore stale orders that never got closed
-      const result: any[] = [];
-      for (const type of commerceOrderTypes) {
+      // All order types and their shops are looked up at the same time (the bar waits on this).
+      const perType = await Promise.all(commerceOrderTypes.map(async (type) => {
         const t = commerceOrderTables[type];
         const rows: any[] = await db.select().from(t)
           .where(and(eq(t.userId, userId), inArray(t.status, active), gte(t.createdAt, since)))
           .orderBy(desc(t.createdAt));
-        for (const o of rows) {
+        return Promise.all(rows.map(async (o) => {
           const provider = o.providerId ? await storage.getServiceProvider(o.providerId) : null;
-          result.push({
+          return {
             id: o.id,
             orderType: type,
             status: o.status,
@@ -3831,9 +3831,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
             readyAt: o.readyAt ?? null,
             etaMinutes: await arrivalMinutesForOrder(o).catch(() => null),
             serverNow: Date.now(), // lets the app correct for a phone clock that is off
-          });
-        }
-      }
+          };
+        }));
+      }));
+      const result: any[] = perType.flat();
       result.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
       res.json(result);
     } catch (error: any) {

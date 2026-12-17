@@ -29,6 +29,30 @@ const HIDDEN_PREFIXES = [
   "/restaurants/", // restaurant pages have their own floating menu button
 ];
 
+// The last active orders are kept on this phone so the bar shows the moment the app opens,
+// instead of waiting for the server. Only recent orders, and only for the same account.
+const SAVED_KEY = "se_active_orders_v1";
+const SAVED_MAX_AGE_MS = 3 * 60 * 60 * 1000;
+
+function readActiveOrders(userId?: string): ActiveOrder[] | undefined {
+  if (!userId) return undefined;
+  try {
+    const saved = JSON.parse(localStorage.getItem(SAVED_KEY) || "null");
+    if (!saved || saved.userId !== userId || Date.now() - saved.savedAt > SAVED_MAX_AGE_MS) return undefined;
+    // serverNow is dropped: it was the server clock at save time, not now.
+    return (saved.orders as ActiveOrder[])
+      .filter((o) => Date.now() - new Date(o.createdAt).getTime() < SAVED_MAX_AGE_MS)
+      .map((o) => ({ ...o, serverNow: undefined }));
+  } catch {
+    return undefined;
+  }
+}
+
+function saveActiveOrders(userId: string | undefined, orders: ActiveOrder[]) {
+  if (!userId) return;
+  try { localStorage.setItem(SAVED_KEY, JSON.stringify({ userId, savedAt: Date.now(), orders })); } catch { /* storage unavailable */ }
+}
+
 function describe(o: ActiveOrder, countdown: Countdown | null) {
   // 20-minute delivery: the countdown is the headline, like Blinkit / Zomato.
   if (countdown) {
@@ -67,8 +91,14 @@ export function ActiveOrderBar() {
 
   const { data } = useQuery<ActiveOrder[]>({
     queryKey: ["/api/customer/active-orders"],
-    queryFn: () => api.get("/customer/active-orders").then((r) => r.data),
+    queryFn: () => api.get("/customer/active-orders").then((r) => {
+      saveActiveOrders(user?.id, r.data);
+      return r.data;
+    }),
     enabled: !!user?.id,
+    // Reopening the app: show the order saved on this phone straight away, then refresh.
+    initialData: () => readActiveOrders(user?.id),
+    initialDataUpdatedAt: 0,
     // Status changes arrive instantly over the live stream; this keeps the arrival time fresh.
     refetchInterval: 30000,
     refetchOnWindowFocus: true,

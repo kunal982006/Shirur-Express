@@ -441,6 +441,7 @@ export default function Checkout() {
         });
         clearCart();
         queryClient.invalidateQueries({ queryKey: COIN_WALLET_KEY }); // the claim-coins popup picks up this order
+        queryClient.invalidateQueries({ queryKey: ["/api/customer/active-orders"] }); // live order bar shows at once
         const orderTypeQuery = isStreetFood || isRestaurant ? 'orders' : 'grocery';
         setLocation(`/order-success?type=${orderTypeQuery}&orderId=${databaseOrderId}&payment=cod`, { replace: true });
         return;
@@ -468,6 +469,7 @@ export default function Checkout() {
         });
         clearCart();
         queryClient.invalidateQueries({ queryKey: COIN_WALLET_KEY }); // the claim-coins popup picks up this order
+        queryClient.invalidateQueries({ queryKey: ["/api/customer/active-orders"] }); // live order bar shows at once
         const orderTypeQuery = isStreetFood || isRestaurant ? 'orders' : 'grocery';
         setLocation(`/order-success?type=${orderTypeQuery}&orderId=${databaseOrderId}&payment=online`, { replace: true }); // Success page par bhejo
       };
