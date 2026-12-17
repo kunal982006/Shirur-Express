@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -83,6 +83,16 @@ export default function Checkout() {
   const [customTime, setCustomTime] = useState<string>("");
   // "Order for someone else": the receiver's name and number go with the address for the rider.
   const [forSomeone, setForSomeone] = useState(false);
+  // The fixed bottom bar (payment options + Pay) grows with the cash note; keep the page clear of it.
+  const payBarRef = useRef<HTMLDivElement>(null);
+  const [payBarHeight, setPayBarHeight] = useState(0);
+  useEffect(() => {
+    const bar = payBarRef.current;
+    if (!bar || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => setPayBarHeight(bar.offsetHeight));
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, []);
   // Back at the checkout: a banner's "return here" is used up.
   useEffect(() => { clearPromoReturn(); }, []);
   // The option appears only after the customer taps "Change" on the address.
@@ -675,7 +685,10 @@ export default function Checkout() {
   // "The counter": a branded hero (shop, address, time), one receipt (items, bill),
   // offers, payment and a big pay button. Everything fits one phone screen.
   return (
-    <div className="-mb-16 flex min-h-[100dvh] flex-col bg-slate-100 pb-[calc(4.75rem+env(safe-area-inset-bottom))] short:pb-[calc(4.25rem+env(safe-area-inset-bottom))] dark:bg-slate-950 md:mb-0 md:min-h-screen lg:pb-10">
+    <div
+      className="-mb-16 flex min-h-[100dvh] flex-col bg-slate-100 pb-[calc(var(--pay-bar-h,9.5rem)+0.75rem)] dark:bg-slate-950 md:mb-0 md:min-h-screen lg:pb-10"
+      style={{ "--pay-bar-h": payBarHeight ? `${payBarHeight}px` : undefined } as React.CSSProperties}
+    >
       {/* Hero */}
       <div className="relative overflow-hidden rounded-b-[28px] bg-gradient-to-br from-emerald-700 via-green-600 to-emerald-500 pb-9 pt-[max(0.5rem,env(safe-area-inset-top))] text-white shadow-lg short:pb-7">
         <div aria-hidden className="pointer-events-none absolute -right-10 -top-12 h-40 w-40 rounded-full bg-white/10" />
@@ -1069,12 +1082,13 @@ export default function Checkout() {
 
             </div>
 
-            {/* Shirur Express's own services in the free space (bigger orders, no "add more" nudge) */}
-            {items.length > 0 && !(pricing.smallOrderFee > 0) && <CheckoutPromo className="xshort:hidden" />}
+            {/* Shirur Express's own services: always shown, the page scrolls above the fixed pay bar */}
+            {items.length > 0 && <CheckoutPromo />}
 
-            {/* Payment method */}
-            <div>
-              <p className="mb-1.5 px-1 text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground short:hidden">Pay with</p>
+            {/* Pay bar: fixed at the bottom on phones, in place on big screens */}
+            <div ref={payBarRef} className="fixed inset-x-0 bottom-0 z-40 rounded-t-3xl bg-card px-4 pt-2.5 shadow-[0_-8px_30px_rgba(15,23,42,0.12)] pb-[calc(0.5rem+env(safe-area-inset-bottom))] lg:static lg:rounded-none lg:bg-transparent lg:p-0 lg:shadow-none">
+              {/* Payment method: in the fixed bar so it is always on screen, however long the cart */}
+              <div className="mx-auto mb-2 w-full max-w-lg">
               <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Payment method">
                 {payOptions.map((option) => {
                   const on = paymentMethod === option.value;
@@ -1085,7 +1099,7 @@ export default function Checkout() {
                       role="radio"
                       aria-checked={on}
                       onClick={() => setPaymentMethod(option.value)}
-                      className={`relative flex h-12 items-center justify-center gap-1.5 rounded-2xl text-[15px] font-extrabold transition-all short:h-11 ${
+                      className={`relative flex h-11 items-center justify-center gap-1.5 rounded-2xl text-[15px] font-extrabold transition-all short:h-10 ${
                         on
                           ? "bg-slate-900 text-white shadow-lg shadow-slate-900/20 dark:bg-white dark:text-slate-900"
                           : "bg-card text-foreground ring-1 ring-black/10 dark:ring-white/10"
@@ -1122,8 +1136,6 @@ export default function Checkout() {
               )}
             </div>
 
-            {/* Pay bar: fixed at the bottom on phones, in place on big screens */}
-            <div className="fixed inset-x-0 bottom-0 z-40 rounded-t-3xl bg-card px-4 pt-2 shadow-[0_-8px_30px_rgba(15,23,42,0.12)] pb-[calc(0.5rem+env(safe-area-inset-bottom))] lg:static lg:rounded-none lg:bg-transparent lg:p-0 lg:shadow-none">
               <button
                 type="submit"
                 className={`mx-auto flex h-12 w-full max-w-lg items-center justify-between rounded-xl px-4 text-white transition-all active:scale-[0.98] short:h-11 ${

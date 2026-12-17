@@ -1,5 +1,5 @@
 // Shirur Express's own services, shown as photo banners in the free space of the
-// checkout (orders big enough that the "add more" nudge is hidden). One banner at a
+// checkout, on every order. One banner at a
 // time, changing every few seconds. Everything written here is true in the app today:
 // keep it that way when editing. The cart is kept if the customer taps one.
 import { useEffect, useState } from "react";
