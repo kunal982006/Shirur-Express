@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useLocation } from "wouter";
 import { ChevronRight, Lightbulb, Zap } from "lucide-react";
+import { markReturnToCheckout } from "@/lib/promo-return";
 
 type Promo = {
   href: string;
@@ -102,12 +103,12 @@ export default function CheckoutPromo({ className = "" }: { className?: string }
   const promo = PROMOS[index];
 
   return (
-    <div className={`relative h-[140px] overflow-hidden rounded-2xl shadow-lg ${className}`}>
+    <div className={`relative h-[160px] overflow-hidden rounded-2xl shadow-lg ${className}`}>
       <AnimatePresence initial={false} mode="wait">
         <motion.button
           key={index}
           type="button"
-          onClick={() => setLocation(promo.href)}
+          onClick={() => { markReturnToCheckout(promo.href); setLocation(promo.href); }}
           className={`absolute inset-0 ${promo.bg} text-left text-white`}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -125,7 +126,7 @@ export default function CheckoutPromo({ className = "" }: { className?: string }
           )}
           <span className="relative flex h-full w-[64%] flex-col justify-center py-2.5 pl-3.5 pr-1">
             <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-white/70">{promo.kicker}</span>
-            <span className="mt-0.5 line-clamp-2 text-[16px] font-extrabold leading-[1.2]">{promo.title}</span>
+            <span className="mt-0.5 line-clamp-2 text-[17px] font-extrabold leading-[1.2]">{promo.title}</span>
             <span className="mt-1 line-clamp-1 text-[11px] font-medium text-white/80">{promo.facts.join(" · ")}</span>
             <span className={`mt-1.5 inline-flex w-fit items-center gap-0.5 rounded-full px-2.5 py-1 text-[11px] font-extrabold ${promo.chip}`}>
               {promo.cta} <ChevronRight className="h-3.5 w-3.5" />

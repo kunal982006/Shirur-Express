@@ -15,6 +15,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { takePromoReturn } from "@/lib/promo-return";
 import { Truck, LayoutDashboard, Settings, User as UserIcon, LogOut, Package, Search, Phone, CheckCircle, Clock, ChefHat, Home, ArrowLeft, Briefcase } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
@@ -180,12 +181,17 @@ export default function Header() {
 
   // Back button handler - uses browser history for proper iOS swipe-back support
   const handleBack = useCallback(() => {
+    const promoReturn = takePromoReturn(location);
+    if (promoReturn) {
+      setLocation(promoReturn);
+      return;
+    }
     if (window.history.length > 1) {
       window.history.back();
     } else {
       setLocation("/");
     }
-  }, [setLocation]);
+  }, [location, setLocation]);
 
   // Check if user is a delivery partner
   const { data: deliveryPartnerProfile } = useQuery({

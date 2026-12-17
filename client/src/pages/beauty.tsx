@@ -30,7 +30,7 @@ export default function Beauty() {
           p.businessName.toLowerCase().includes("sneh")
         ) || beautyParlors[0];
         
-        setLocation(`/beauty/${snehParlor.id}`);
+        setLocation(`/beauty/${snehParlor.id}`, { replace: true }); // back must not land on this redirect again
       }
     }
   }, [beautyParlors, setLocation]);

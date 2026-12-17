@@ -1,3 +1,4 @@
+import { takePromoReturn } from "@/lib/promo-return";
 import { useState, useMemo, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -590,7 +591,7 @@ export default function PropertySearch() {
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-2.5">
               <button
-                onClick={() => setLocation("/")}
+                onClick={() => setLocation(takePromoReturn(window.location.pathname) ?? "/")}
                 className="w-9 h-9 rounded-xl bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 flex items-center justify-center transition border border-slate-200/80"
                 title="Back to Home"
               >

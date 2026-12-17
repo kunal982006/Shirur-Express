@@ -1,5 +1,6 @@
 import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
+import { takePromoReturn } from "@/lib/promo-return";
 import { ArrowLeft, Loader2, Star, MapPin, Store } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { API_BASE_URL } from "@/lib/api";
@@ -43,7 +44,7 @@ export default function CakeShop() {
       <div className="bg-white sticky top-0 z-40 shadow-sm" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <Button variant="ghost" size="icon" onClick={() => setLocation("/")} className="-ml-2">
+            <Button variant="ghost" size="icon" onClick={() => setLocation(takePromoReturn("/cake-shop") ?? "/")} className="-ml-2">
               <ArrowLeft className="h-5 w-5" />
             </Button>
             <h1 className="text-xl font-extrabold tracking-tight">Shirur Express Cakes</h1>

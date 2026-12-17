@@ -30,6 +30,7 @@ import { COINS_FOR_FREE_DELIVERY, coinsEarnedFor, redeemCoinsForDelivery } from 
 import { COIN_WALLET_KEY, useCoinWallet } from "@/hooks/use-coins";
 import CoinCheckoutCard from "@/components/coins/CoinCheckoutCard";
 import CheckoutPromo from "@/components/CheckoutPromo";
+import { clearPromoReturn } from "@/lib/promo-return";
 // --- IMPORTS KHATAM ---
 
 
@@ -82,6 +83,8 @@ export default function Checkout() {
   const [customTime, setCustomTime] = useState<string>("");
   // "Order for someone else": the receiver's name and number go with the address for the rider.
   const [forSomeone, setForSomeone] = useState(false);
+  // Back at the checkout: a banner's "return here" is used up.
+  useEffect(() => { clearPromoReturn(); }, []);
   // The option appears only after the customer taps "Change" on the address.
   const [addressChangeTapped, setAddressChangeTapped] = useState(false);
   const [receiverName, setReceiverName] = useState("");
@@ -983,9 +986,6 @@ export default function Checkout() {
               )}
             </div>
 
-            {/* Shirur Express's own services in the free space (bigger orders, no "add more" nudge) */}
-            {items.length > 0 && !(pricing.smallOrderFee > 0) && <CheckoutPromo className="xshort:hidden" />}
-
             {/* Offers: coupon ticket */}
             <div>
               <div className="rounded-2xl border-2 border-dashed border-green-500/60 bg-green-50 px-3 py-2.5 short:py-2 dark:bg-green-950/30">
@@ -1068,6 +1068,9 @@ export default function Checkout() {
               </div>
 
             </div>
+
+            {/* Shirur Express's own services in the free space (bigger orders, no "add more" nudge) */}
+            {items.length > 0 && !(pricing.smallOrderFee > 0) && <CheckoutPromo className="xshort:hidden" />}
 
             {/* Payment method */}
             <div>
