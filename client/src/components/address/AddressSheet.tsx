@@ -40,7 +40,7 @@ type Pin = { formattedAddress: string; lat: number; lng: number };
 export function AddressSheet() {
   const [location] = useLocation();
   const { user } = useAuth();
-  const { address, savedAddresses, isSheetOpen, sheetIntent, skipped, skipAddress, saveAddress, selectAddress, removeAddress, closeSheet } = useDeliveryAddress();
+  const { address, savedAddresses, isSheetOpen, sheetIntent, skipped, previousDetails, skipAddress, saveAddress, selectAddress, removeAddress, closeSheet } = useDeliveryAddress();
 
   const isRequiredRoute = ADDRESS_REQUIRED_ROUTES.some((route) =>
     route === "/" ? location === "/" : location === route || location.startsWith(`${route}/`)
@@ -55,6 +55,7 @@ export function AddressSheet() {
 
   const [step, setStep] = useState<"choose" | "map" | "manual">("choose");
   const [area, setArea] = useState("");
+  const [prefilled, setPrefilled] = useState(false);
   const [autoLocate, setAutoLocate] = useState(false);
   const [editId, setEditId] = useState<string | undefined>();
   const [pin, setPin] = useState<Pin | null>(null);
@@ -95,9 +96,12 @@ export function AddressSheet() {
     // A new address starts from the customer's GPS location; they only adjust the pin if needed.
     setAutoLocate(!forName && (locate || (!startPin && !existing)));
     setPin(startPin ?? (existing ? { formattedAddress: existing.formattedAddress, lat: existing.lat, lng: existing.lng } : null));
-    setHouseDetails(existing?.houseDetails || "");
-    setLandmark(existing?.landmark || "");
-    setLabel(existing?.label || (forName || savedAddresses.some((item) => item.label === "Home") ? "Other" : "Home"));
+    // A new address for this customer: fill in what they wrote before (the pin is asked fresh).
+    const reuse = !existing && !forName ? previousDetails : null;
+    setPrefilled(!!reuse);
+    setHouseDetails(existing?.houseDetails || reuse?.houseDetails || "");
+    setLandmark(existing?.landmark || reuse?.landmark || "");
+    setLabel(existing?.label || reuse?.label || (forName || savedAddresses.some((item) => item.label === "Home") ? "Other" : "Home"));
     setStep("map");
   };
 
@@ -107,7 +111,10 @@ export function AddressSheet() {
     if (sheetIntent.step === "map") {
       startMap({ locate: sheetIntent.locate, startPin: sheetIntent.pin ?? null, id: sheetIntent.editId });
     } else {
-      if (savedAddresses.length === 0 && !mustChoose) startMap({ locate: true });
+      // Returning customer whose old pin was cleared: straight to their current location,
+      // with their flat no. / landmark already filled in.
+      if (mustChoose && atCheckout && previousDetails) startMap({ locate: true });
+      else if (savedAddresses.length === 0 && !mustChoose) startMap({ locate: true });
       else setStep("choose");
     }
   }, [open, sheetIntent]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -315,6 +322,11 @@ export function AddressSheet() {
                 </div>
               </SheetHeader>
 
+              {prefilled && (
+                <p className="mt-2 rounded-xl bg-blue-50 px-3 py-2 text-xs font-medium text-blue-800 dark:bg-blue-950/40 dark:text-blue-200">
+                  Please confirm your location once. Your flat no. and landmark are already filled in below, change them if needed.
+                </p>
+              )}
               <div className="mt-3">
                 <LocationPicker
                   autoLocate={autoLocate}

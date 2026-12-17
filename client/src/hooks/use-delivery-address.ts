@@ -24,12 +24,21 @@ export type SheetIntent =
 
 const MAX_SAVED_ADDRESSES = 5;
 
+export interface PreviousDetails {
+  houseDetails: string;
+  landmark?: string;
+  label: AddressLabel;
+}
+
 interface DeliveryAddressState {
   address: DeliveryAddress | null;          // Address used for delivery right now
   savedAddresses: DeliveryAddress[];
   isSheetOpen: boolean;
   sheetIntent: SheetIntent;
   skipped: boolean;                         // New customer chose "Skip for now" (asked again at checkout)
+  // House / landmark written for an address whose map pin was cleared (v2 reset):
+  // filled in again when the customer confirms their location at checkout.
+  previousDetails: PreviousDetails | null;
   skipAddress: () => void;
   saveAddress: (address: Omit<DeliveryAddress, 'id'> & { id?: string }) => DeliveryAddress;
   selectAddress: (id: string) => void;
@@ -50,6 +59,7 @@ export const useDeliveryAddress = create<DeliveryAddressState>()(
       isSheetOpen: false,
       sheetIntent: { step: 'choose' },
       skipped: false,
+      previousDetails: null,
       skipAddress: () => set({ skipped: true, isSheetOpen: false }),
       saveAddress: (input) => {
         const saved: DeliveryAddress = { ...input, id: input.id || newId() };
@@ -58,6 +68,7 @@ export const useDeliveryAddress = create<DeliveryAddressState>()(
           address: saved,
           savedAddresses: [saved, ...others].slice(0, MAX_SAVED_ADDRESSES),
           isSheetOpen: false,
+          ...(saved.manual ? {} : { previousDetails: null }),
         });
         return saved;
       },
@@ -82,15 +93,36 @@ export const useDeliveryAddress = create<DeliveryAddressState>()(
     }),
     {
       name: 'shirur-delivery-address',
-      version: 1,
-      partialize: (state) => ({ address: state.address, savedAddresses: state.savedAddresses, skipped: state.skipped }),
+      version: 2,
+      partialize: (state) => ({ address: state.address, savedAddresses: state.savedAddresses, skipped: state.skipped, previousDetails: state.previousDetails }),
       // v0 kept a single address without an id
       migrate: (persisted: any, version) => {
-        if (version === 0 && persisted?.address) {
-          const address = { ...persisted.address, id: persisted.address.id || newId() };
-          return { address, savedAddresses: [address] };
+        let state = persisted || {};
+        // v0 kept a single address without an id
+        if (version === 0 && state.address) {
+          const address = { ...state.address, id: state.address.id || newId() };
+          state = { address, savedAddresses: [address] };
         }
-        return persisted;
+        // v2: many saved pins were dropped in the wrong place. Clear every map pin once,
+        // keep what the customer typed (flat no., landmark) to fill in again, and ask for
+        // the location at checkout only (no popup on the home page for them).
+        if (version < 2) {
+          const pinned = (state.savedAddresses || []).filter((item: DeliveryAddress) => !item.manual);
+          const source: DeliveryAddress | undefined =
+            (state.address && !state.address.manual ? state.address : undefined) ?? pinned[0];
+          const manual = (state.savedAddresses || []).filter((item: DeliveryAddress) => item.manual);
+          const hadAddress = pinned.length > 0 || !!state.address;
+          state = {
+            ...state,
+            address: null,
+            savedAddresses: manual,
+            skipped: hadAddress ? true : !!state.skipped,
+            previousDetails: source?.houseDetails
+              ? { houseDetails: source.houseDetails, landmark: source.landmark, label: source.label || 'Home' }
+              : null,
+          };
+        }
+        return state;
       },
     }
   )
