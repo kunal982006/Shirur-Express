@@ -27,6 +27,7 @@ const MANIFEST = "asset-manifest.json";
 // the WebView keeps its own cache of them.
 const EXCLUDE = [
   /^images\/menu-items\//, // ~40MB of menu photos
+  /^grocery\//,           // grocery product photos (tens of MB): loaded from the server
   /^screenshots\//,        // Play Store / PWA install screenshots
   /^splash\//,             // iOS splash images
   /^sw\.js$/,              // the service worker must always come from the server

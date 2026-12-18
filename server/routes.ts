@@ -8,6 +8,7 @@ import { registerReviewPromptRoutes } from "./review-prompt";
 import { registerSnapShareRoutes } from "./snap-share";
 import { registerQrLandingRoutes } from "./qr-landing";
 import { registerTechnicianApplicationRoutes } from "./technician-applications";
+import { registerGroceryCatalogSync } from "./grocery-catalog-sync";
 import { attachSettlements, registerSettlementRoutes } from "./rider-settlement";
 // server/routes.ts (FIXED FOR DATE BUG)
 
@@ -420,6 +421,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   registerQrLandingRoutes(app, isAdmin as any);
   registerTechnicianApplicationRoutes(app, isAdmin as any, upload);
+  registerGroceryCatalogSync(app, isAdmin as any);
 
   // --- ANDROID APP UPDATE POPUP ---
   // Set these on Render only AFTER that version is live on the Play Store (0 = popup off).
@@ -5593,7 +5595,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // =========================================
   // ADMIN: GMart Products CSV Import
   // =========================================
-  app.post("/api/admin/import-gmart-products", upload.single('csv'), async (req: Request, res: Response) => {
+  app.post("/api/admin/import-gmart-products", isAdmin as any, upload.single('csv'), async (req: Request, res: Response) => {
     try {
       if (!req.file) {
         return res.status(400).json({ message: "CSV file is required. Upload with field name 'csv'" });

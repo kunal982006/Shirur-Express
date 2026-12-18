@@ -267,6 +267,10 @@ export default function Grocery() {
       const bIsGood = b.inStock && isRealImage(b.imageUrl);
       if (aIsGood && !bIsGood) return -1;
       if (!aIsGood && bIsGood) return 1;
+      // Real product photos before designed name cards
+      const aCard = !!a.imageUrl?.includes("/grocery/card-");
+      const bCard = !!b.imageUrl?.includes("/grocery/card-");
+      if (aCard !== bCard) return aCard ? 1 : -1;
       return 0;
     })
     : [];

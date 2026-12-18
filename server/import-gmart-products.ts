@@ -26,7 +26,7 @@ interface CSVProduct {
 // This function overrides CSV category using product name keywords.
 // ============================================================
 
-function correctCategory(name: string, csvCategory: string): string {
+export function correctCategory(name: string, csvCategory: string): string {
     const n = name.toLowerCase().trim();
 
     // ──────────────────────────────────────────────
@@ -392,7 +392,7 @@ function cleanCategoryName(category: string): string {
 }
 
 // Format product name to title case for consistency
-function formatProductName(name: string): string {
+export function formatProductName(name: string): string {
     if (!name) return 'Unknown Product';
 
     // Clean up encoding artifacts (Ã Â¥Â... sequences from garbled Unicode)

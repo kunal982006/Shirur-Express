@@ -53,7 +53,7 @@ export default function ProductCard({
 
       {/* Image Section - Fixed Square Container with Consistent Image Display */}
       <div
-        className={`relative w-full aspect-square bg-gray-50 flex items-center justify-center overflow-hidden ${product.imageUrl ? 'cursor-pointer' : ''}`}
+        className={`relative w-full aspect-square bg-white flex items-center justify-center overflow-hidden ${product.imageUrl ? 'cursor-pointer' : ''}`}
         onClick={() => product.imageUrl && setIsModalOpen(true)}
       >
         {product.imageUrl ? (

@@ -99,6 +99,7 @@ import AdminRiderSettlements from "@/components/admin/admin-rider-settlements";
 import AdminQrAgents from "@/components/admin/admin-qr-agents";
 import AdminTechnicianForms from "@/components/admin/admin-technician-forms";
 import AdminCoupons from "@/components/admin/admin-coupons";
+import AdminGroceryCatalog from "@/components/admin/admin-grocery-catalog";
 import { ProviderLocationDialog } from "@/components/admin/ProviderLocationDialog";
 import { AdminShell, type AdminNavGroup } from "@/components/admin/admin-shell";
 import { ProviderPhoneDialog } from "@/components/admin/ProviderPhoneDialog";
@@ -976,6 +977,8 @@ export default function AdminDashboard() {
                 {/* ═══ OVERVIEW TAB ═══ */}
                 {activeTab === "overview" && (
                     <>
+                        <AdminGroceryCatalog />
+
                         {/* ─── Platform Services Toggle ─── */}
                         <div className={`rounded-2xl border p-5 transition-all duration-500 ${
                             platformStatus?.servicesEnabled !== false
