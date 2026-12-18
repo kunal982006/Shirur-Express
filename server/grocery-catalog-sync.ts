@@ -4,15 +4,15 @@
 //
 // Safe to run again: products keep their ids (carts and past orders still point at them).
 // Existing products are matched by id, else by name; new ones are added. Store products that
-// are not in the sheet any more are deleted, or, if a past order or offer still points at
-// them, hidden as out of stock (customers only see in-stock products).
+// are not in the sheet any more are deleted (past orders keep their names). Customers only
+// see in-stock products.
 
 import fs from "fs";
 import path from "path";
 import type { Express, RequestHandler } from "express";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "./db";
-import { groceryOrders, groceryProducts, providerOffers, serviceCategories, serviceProviders } from "@shared/schema";
+import { groceryOrders, groceryProducts, serviceCategories, serviceProviders } from "@shared/schema";
 import { correctCategory, formatProductName } from "./import-gmart-products";
 
 interface CatalogItem {
@@ -90,29 +90,25 @@ export function registerGroceryCatalogSync(app: Express, isAdmin: RequestHandler
         }
       }
 
-      // Products not in the new sheet: deleted, unless an old order or an offer still points
-      // at them (order history looks their names up), then hidden as out of stock.
+      // Products not in the new sheet are deleted. Past orders that list them get the
+      // product's name written into the order first, so order history still shows it.
       const gone = existing.filter((p) => !touched.has(p.id));
-      const referenced = new Set<string>();
-      for (const o of await db.select({ items: groceryOrders.items }).from(groceryOrders)) {
-        for (const it of o.items || []) if (it?.productId) referenced.add(it.productId);
-      }
-      for (const o of await db.select({ ids: providerOffers.productIds }).from(providerOffers)) {
-        for (const id of o.ids || []) referenced.add(id);
-      }
-      const toDelete = gone.filter((p) => !referenced.has(p.id)).map((p) => p.id);
-      const toHide = gone.filter((p) => referenced.has(p.id) && p.inStock).map((p) => p.id);
-      if (!dryRun) {
-        for (let i = 0; i < toDelete.length; i += 200) {
-          await db.delete(groceryProducts).where(and(eq(groceryProducts.providerId, providerId), inArray(groceryProducts.id, toDelete.slice(i, i + 200))));
+      const goneById = new Map(gone.map((p) => [p.id, p]));
+      if (!dryRun && gone.length) {
+        const orders = await db.select({ id: groceryOrders.id, items: groceryOrders.items }).from(groceryOrders);
+        for (const o of orders) {
+          const items = (o.items || []) as Array<{ productId: string; name?: string; [k: string]: unknown }>;
+          if (!items.some((it) => goneById.has(it?.productId) && !it.name)) continue;
+          const named = items.map((it) => (goneById.has(it?.productId) && !it.name ? { ...it, name: goneById.get(it.productId)!.name } : it));
+          await db.update(groceryOrders).set({ items: named as any }).where(eq(groceryOrders.id, o.id));
         }
-        for (let i = 0; i < toHide.length; i += 200) {
-          await db.update(groceryProducts).set({ inStock: false, stockQuantity: 0, updatedAt: now })
-            .where(and(eq(groceryProducts.providerId, providerId), inArray(groceryProducts.id, toHide.slice(i, i + 200))));
+        const ids = gone.map((p) => p.id);
+        for (let i = 0; i < ids.length; i += 200) {
+          await db.delete(groceryProducts).where(and(eq(groceryProducts.providerId, providerId), inArray(groceryProducts.id, ids.slice(i, i + 200))));
         }
       }
 
-      res.json({ dryRun, inSheet: catalog.length, updated, added, removed: toDelete.length, markedOutOfStock: toHide.length, withNewPhoto: withPhoto });
+      res.json({ dryRun, inSheet: catalog.length, updated, added, removed: gone.length, withNewPhoto: withPhoto });
     } catch (error: any) {
       console.error("Grocery catalog sync error:", error);
       res.status(500).json({ message: error.message || "Sync failed" });

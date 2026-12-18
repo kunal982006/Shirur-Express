@@ -12,7 +12,6 @@ type SyncResult = {
   updated: number;
   added: number;
   removed: number;
-  markedOutOfStock: number;
   withNewPhoto: number;
 };
 
@@ -49,7 +48,7 @@ export default function AdminGroceryCatalog() {
         setPreview(null);
         toast({
           title: "Grocery catalog updated",
-          description: `${data.updated} updated, ${data.added} added, ${data.removed} removed, ${data.markedOutOfStock} hidden`,
+          description: `${data.updated} updated, ${data.added} added, ${data.removed} removed`,
         });
       }
     } catch (e: any) {
@@ -98,8 +97,7 @@ export default function AdminGroceryCatalog() {
           <span>Will update</span><b>{preview.updated}</b>
           <span>New products</span><b>{preview.added}</b>
           <span>New HD photos</span><b>{preview.withNewPhoto}</b>
-          <span>Old products removed</span><b>{preview.removed}</b>
-          <span>Old products hidden (in past orders)</span><b>{preview.markedOutOfStock}</b>
+          <span>Old products deleted (not in list)</span><b>{preview.removed}</b>
         </div>
       )}
     </div>
