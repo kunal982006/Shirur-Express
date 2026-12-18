@@ -3746,7 +3746,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ message: "Provider ID is required" });
       }
 
-      const conditions = [eq(groceryProducts.providerId, providerId as string)];
+      // Customers only see what the store has in stock.
+      const conditions = [eq(groceryProducts.providerId, providerId as string), eq(groceryProducts.inStock, true)];
 
       // Handle multiple categories (comma-separated or array)
       if (categories) {
