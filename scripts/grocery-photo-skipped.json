@@ -374,6 +374,16 @@
    "idx": 2490,
    "raw": "H&S BG 1000ML",
    "why": "unknown product"
+  },
+  {
+   "idx": 2042,
+   "raw": "Nine Naturally Soft B2G1",
+   "why": "AI misspells Nine brand"
+  },
+  {
+   "idx": 2524,
+   "raw": "Nine Aloe Vera diaper M 6-11 kg",
+   "why": "AI misspells Nine brand"
   }
  ]
 }
