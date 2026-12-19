@@ -484,6 +484,26 @@
    "idx": 853,
    "raw": "good luck kasturi 110gm",
    "why": "unknown product"
+  },
+  {
+   "idx": 2234,
+   "raw": "Dove Daily Shine Shampoo 340ML",
+   "why": "AI repeatedly printed wrong text/count"
+  },
+  {
+   "idx": 1493,
+   "raw": "Dove intense repair Conditioner 175ML",
+   "why": "AI repeatedly printed wrong text/count"
+  },
+  {
+   "idx": 63,
+   "raw": "gillette emach 3",
+   "why": "AI repeatedly printed wrong text/count"
+  },
+  {
+   "idx": 651,
+   "raw": "gillette venus simply",
+   "why": "AI repeatedly printed wrong text/count"
   }
  ]
 }
