@@ -22,6 +22,8 @@ catalog = json.load(open(catalog_path))
 
 im = Image.open(sheet).convert("RGB")
 W, H = im.size
+# Gemini puts a small sparkle watermark in the bottom-right corner: paint it white.
+im.paste((255, 255, 255), (int(W * 0.93), int(H * 0.93), W, H))
 a = np.asarray(im).astype(int)
 mask = np.abs(a - 255).sum(2) > 24
 mask = ndimage.binary_closing(mask, iterations=6)
