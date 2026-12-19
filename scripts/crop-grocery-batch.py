@@ -22,10 +22,19 @@ catalog = json.load(open(catalog_path))
 
 im = Image.open(sheet).convert("RGB")
 W, H = im.size
-# Gemini puts a small sparkle watermark in the bottom-right corner: paint it white.
-im.paste((255, 255, 255), (int(W * 0.93), int(H * 0.93), W, H))
 a = np.asarray(im).astype(int)
 mask = np.abs(a - 255).sum(2) > 24
+# Gemini's sparkle watermark sits near the bottom-right corner: paint small, pale
+# marks there white before anything is cut (a product that reaches the corner is kept).
+raw_lab, raw_n = ndimage.label(mask)
+for sl, k in zip(ndimage.find_objects(raw_lab), range(1, raw_n + 1)):
+    ys, xs = sl
+    if xs.start > W * 0.88 and ys.start > H * 0.88 and (xs.stop - xs.start) < W * 0.06 and (ys.stop - ys.start) < H * 0.06:
+        part = raw_lab[sl] == k
+        if a[sl][part].mean() > 170:  # pale grey sparkle, not a coloured product
+            a[sl][part] = 255
+            mask[sl][part] = False
+im = Image.fromarray(a.astype("uint8"))
 mask = ndimage.binary_closing(mask, iterations=6)
 mask = ndimage.binary_fill_holes(mask)
 lab, n = ndimage.label(mask)
@@ -34,6 +43,9 @@ for sl, k in zip(ndimage.find_objects(lab), range(1, n + 1)):
     ys, xs = sl
     area = (lab[sl] == k).sum()
     if area < W * H * 0.002:
+        continue
+    # Gemini's small sparkle watermark in the bottom-right corner is not a product.
+    if xs.start > W * 0.9 and ys.start > H * 0.9 and area < W * H * 0.004:
         continue
     cy, cx = (ys.start + ys.stop) / 2, (xs.start + xs.stop) / 2
     pos = int(cy // (H / 5)) * 5 + int(cx // (W / 5)) + 1
