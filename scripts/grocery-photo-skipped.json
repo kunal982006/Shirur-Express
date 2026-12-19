@@ -619,6 +619,16 @@
    "idx": 217,
    "raw": "DOVE HAIR FALL RESCUE CONDITIONER",
    "why": "AI repeatedly misspells Dove labels"
+  },
+  {
+   "idx": 2199,
+   "raw": "Garnier Nat.Black 70ml+60gm",
+   "why": "Garnier colour - AI prints wrong shade"
+  },
+  {
+   "idx": 1777,
+   "raw": "Gajgauri KLM 200gm",
+   "why": "unknown product"
   }
  ]
 }
