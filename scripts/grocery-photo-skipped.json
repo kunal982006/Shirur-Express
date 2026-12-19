@@ -654,6 +654,41 @@
    "idx": 1936,
    "raw": "lohana spray 90gm",
    "why": "unknown local brand"
+  },
+  {
+   "idx": 54,
+   "raw": "marigold agarbatti 250gm",
+   "why": "unknown local brand"
+  },
+  {
+   "idx": 860,
+   "raw": "navin sambrani",
+   "why": "local product"
+  },
+  {
+   "idx": 1448,
+   "raw": "nine ultra thin xl 6pads",
+   "why": "Nine brand fails in AI"
+  },
+  {
+   "idx": 696,
+   "raw": "NRIP MANUKA 200gm",
+   "why": "unknown product"
+  },
+  {
+   "idx": 637,
+   "raw": "Nutri Almond pea butter chilki",
+   "why": "unknown product"
+  },
+  {
+   "idx": 1156,
+   "raw": "ODEAN perfumeâ_x0080_¦",
+   "why": "garbled name"
+  },
+  {
+   "idx": 2792,
+   "raw": "ODEON TURMARIC TOGART 50ML",
+   "why": "unknown product"
   }
  ]
 }
