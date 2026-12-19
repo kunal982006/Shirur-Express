@@ -9,6 +9,7 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "./db";
 import { groceryProducts } from "@shared/schema";
+import { classifyGroceryProduct } from "@shared/grocery-taxonomy";
 
 type Product = typeof groceryProducts.$inferSelect;
 
@@ -150,6 +151,8 @@ interface Indexed {
   starts: number[]; // where each token begins inside `joined`
   brandTokens: string[];
   categoryTokens: string[];
+  tile: string;
+  sub: string;
 }
 
 // How well one query word matches a product (0 = not at all). Prefix matches are
@@ -235,6 +238,7 @@ function indexProduct(p: Product): Indexed {
     starts,
     brandTokens: nameTokens(p.brand ?? ""),
     categoryTokens: baseTokens(p.category ?? ""),
+    ...classifyGroceryProduct(p.name, p.category),
   };
 }
 
@@ -275,4 +279,49 @@ export async function searchGroceryProducts(providerId: string, search: string, 
   let items = await indexFor(providerId);
   if (categories?.length) items = items.filter((i) => categories.includes(i.product.category));
   return rank(items, search);
+}
+
+const STATIONERY_QUERY = /pastel|crayon|colou?r|pen|pencil|book|note|eraser|rubber|glue|sketch|stationery|scale|sharpener|marker|camel|apsara|natraj|camlin|doms|paint/;
+
+// "oil", "tel" mean cooking oil, not oil pastels: school items go after other results
+// unless the customer is clearly looking for stationery.
+export function stationeryLast<P extends { tile: string }>(ranked: P[], search: string): P[] {
+  if (STATIONERY_QUERY.test(search.toLowerCase())) return ranked;
+  return [...ranked.filter((p) => p.tile !== "stationery"), ...ranked.filter((p) => p.tile === "stationery")];
+}
+
+export type ShelfProduct = Product & { tile: string; sub: string };
+
+const withShelf = (i: Indexed): ShelfProduct => ({ ...i.product, tile: i.tile, sub: i.sub });
+// Products with a real photo come before the ones that only have a name card.
+const hasPhoto = (p: Product) => (p.imageUrl && !p.imageUrl.includes("/card-") ? 0 : 1);
+
+// In-stock products of one shop tile (and optionally one sub-category), photos first.
+export async function browseGroceryTile(providerId: string, tile: string, sub?: string): Promise<ShelfProduct[]> {
+  const items = (await indexFor(providerId)).filter((i) => i.tile === tile && (!sub || i.sub === sub));
+  items.sort((a, b) => hasPhoto(a.product) - hasPhoto(b.product) || a.product.name.localeCompare(b.product.name));
+  return items.map(withShelf);
+}
+
+// Search results, each tagged with its tile and sub-category.
+export async function searchGroceryShelf(providerId: string, search: string, tile?: string): Promise<ShelfProduct[]> {
+  let items = await indexFor(providerId);
+  if (tile) items = items.filter((i) => i.tile === tile);
+  const byId = new Map(items.map((i) => [i.product.id, i]));
+  return stationeryLast(rank(items, search).map((p) => withShelf(byId.get(p.id)!)), search);
+}
+
+// How many in-stock products each tile and sub-category has ("tile" and "tile/sub" keys),
+// so the app can hide empty ones, plus one product photo per sub-category for the side rail.
+export async function groceryShelfCounts(providerId: string): Promise<{ counts: Record<string, number>; images: Record<string, string> }> {
+  const counts: Record<string, number> = {};
+  const images: Record<string, string> = {};
+  const items = [...(await indexFor(providerId))].sort((a, b) => a.product.name.localeCompare(b.product.name));
+  for (const i of items) {
+    const k = `${i.tile}/${i.sub}`;
+    counts[i.tile] = (counts[i.tile] ?? 0) + 1;
+    counts[k] = (counts[k] ?? 0) + 1;
+    if (!images[k] && !hasPhoto(i.product)) images[k] = i.product.imageUrl!;
+  }
+  return { counts, images };
 }

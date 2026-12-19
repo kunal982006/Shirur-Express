@@ -9,7 +9,7 @@ import { registerSnapShareRoutes } from "./snap-share";
 import { registerQrLandingRoutes } from "./qr-landing";
 import { registerTechnicianApplicationRoutes } from "./technician-applications";
 import { registerGroceryCatalogSync } from "./grocery-catalog-sync";
-import { searchGroceryProducts } from "./grocery-search";
+import { searchGroceryProducts, browseGroceryTile, searchGroceryShelf, groceryShelfCounts } from "./grocery-search";
 import { attachSettlements, registerSettlementRoutes } from "./rider-settlement";
 // server/routes.ts (FIXED FOR DATE BUG)
 
@@ -3742,9 +3742,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // --- GROCERY PRODUCTS ROUTE (OPTIMIZED) ---
   app.get("/api/grocery-products", async (req: Request, res: Response) => {
     try {
-      const { providerId, search, category, categories, limit = "50", offset = "0" } = req.query;
+      const { providerId, search, category, categories, tile, sub, limit = "50", offset = "0" } = req.query;
       if (!providerId) {
         return res.status(400).json({ message: "Provider ID is required" });
+      }
+      const start = parseInt(offset as string) || 0;
+      const pageSize = parseInt(limit as string) || 50;
+
+      // Shop layout: products of one tile / sub-category, or search (optionally within a tile).
+      if (typeof tile === "string" && tile && !(typeof search === "string" && search.trim())) {
+        const found = await browseGroceryTile(providerId as string, tile, typeof sub === "string" && sub ? sub : undefined);
+        return res.json(found.slice(start, start + pageSize));
+      }
+      if (typeof search === "string" && search.trim() && !category && !categories) {
+        const found = await searchGroceryShelf(providerId as string, search, typeof tile === "string" && tile ? tile : undefined);
+        return res.json(found.slice(start, start + pageSize));
       }
 
       // Smart search: typo-tolerant, understands Marathi/Hindi words and store short forms,
@@ -3752,8 +3764,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (typeof search === "string" && search.trim()) {
         const catList = categories ? (categories as string).split(',') : (category ? [category as string] : undefined);
         const found = await searchGroceryProducts(providerId as string, search, catList);
-        const start = parseInt(offset as string) || 0;
-        return res.json(found.slice(start, start + (parseInt(limit as string) || 50)));
+        return res.json(found.slice(start, start + pageSize));
       }
 
       // Customers only see what the store has in stock.
@@ -3780,6 +3791,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error: any) {
       console.error("Get grocery products error:", error);
       res.status(500).json({ message: error.message || "Error fetching grocery products" });
+    }
+  });
+
+  // In-stock product counts per shop tile and sub-category ("tile" and "tile/sub" keys).
+  app.get("/api/grocery-shelf-counts", async (req: Request, res: Response) => {
+    try {
+      const { providerId } = req.query;
+      if (!providerId) return res.status(400).json({ message: "Provider ID is required" });
+      res.json(await groceryShelfCounts(providerId as string));
+    } catch (error: any) {
+      console.error("Get grocery shelf counts error:", error);
+      res.status(500).json({ message: error.message || "Error fetching grocery counts" });
     }
   });
 
