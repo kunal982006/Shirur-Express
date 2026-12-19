@@ -71,9 +71,10 @@ export function normalizeCouponCode(code: string): string {
 export const COUPON_CODE_PATTERN = /^[A-Z0-9_-]{3,30}$/;
 
 /** Price an order, with or without a coupon. Does not check whether the coupon may be used. */
-export function priceOrder(subtotalIn: number, coupon?: CouponRules | null): OrderPricing {
+/** `deliveryFee` defaults to DELIVERY_FEE; G-Mart grocery orders pass GMART_DELIVERY_FEE. */
+export function priceOrder(subtotalIn: number, coupon?: CouponRules | null, deliveryFeeIn: number = DELIVERY_FEE): OrderPricing {
   const subtotal = round2(Math.max(0, subtotalIn));
-  const deliveryFee = DELIVERY_FEE;
+  const deliveryFee = deliveryFeeIn;
   const convenienceFee = CONVENIENCE_FEE;
   const smallOrderFee = smallOrderFeeFor(subtotal);
   let itemDiscount = 0;

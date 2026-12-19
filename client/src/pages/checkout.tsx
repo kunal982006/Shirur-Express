@@ -24,7 +24,8 @@ import { withDeliveryPin } from "@shared/delivery-address";
 import { trackEvent, FacebookStandardEvent } from "@/lib/facebook-pixel";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { priceOrder, normalizeCouponCode, SMALL_ORDER_FREE_FROM, type CouponRules } from "@shared/coupons";
+import { priceOrder, normalizeCouponCode, SMALL_ORDER_FREE_FROM, DELIVERY_FEE, type CouponRules } from "@shared/coupons";
+import { GMART_DELIVERY_FEE } from "@shared/grocery-pricing";
 import SmallOrderFeeNudge, { menuPathForCart } from "@/components/SmallOrderFeeNudge";
 import { COINS_FOR_FREE_DELIVERY, coinsEarnedFor, redeemCoinsForDelivery } from "@shared/coins";
 import { COIN_WALLET_KEY, useCoinWallet } from "@/hooks/use-coins";
@@ -221,7 +222,10 @@ export default function Checkout() {
   // The coupon stays applied if the cart drops below its minimum, but gives nothing until it's met again.
   const couponNeedsMore = appliedCoupon ? Math.max(0, appliedCoupon.minOrderAmount - subtotal) : 0;
   const activeCoupon = appliedCoupon && couponNeedsMore === 0 ? appliedCoupon : null;
-  const couponPricing = priceOrder(subtotal, activeCoupon);
+  // G-Mart grocery orders have their own delivery fee (items without a type come from G-Mart).
+  const isGmartCart = items.length > 0 && items.every(item => !item.itemType || item.itemType === 'grocery');
+  const orderDeliveryFee = isGmartCart ? GMART_DELIVERY_FEE : DELIVERY_FEE;
+  const couponPricing = priceOrder(subtotal, activeCoupon, orderDeliveryFee);
 
   // --- EXPRESS COINS (restaurant & street food only) ---
   const { data: coinWallet } = useCoinWallet();
@@ -235,7 +239,7 @@ export default function Checkout() {
 
 
   // Determine Delivery Fee directly based on item type
-  const isGrocery = items.some(item => item.itemType === 'grocery');
+  const isGrocery = isGmartCart;
   const GROCERY_MIN_ORDER = 50; // Minimum order amount for GMart grocery
   const isBelowMinOrder = isGrocery && subtotal < GROCERY_MIN_ORDER;
   const isCake = items.some(item => item.itemType === 'cake');
@@ -1049,7 +1053,7 @@ export default function Checkout() {
                     </div>
                     {visibleOffers.map((offer) => {
                       const needs = Math.max(0, offer.minOrderAmount - subtotal);
-                      const saving = needs === 0 ? priceOrder(subtotal, offer).discount : 0;
+                      const saving = needs === 0 ? priceOrder(subtotal, offer, orderDeliveryFee).discount : 0;
                       return (
                         <div key={offer.code} className="flex items-center justify-between gap-2 rounded-xl bg-white px-2.5 py-1.5 dark:bg-slate-900">
                           <div className="min-w-0">

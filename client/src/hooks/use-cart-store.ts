@@ -28,6 +28,8 @@ interface CartState {
   // --- YEH NAINA ACTION ADD KIYA ---
   updateQuantity: (itemId: string, amount: number) => void;
   clearCart: () => void;
+  /** Updates prices of items already in the cart (e.g. after the shop changes them). */
+  setPrices: (prices: Record<string, number>) => void;
   getItemCount: () => number;
   getTotalPrice: () => number;
 }
@@ -96,6 +98,12 @@ export const useCartStore = create<CartState>()(
         set((state) => ({ items: dropOrphanAddOns(state.items) }));
       },
       // --- NAYA LOGIC YAHAN KHATAM ---
+
+      setPrices: (prices) => {
+        const items = get().items;
+        if (!items.some((item) => prices[item.id] !== undefined && prices[item.id] !== item.price)) return;
+        set({ items: items.map((item) => (prices[item.id] !== undefined ? { ...item, price: prices[item.id] } : item)) });
+      },
 
       // Action to clear the entire cart
       clearCart: () => {

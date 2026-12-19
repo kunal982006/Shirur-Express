@@ -1312,12 +1312,12 @@ const BookingsManager: React.FC<{
                     {Array.isArray(order.items) && order.items.map((item: any, idx: number) => (
                       <div key={idx} className="flex justify-between text-sm">
                         <span>{item.name} x {item.quantity}</span>
-                        <span>₹{item.price * item.quantity}</span>
+                        <span>₹{(item.storePrice ?? item.price) * item.quantity}</span>
                       </div>
                     ))}
                     <div className="border-t mt-2 pt-2 flex justify-between font-bold text-sm">
-                      <span>Total</span>
-                      <span>₹{order.total}</span>
+                      <span>{storeBill(order.items) != null ? "G-Mart bill" : "Total"}</span>
+                      <span>₹{storeBill(order.items) ?? order.total}</span>
                     </div>
                   </div>
                   <p className="text-sm">
@@ -2423,6 +2423,13 @@ const BeautyServiceSelector: React.FC<{
 };
 
 // --- COMPONENT: GROCERY ORDERS MANAGER (For Grocery and Cake Shop providers) ---
+// G-Mart orders keep the store's own price per item (storePrice); customers pay MRP.
+// G-Mart sees its bill at its own prices. Older orders have no storePrice.
+function storeBill(items: unknown): string | null {
+  if (!Array.isArray(items) || !items.some((i: any) => i?.storePrice != null)) return null;
+  return items.reduce((sum: number, i: any) => sum + (Number(i?.storePrice ?? i?.price) || 0) * (Number(i?.quantity) || 1), 0).toFixed(0);
+}
+
 const GroceryOrdersManager: React.FC<{
   providerProfile: ProviderProfileWithCategory;
 }> = ({ providerProfile }) => {
@@ -2609,18 +2616,18 @@ const GroceryOrderCard: React.FC<{
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="font-medium text-sm truncate">{item.name || item.productId}</p>
-                  <p className="text-xs text-muted-foreground">₹{item.price} per unit</p>
+                  <p className="text-xs text-muted-foreground">₹{item.storePrice ?? item.price} per unit</p>
                 </div>
                 <div className="text-right flex-shrink-0">
                   <p className="text-sm font-bold">x{item.quantity}</p>
-                  <p className="text-xs font-semibold text-primary">₹{item.price * item.quantity}</p>
+                  <p className="text-xs font-semibold text-primary">₹{(item.storePrice ?? item.price) * item.quantity}</p>
                 </div>
               </div>
             ))}
           </div>
           <div className="p-3 bg-muted/20 border-t flex justify-between items-center font-bold text-lg">
-            <span className="text-sm text-muted-foreground">Order Total</span>
-            <span className="text-primary">₹{order.total}</span>
+            <span className="text-sm text-muted-foreground">{storeBill(order.items) != null ? "G-Mart bill" : "Order Total"}</span>
+            <span className="text-primary">₹{storeBill(order.items) ?? order.total}</span>
           </div>
         </div>
         <div className="text-sm space-y-1 bg-blue-50/50 p-3 rounded-md border border-blue-100/50">

@@ -178,11 +178,13 @@ export async function placeOrderWithCoupon<T extends { id: string }>(opts: {
   scope: OrderScope;
   orderType: CommerceOrderType;
   subtotal: number;
+  /** Delivery fee for this order (defaults to the standard fee). */
+  deliveryFee?: number;
   insertOrder: (tx: Tx, pricing: OrderPricing, couponCode: string) => Promise<T>;
 }): Promise<{ order: T; pricing: OrderPricing }> {
   return db.transaction(async (tx) => {
     const { coupon, code, rules } = await lockAndCheckCoupon(tx, opts.code, opts.userId, opts.scope, opts.subtotal);
-    const pricing = priceOrder(opts.subtotal, rules);
+    const pricing = priceOrder(opts.subtotal, rules, opts.deliveryFee);
     const order = await opts.insertOrder(tx, pricing, code);
     await recordCouponUse(tx, { coupon, code, userId: opts.userId, orderType: opts.orderType, orderId: order.id, discount: pricing.discount });
     return { order, pricing };

@@ -9,6 +9,8 @@ import { registerSnapShareRoutes } from "./snap-share";
 import { registerQrLandingRoutes } from "./qr-landing";
 import { registerTechnicianApplicationRoutes } from "./technician-applications";
 import { registerGroceryCatalogSync } from "./grocery-catalog-sync";
+import { gmartCustomerPrice, withCustomerPrice, GMART_DELIVERY_FEE } from "@shared/grocery-pricing";
+import { priceOrder } from "@shared/coupons";
 import { searchGroceryProducts, browseGroceryTile, searchGroceryShelf, groceryShelfCounts } from "./grocery-search";
 import { attachSettlements, registerSettlementRoutes } from "./rider-settlement";
 // server/routes.ts (FIXED FOR DATE BUG)
@@ -482,6 +484,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const userId = req.userId!;
       const orderData = insertGroceryOrderSchema.parse(req.body);
 
+      // G-Mart items are priced here, not by the app: customers pay MRP, and the store's
+      // own price is kept as storePrice for settling with G-Mart. G-Mart orders have their
+      // own delivery fee.
+      const productIds = Array.isArray(orderData.items) ? (orderData.items as any[]).map((i) => i?.productId).filter(Boolean) : [];
+      const storeRows = productIds.length
+        ? await db.select().from(groceryProducts).where(inArray(groceryProducts.id, productIds as string[]))
+        : [];
+      const byId = new Map(storeRows.map((p) => [p.id, p]));
+      const isGmartOrder = storeRows.length > 0;
+      if (isGmartOrder) {
+        orderData.items = (orderData.items as any[]).map((item) => {
+          const p = byId.get(item?.productId);
+          return p ? { ...item, price: gmartCustomerPrice(p), storePrice: Number(p.price) || 0 } : item;
+        });
+      }
+      const orderDeliveryFee = isGmartOrder ? GMART_DELIVERY_FEE : undefined;
+
       // SERVER-SIDE: Enforce ₹50 minimum order for grocery
       const GROCERY_MIN_ORDER = 50;
       const orderTotal = parseFloat(orderData.total || '0');
@@ -501,7 +520,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const couponCode = couponCodeFrom(req.body);
       const order = couponCode
         ? (await placeOrderWithCoupon({
-            code: couponCode, userId, scope: "grocery", orderType: "grocery", subtotal: itemsSubtotal(orderData.items),
+            code: couponCode, userId, scope: "grocery", orderType: "grocery", subtotal: itemsSubtotal(orderData.items), deliveryFee: orderDeliveryFee,
             insertOrder: async (tx, pricing, code) => {
               const [created] = await tx.insert(groceryOrders).values({
                 items: orderData.items, deliveryAddress: orderData.deliveryAddress, providerId: orderData.providerId,
@@ -514,7 +533,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
               return created;
             },
           })).order
-        : await storage.createGroceryOrder({ ...orderData, userId, status: initialStatus } as any);
+        : await storage.createGroceryOrder({
+            ...orderData,
+            ...(isGmartOrder ? (() => {
+              const pricing = priceOrder(itemsSubtotal(orderData.items), null, orderDeliveryFee);
+              return {
+                subtotal: pricing.subtotal.toFixed(2),
+                platformFee: (pricing.convenienceFee + pricing.smallOrderFee).toFixed(2),
+                deliveryFee: pricing.deliveryFee.toFixed(2),
+                total: pricing.total.toFixed(2),
+              };
+            })() : {}),
+            userId, status: initialStatus,
+          } as any);
       
       if (orderData.paymentMethod === 'cod') {
         await sendOrderNotifications(order, 'grocery', order.id);
@@ -3752,11 +3783,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Shop layout: products of one tile / sub-category, or search (optionally within a tile).
       if (typeof tile === "string" && tile && !(typeof search === "string" && search.trim())) {
         const found = await browseGroceryTile(providerId as string, tile, typeof sub === "string" && sub ? sub : undefined);
-        return res.json(found.slice(start, start + pageSize));
+        return res.json(found.slice(start, start + pageSize).map(withCustomerPrice));
       }
       if (typeof search === "string" && search.trim() && !category && !categories) {
         const found = await searchGroceryShelf(providerId as string, search, typeof tile === "string" && tile ? tile : undefined);
-        return res.json(found.slice(start, start + pageSize));
+        return res.json(found.slice(start, start + pageSize).map(withCustomerPrice));
       }
 
       // Smart search: typo-tolerant, understands Marathi/Hindi words and store short forms,
@@ -3764,7 +3795,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (typeof search === "string" && search.trim()) {
         const catList = categories ? (categories as string).split(',') : (category ? [category as string] : undefined);
         const found = await searchGroceryProducts(providerId as string, search, catList);
-        return res.json(found.slice(start, start + pageSize));
+        return res.json(found.slice(start, start + pageSize).map(withCustomerPrice));
       }
 
       // Customers only see what the store has in stock.
@@ -3787,7 +3818,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         .limit(parseInt(limit as string)) // pagination helps performance
         .offset(parseInt(offset as string));
 
-      res.json(products);
+      res.json(products.map(withCustomerPrice));
     } catch (error: any) {
       console.error("Get grocery products error:", error);
       res.status(500).json({ message: error.message || "Error fetching grocery products" });

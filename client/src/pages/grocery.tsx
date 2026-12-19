@@ -98,7 +98,7 @@ export default function Grocery() {
     return () => clearTimeout(t);
   }, [searchQuery]);
 
-  const { items, addItem, updateQuantity, getTotalPrice } = useCartStore();
+  const { items, addItem, updateQuantity, getTotalPrice, setPrices } = useCartStore();
   const { toast } = useToast();
 
   const { data: gmartProvider, isLoading: isLoadingProvider } = useQuery({
@@ -150,6 +150,11 @@ export default function Grocery() {
   });
   // Some store names carry broken characters from the stock sheet ("75Ã_x0097_6").
   const products = data ? data.pages.flat().map((p) => ({ ...p, name: cleanProductName(p.name) })) : [];
+
+  // Items added earlier may carry an old price: keep the cart on today's prices.
+  useEffect(() => {
+    if (products.length) setPrices(Object.fromEntries(products.map((p) => [p.id, parseFloat(p.price)])));
+  }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Load the next page automatically when the customer scrolls near the end.
   const sentinel = useRef<HTMLDivElement>(null);
@@ -207,6 +212,7 @@ export default function Grocery() {
         price: parseFloat(product.price),
         imageUrl: product.imageUrl || undefined,
         providerId: product.providerId,
+        itemType: "grocery",
       });
       toast({ title: "✅ Added to Cart!", description: `${product.name} has been added to your cart.` });
     }
