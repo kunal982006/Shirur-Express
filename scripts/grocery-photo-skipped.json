@@ -259,6 +259,16 @@
    "idx": 1410,
    "raw": "blue star 100gm",
    "why": "unknown product"
+  },
+  {
+   "idx": 2786,
+   "raw": "Nine Aloe Vera diaper s 3-8kg",
+   "why": "AI repeatedly misspelled brand"
+  },
+  {
+   "idx": 253,
+   "raw": "Real Fruit Power Grape 180ml",
+   "why": "AI repeatedly misspelled brand"
   }
  ]
 }
