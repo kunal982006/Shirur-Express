@@ -42,15 +42,27 @@ export default function AdminGroceryCatalog() {
   const sync = async (dryRun: boolean) => {
     setBusy(true);
     try {
-      const { data } = await api.post(`/admin/grocery/sync-catalog${dryRun ? "?dryRun=1" : ""}`);
-      if (dryRun) setPreview(data);
-      else {
+      if (dryRun) {
+        const { data } = await api.post("/admin/grocery/sync-catalog?dryRun=1");
+        setPreview(data);
+        return;
+      }
+      // A real run works in the background on the server: start it, then check every 3 s.
+      await api.post("/admin/grocery/sync-catalog");
+      for (let i = 0; i < 200; i++) {
+        await new Promise((r) => setTimeout(r, 3000));
+        const { data: job } = await api.get("/admin/grocery/sync-catalog");
+        if (job.running) continue;
+        if (job.error) throw new Error(job.error);
+        const data: SyncResult = job.result;
         setPreview(null);
         toast({
           title: "Grocery catalog updated",
           description: `${data.updated} updated, ${data.added} added, ${data.removed} removed`,
         });
+        return;
       }
+      throw new Error("Still running. Check again in a few minutes.");
     } catch (e: any) {
       toast({ title: "Sync failed", description: e?.response?.data?.message || e?.message, variant: "destructive" });
     } finally {
@@ -86,7 +98,7 @@ export default function AdminGroceryCatalog() {
         </Button>
         {preview && (
           <Button size="sm" disabled={busy} onClick={() => sync(false)} className="bg-emerald-600 hover:bg-emerald-700">
-            Apply to app
+            {busy ? "Applying… keep this page open" : "Apply to app"}
           </Button>
         )}
       </div>
@@ -94,9 +106,9 @@ export default function AdminGroceryCatalog() {
       {preview && (
         <div className="text-sm text-gray-300 grid grid-cols-2 gap-1">
           <span>Products in list</span><b>{preview.inSheet}</b>
-          <span>Will update</span><b>{preview.updated}</b>
+          <span>Will update (changed)</span><b>{preview.updated}</b>
           <span>New products</span><b>{preview.added}</b>
-          <span>New HD photos</span><b>{preview.withNewPhoto}</b>
+          <span>New photos</span><b>{preview.withNewPhoto}</b>
           <span>Old products deleted (not in list)</span><b>{preview.removed}</b>
         </div>
       )}
