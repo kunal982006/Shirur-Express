@@ -634,6 +634,26 @@
    "idx": 2392,
    "raw": "gillette vector+ 1n",
    "why": "AI prints wrong cartridge count"
+  },
+  {
+   "idx": 1282,
+   "raw": "Joy 24 C Gold",
+   "why": "unknown product"
+  },
+  {
+   "idx": 1602,
+   "raw": "khobra kiss 100gm",
+   "why": "unknown local product"
+  },
+  {
+   "idx": 1057,
+   "raw": "Kimia gold 24 caret 500gm",
+   "why": "unknown product"
+  },
+  {
+   "idx": 1936,
+   "raw": "lohana spray 90gm",
+   "why": "unknown local brand"
   }
  ]
 }
