@@ -504,6 +504,21 @@
    "idx": 651,
    "raw": "gillette venus simply",
    "why": "AI repeatedly printed wrong text/count"
+  },
+  {
+   "idx": 2126,
+   "raw": "Loreal HM cond 70ml",
+   "why": "unknown product"
+  },
+  {
+   "idx": 2840,
+   "raw": "lohana maha Prasad 105gm",
+   "why": "unknown product"
+  },
+  {
+   "idx": 998,
+   "raw": "Laxmi pineapple 100gm",
+   "why": "unknown product"
   }
  ]
 }
