@@ -234,6 +234,16 @@
    "idx": 1913,
    "raw": "sargam big shot 500gm",
    "why": "unknown product"
+  },
+  {
+   "idx": 2697,
+   "raw": "Garnier color 70ml",
+   "why": "AI repeatedly printed wrong shade/count"
+  },
+  {
+   "idx": 2225,
+   "raw": "gillette fusion 4n",
+   "why": "AI repeatedly printed wrong shade/count"
   }
  ]
 }
