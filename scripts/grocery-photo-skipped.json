@@ -519,6 +519,41 @@
    "idx": 998,
    "raw": "Laxmi pineapple 100gm",
    "why": "unknown product"
+  },
+  {
+   "idx": 782,
+   "raw": "PREMIER STICK 28 grm",
+   "why": "unknown product"
+  },
+  {
+   "idx": 1715,
+   "raw": "patanjali herbal 80gm",
+   "why": "unknown product"
+  },
+  {
+   "idx": 1563,
+   "raw": "park Avenue 500gm",
+   "why": "unknown product"
+  },
+  {
+   "idx": 587,
+   "raw": "Oral B CF 6S pack",
+   "why": "unknown product"
+  },
+  {
+   "idx": 641,
+   "raw": "NUTRI PROTIN 63gm",
+   "why": "unknown product"
+  },
+  {
+   "idx": 1550,
+   "raw": "Nivea Nat Glow sens 5ml",
+   "why": "unknown product"
+  },
+  {
+   "idx": 2242,
+   "raw": "Nine Aloe Vera diaper L 9-13Kg",
+   "why": "AI misspells Nine brand"
   }
  ]
 }
