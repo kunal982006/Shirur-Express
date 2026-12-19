@@ -23,6 +23,7 @@ interface CatalogItem {
   uom?: string | null;
   brand?: string | null;
   image?: string | null;      // path under /grocery/ on this site
+  imageUrl?: string | null;   // or a full image URL (the product's own photo, squared on white)
   liveId?: string | null;     // id of the matching product already in the app
   category?: string | null;   // category already chosen in the app, kept as is
 }
@@ -60,8 +61,8 @@ export function registerGroceryCatalogSync(app: Express, isAdmin: RequestHandler
       for (const item of catalog) {
         if (!item.name || !(item.price > 0)) continue;
         const match = (item.liveId && byId.get(item.liveId)) || byName.get(nameKey(item.name));
-        const imageUrl = item.image ? `${SITE}/grocery/${item.image}` : match?.imageUrl ?? null;
-        if (item.image) withPhoto++;
+        const imageUrl = item.imageUrl || (item.image ? `${SITE}/grocery/${item.image}` : match?.imageUrl ?? null);
+        if (item.image || item.imageUrl) withPhoto++;
         const values = {
           price: String(item.price),
           mrp: String(Math.max(item.mrp || 0, item.price)),
