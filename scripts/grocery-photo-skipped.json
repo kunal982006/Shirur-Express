@@ -334,6 +334,21 @@
    "idx": 738,
    "raw": "dr squrely combo",
    "why": "unknown product"
+  },
+  {
+   "idx": 976,
+   "raw": "TRU SHINE KITCHEN DEGREASER COMBO",
+   "why": "AI repeatedly printed wrong text/count"
+  },
+  {
+   "idx": 2023,
+   "raw": "Whisper M-L 6S",
+   "why": "AI repeatedly printed wrong text/count"
+  },
+  {
+   "idx": 374,
+   "raw": "Whsper Choice XXL 40s",
+   "why": "AI repeatedly printed wrong text/count"
   }
  ]
 }
