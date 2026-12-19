@@ -10,7 +10,6 @@ import { Card, CardContent } from "@/components/ui/card";
 import ProductCard from "@/components/grocery/product-card";
 import { useCartStore } from "@/hooks/use-cart-store";
 import { useToast } from "@/hooks/use-toast";
-import { GroceryClosedModal } from "@/components/grocery-closed-modal";
 import { ArrowLeft, Search, ShoppingBag, Loader2, AlertTriangle, X, ChevronRight } from "lucide-react";
 import type { ServiceProvider, User, ServiceCategory, GroceryProduct } from "@shared/schema";
 import {
@@ -99,7 +98,6 @@ export default function Grocery() {
 
   const { items, addItem, updateQuantity, getTotalPrice } = useCartStore();
   const { toast } = useToast();
-  const [showClosedModal, setShowClosedModal] = useState(false);
 
   const { data: gmartProvider, isLoading: isLoadingProvider } = useQuery({
     queryKey: ["gmartProvider"],
@@ -117,11 +115,6 @@ export default function Grocery() {
     },
   });
   const isGroceryClosed = platformStatus?.groceryEnabled === false || (gmartProvider ? !gmartProvider.isAvailable : true);
-
-  useEffect(() => {
-    const timer = setTimeout(() => setShowClosedModal(true), 400);
-    return () => clearTimeout(timer);
-  }, []);
 
   // Product counts per tile/sub-category, to hide empty ones, and a photo for each sub-category.
   const { data: shelf } = useQuery<ShelfInfo>({
@@ -181,7 +174,7 @@ export default function Grocery() {
 
   const handleAddToCart = (product: GroceryProduct) => {
     if (isGroceryClosed) {
-      setShowClosedModal(true);
+      toast({ title: "Grocery is closed right now", description: "Orders are paused for restocking. Please try again soon." });
       return;
     }
     const existingItem = items.find((item) => item.id === product.id);
@@ -242,16 +235,13 @@ export default function Grocery() {
   };
 
   const closedBanner = isGroceryClosed && (
-    <div
-      onClick={() => setShowClosedModal(true)}
-      className="mx-4 mt-3 p-3 rounded-2xl bg-amber-500/10 border-2 border-amber-500/30 flex items-center gap-3 cursor-pointer"
-    >
+    <div className="mx-4 mt-3 p-3 rounded-2xl bg-amber-500/10 border-2 border-amber-500/30 flex items-center gap-3">
       <div className="w-9 h-9 rounded-xl bg-amber-500 text-white flex items-center justify-center flex-shrink-0">
         <AlertTriangle className="h-5 w-5" />
       </div>
       <div>
         <h4 className="font-bold text-amber-950 text-sm">Grocery Service Temporarily Closed</h4>
-        <p className="text-xs text-amber-800/90">Orders are paused for restocking — tap for details.</p>
+        <p className="text-xs text-amber-800/90">Orders are paused for restocking. Please check back soon.</p>
       </div>
     </div>
   );
@@ -361,7 +351,6 @@ export default function Grocery() {
           <main className="flex-1 min-w-0 p-2">{renderGrid(2)}</main>
         </div>
         {cartBar}
-        <GroceryClosedModal isOpen={showClosedModal} onClose={() => setShowClosedModal(false)} />
       </div>
     );
   }
@@ -421,7 +410,6 @@ export default function Grocery() {
       )}
 
       {cartBar}
-      <GroceryClosedModal isOpen={showClosedModal} onClose={() => setShowClosedModal(false)} />
     </div>
   );
 }
