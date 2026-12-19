@@ -122,6 +122,12 @@ export default function Grocery() {
   const [, setLocation] = useLocation();
   const [selectedCategory, setSelectedCategory] = useState<string>("");
   const [searchQuery, setSearchQuery] = useState("");
+  // Search waits until typing pauses, so every key press doesn't start a new request.
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(searchQuery.trim()), 250);
+    return () => clearTimeout(t);
+  }, [searchQuery]);
   const { items, addItem, updateQuantity, getTotalPrice } = useCartStore();
   const { toast } = useToast();
 
@@ -170,7 +176,7 @@ export default function Grocery() {
     isFetchingNextPage,
     isLoading: isLoadingProducts
   } = useInfiniteQuery<GroceryProduct[]>({
-    queryKey: ["groceryProducts", gmartProviderId, searchQuery, selectedCategories],
+    queryKey: ["groceryProducts", gmartProviderId, debouncedSearch, selectedCategories],
     queryFn: (context: QueryFunctionContext) => fetchGroceryProducts({
       queryKey: context.queryKey as [string, string | undefined, string, string[]],
       pageParam: context.pageParam as number
@@ -381,7 +387,7 @@ export default function Grocery() {
             <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
               type="text"
-              placeholder="Search for products..."
+              placeholder="Search: तेल, साबण, maggi, shampoo..."
               className="pl-12"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}

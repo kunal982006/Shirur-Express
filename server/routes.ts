@@ -9,6 +9,7 @@ import { registerSnapShareRoutes } from "./snap-share";
 import { registerQrLandingRoutes } from "./qr-landing";
 import { registerTechnicianApplicationRoutes } from "./technician-applications";
 import { registerGroceryCatalogSync } from "./grocery-catalog-sync";
+import { searchGroceryProducts } from "./grocery-search";
 import { attachSettlements, registerSettlementRoutes } from "./rider-settlement";
 // server/routes.ts (FIXED FOR DATE BUG)
 
@@ -3746,6 +3747,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ message: "Provider ID is required" });
       }
 
+      // Smart search: typo-tolerant, understands Marathi/Hindi words and store short forms,
+      // ranked best match first.
+      if (typeof search === "string" && search.trim()) {
+        const catList = categories ? (categories as string).split(',') : (category ? [category as string] : undefined);
+        const found = await searchGroceryProducts(providerId as string, search, catList);
+        const start = parseInt(offset as string) || 0;
+        return res.json(found.slice(start, start + (parseInt(limit as string) || 50)));
+      }
+
       // Customers only see what the store has in stock.
       const conditions = [eq(groceryProducts.providerId, providerId as string), eq(groceryProducts.inStock, true)];
 
@@ -3756,11 +3766,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
       } else if (category && category !== "") {
         // Fallback for single category legacy/simple use
         conditions.push(eq(groceryProducts.category, category as string));
-      }
-
-      // Server-side search with ILIKE
-      if (search) {
-        conditions.push(ilike(groceryProducts.name, `%${search}%`));
       }
 
       // Execute optimized query — in-stock items first, then alphabetical

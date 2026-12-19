@@ -17,6 +17,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { db } from "./db";
 import { groceryOrders, groceryProducts, serviceCategories, serviceProviders } from "@shared/schema";
 import { correctCategory, formatProductName } from "./import-gmart-products";
+import { clearGrocerySearchCache } from "./grocery-search";
 
 interface CatalogItem {
   name: string;
@@ -142,7 +143,7 @@ export function registerGroceryCatalogSync(app: Express, isAdmin: RequestHandler
     job = { running: true, startedAt: new Date().toISOString() };
     const current = job;
     runSync(false)
-      .then((result) => { current.result = result; console.log("[Grocery sync] done", result); })
+      .then((result) => { current.result = result; clearGrocerySearchCache(); console.log("[Grocery sync] done", result); })
       .catch((error) => { current.error = error?.message || String(error); console.error("Grocery catalog sync error:", error); })
       .finally(() => { current.running = false; });
     res.status(202).json(job);
