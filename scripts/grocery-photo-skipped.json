@@ -699,6 +699,11 @@
    "idx": 2699,
    "raw": "patel 555 gold pf",
    "why": "unknown product"
+  },
+  {
+   "idx": 115,
+   "raw": "Pampers SM 5S",
+   "why": "AI prints wrong size number twice"
   }
  ]
 }
