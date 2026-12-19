@@ -2,6 +2,7 @@
 // sections, a tile page with sub-categories in a side rail, and smart search.
 // Labels are English first with Marathi underneath, so everyone can find things easily.
 import { useState, useEffect, useRef } from "react";
+import { flushSync } from "react-dom";
 import { useQuery, useInfiniteQuery } from "@tanstack/react-query";
 import { useLocation, useSearch } from "wouter";
 import { API_BASE_URL } from "@/lib/api";
@@ -17,6 +18,7 @@ import {
   GROCERY_TILES,
   GROCERY_QUICK,
   findGroceryTile,
+  cleanProductName,
   type GroceryTile,
 } from "@shared/grocery-taxonomy";
 
@@ -146,7 +148,8 @@ export default function Grocery() {
     enabled: !!providerId && showProducts,
     staleTime: 1000 * 60 * 5,
   });
-  const products = data ? data.pages.flat() : [];
+  // Some store names carry broken characters from the stock sheet ("75Ã_x0097_6").
+  const products = data ? data.pages.flat().map((p) => ({ ...p, name: cleanProductName(p.name) })) : [];
 
   // Load the next page automatically when the customer scrolls near the end.
   const sentinel = useRef<HTMLDivElement>(null);
@@ -164,6 +167,23 @@ export default function Grocery() {
   useEffect(() => {
     window.scrollTo({ top: 0 });
   }, [tileSlug, subSlug]);
+
+  // Search from a tile page opens a search box in its header. Focusing it inside the tap
+  // itself makes phones show the keyboard straight away.
+  const [tileSearchOpen, setTileSearchOpen] = useState(false);
+  const tileSearchRef = useRef<HTMLInputElement>(null);
+  const openTileSearch = () => {
+    flushSync(() => setTileSearchOpen(true));
+    tileSearchRef.current?.focus();
+  };
+  const closeTileSearch = () => {
+    setTileSearchOpen(false);
+    setSearchQuery("");
+    setDebouncedSearch("");
+  };
+  useEffect(() => {
+    setTileSearchOpen(false);
+  }, [tileSlug]);
 
   const openTile = (slug: string, sub?: string) => {
     setSearchQuery("");
@@ -303,7 +323,7 @@ export default function Grocery() {
   );
 
   // ── Tile page: sub-categories on the left, products on the right ──
-  if (tile && !isSearching) {
+  if (tile) {
     const subs = tile.subs.filter((s) => hasItems(`${tile.slug}/${s.slug}`));
     const section = GROCERY_SECTIONS.find((s) => s.slug === tile.section);
     const railItem = (slug: string, en: string, mr: string, img?: string) => {
@@ -333,16 +353,46 @@ export default function Grocery() {
             <Button variant="ghost" size="icon" aria-label="Back" onClick={() => setLocation("/grocery")}>
               <ArrowLeft className="h-5 w-5" />
             </Button>
-            <div className="flex-1 min-w-0">
-              <h1 className="font-extrabold text-[17px] leading-tight truncate">{tile.en}</h1>
-              <p className="text-xs text-gray-500 leading-tight">{tile.mr}</p>
-            </div>
-            <Button variant="ghost" size="icon" aria-label="Search" onClick={() => setLocation("/grocery")}>
-              <Search className="h-5 w-5" />
-            </Button>
+            {tileSearchOpen ? (
+              <div className="flex-1 relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <input
+                  ref={tileSearchRef}
+                  type="text"
+                  inputMode="search"
+                  enterKeyHint="search"
+                  placeholder="Search all products..."
+                  className="w-full rounded-xl bg-gray-100 pl-9 pr-3 py-2.5 text-[15px] text-gray-900 outline-none focus:ring-2 focus:ring-amber-400"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                />
+              </div>
+            ) : (
+              <div className="flex-1 min-w-0">
+                <h1 className="font-extrabold text-[17px] leading-tight truncate">{tile.en}</h1>
+                <p className="text-xs text-gray-500 leading-tight">{tile.mr}</p>
+              </div>
+            )}
+            {tileSearchOpen ? (
+              <Button variant="ghost" size="icon" aria-label="Close search" className="text-gray-700" onClick={closeTileSearch}>
+                <X className="h-5 w-5" />
+              </Button>
+            ) : (
+              <Button variant="ghost" size="icon" aria-label="Search" onClick={openTileSearch}>
+                <Search className="h-5 w-5" />
+              </Button>
+            )}
           </div>
         </div>
         {closedBanner}
+        {isSearching ? (
+          <div className="max-w-5xl mx-auto px-3 pt-3">
+            <p className="px-1 pb-2 text-sm text-gray-500">
+              Results for “<span className="font-semibold text-gray-800">{debouncedSearch}</span>”
+            </p>
+            {renderGrid(3)}
+          </div>
+        ) : (
         <div className="max-w-5xl mx-auto flex">
           <nav className="w-[84px] flex-shrink-0 bg-gray-50 border-r self-start sticky top-[57px] max-h-[calc(100vh-57px)] overflow-y-auto">
             {railItem("", "All", "सर्व", tile.images[0] ? `/grocery/${tile.images[0]}` : undefined)}
@@ -350,6 +400,7 @@ export default function Grocery() {
           </nav>
           <main className="flex-1 min-w-0 p-2">{renderGrid(2)}</main>
         </div>
+        )}
         {cartBar}
       </div>
     );
@@ -360,7 +411,7 @@ export default function Grocery() {
     <div className="pb-36 bg-white min-h-screen">
       <div className="bg-gradient-to-b from-[#FFE27A] to-[#FFF6D6]">
         <div className="max-w-5xl mx-auto px-4 pt-3 pb-3">
-          <p className="text-xs font-semibold text-[#5a4a00]">{gmartProvider?.businessName || "G-Mart"} · Shirur Express</p>
+          <p className="text-xs font-semibold text-[#5a4a00]">G-Mart · Shirur Express</p>
           <h1 className="text-[22px] font-extrabold text-gray-900 leading-tight">Delivery in 20 minutes</h1>
           <div className="mt-3">{searchBox}</div>
         </div>

@@ -97,7 +97,7 @@ export default function ProductCard({
       {/* Content Section */}
       <CardContent className="p-1.5 flex-grow flex flex-col justify-between">
         <div className="mb-1">
-          <h3 className="font-medium text-[11px] text-gray-800 leading-3 line-clamp-2 h-7 mb-0.5">
+          <h3 className="font-medium text-[11px] text-gray-800 leading-snug line-clamp-3 min-h-[2.75em] mb-0.5 break-words">
             {product.name}
           </h3>
 

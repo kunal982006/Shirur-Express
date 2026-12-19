@@ -451,6 +451,19 @@ const FALLBACK: Record<string, [string, string]> = {
   "Dairy & Fresh": ["dairy-bread", "curd-paneer"],
 };
 
+// Store names from the stock sheet sometimes carry broken characters
+// ("medimix 75Ã_x0097_6 gm", "ODEAN perfumeâ_x0080_¦"). Shows them cleanly.
+export function cleanProductName(name: string): string {
+  return name
+    .replace(/[Ãã]_x0097_\s*/g, "×")
+    .replace(/[Ââ]_x0080_¦/g, "")
+    .replace(/[Ãã]¨/g, "è")
+    .replace(/_x00[0-9a-f]{2}_/gi, "")
+    .replace(/\s*\.{2,}\s*$/, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
 export function normalizeProductName(name: string): string {
   return name
     .toLowerCase()
