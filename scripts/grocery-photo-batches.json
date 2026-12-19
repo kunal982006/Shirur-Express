@@ -11452,42 +11452,5 @@
    "size": "Piece",
    "raw": "Yardley Roll on Gentelmen 50ml"
   }
- ],
- [
-  {
-   "n": 1,
-   "idx": 1944,
-   "name": "Yardley London Lotion Gold",
-   "size": "Piece",
-   "raw": "Yardley london lotion gold"
-  },
-  {
-   "n": 2,
-   "idx": 1668,
-   "name": "Yippee Veg Atta 300gm",
-   "size": "Piece",
-   "raw": "Yippee veg atta 300gm"
-  },
-  {
-   "n": 3,
-   "idx": 1741,
-   "name": "Yoga Bar Millet Muesli",
-   "size": "Piece",
-   "raw": "yoga bar millet muesli"
-  },
-  {
-   "n": 4,
-   "idx": 1269,
-   "name": "Dheeya Rice",
-   "size": "Kg",
-   "raw": "Dheeya Rice"
-  },
-  {
-   "n": 5,
-   "idx": 1257,
-   "name": "Kajukani Bulk",
-   "size": "Kg",
-   "raw": "Kajukani Bulk"
-  }
  ]
 ]
