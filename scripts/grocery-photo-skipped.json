@@ -629,6 +629,11 @@
    "idx": 1777,
    "raw": "Gajgauri KLM 200gm",
    "why": "unknown product"
+  },
+  {
+   "idx": 2392,
+   "raw": "gillette vector+ 1n",
+   "why": "AI prints wrong cartridge count"
   }
  ]
 }
