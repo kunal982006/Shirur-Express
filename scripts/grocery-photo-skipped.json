@@ -454,6 +454,11 @@
    "idx": 1478,
    "raw": "Dream lengthy Shampoo 200ml",
    "why": "unknown product"
+  },
+  {
+   "idx": 490,
+   "raw": "Gar. Nat. Black",
+   "why": "AI repeatedly printed wrong shade/count"
   }
  ]
 }
