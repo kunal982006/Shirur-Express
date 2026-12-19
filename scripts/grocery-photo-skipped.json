@@ -614,6 +614,11 @@
    "idx": 1102,
    "raw": "chahat",
    "why": "unknown product"
+  },
+  {
+   "idx": 217,
+   "raw": "DOVE HAIR FALL RESCUE CONDITIONER",
+   "why": "AI repeatedly misspells Dove labels"
   }
  ]
 }
