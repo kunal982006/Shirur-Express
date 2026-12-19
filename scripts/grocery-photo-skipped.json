@@ -269,6 +269,16 @@
    "idx": 253,
    "raw": "Real Fruit Power Grape 180ml",
    "why": "AI repeatedly misspelled brand"
+  },
+  {
+   "idx": 778,
+   "raw": "double diamond 500gm",
+   "why": "unknown product"
+  },
+  {
+   "idx": 2488,
+   "raw": "cook well padta masala 40gm",
+   "why": "unknown product"
   }
  ]
 }
