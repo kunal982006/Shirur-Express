@@ -10,6 +10,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "./db";
 import { groceryProducts } from "@shared/schema";
 import { classifyGroceryProduct, GROCERY_ROWS } from "@shared/grocery-taxonomy";
+import { orderByPopularity } from "@shared/grocery-popularity";
 
 type Product = typeof groceryProducts.$inferSelect;
 
@@ -299,8 +300,13 @@ const hasPhoto = (p: Product) => (p.imageUrl && !p.imageUrl.includes("/card-") ?
 // In-stock products of one shop tile (and optionally one sub-category), photos first.
 export async function browseGroceryTile(providerId: string, tile: string, sub?: string): Promise<ShelfProduct[]> {
   const items = (await indexFor(providerId)).filter((i) => i.tile === tile && (!sub || i.sub === sub));
-  items.sort((a, b) => hasPhoto(a.product) - hasPhoto(b.product) || a.product.name.localeCompare(b.product.name));
-  return items.map(withShelf);
+  // Best-selling brands first, taking turns between brands (see orderByPopularity).
+  const ordered = orderByPopularity(tile, items, (i) => ({
+    name: i.product.name,
+    hasPhoto: !hasPhoto(i.product),
+    price: Number(i.product.price) || 0,
+  }));
+  return ordered.map(withShelf);
 }
 
 // Search results, each tagged with its tile and sub-category.
