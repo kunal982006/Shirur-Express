@@ -9,7 +9,7 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "./db";
 import { groceryProducts } from "@shared/schema";
-import { classifyGroceryProduct, GROCERY_ROWS } from "@shared/grocery-taxonomy";
+import { classifyGroceryProduct } from "@shared/grocery-taxonomy";
 import { orderByPopularity } from "@shared/grocery-popularity";
 
 type Product = typeof groceryProducts.$inferSelect;
@@ -330,16 +330,4 @@ export async function groceryShelfCounts(providerId: string): Promise<{ counts: 
     if (!images[k] && !hasPhoto(i.product)) images[k] = i.product.imageUrl!;
   }
   return { counts, images };
-}
-
-// Products of the G-Mart home rows (Kitchen Needs, Snack Time, ...), by store name.
-export async function groceryHomeRows(providerId: string): Promise<Record<string, Product[]>> {
-  const key = (n: string) => n.trim().toLowerCase();
-  const byName = new Map<string, Product>();
-  for (const i of await indexFor(providerId)) if (!byName.has(key(i.product.name))) byName.set(key(i.product.name), i.product);
-  const rows: Record<string, Product[]> = {};
-  for (const row of GROCERY_ROWS) {
-    rows[row.key] = row.names.map((n) => byName.get(key(n))).filter((p): p is Product => !!p);
-  }
-  return rows;
 }

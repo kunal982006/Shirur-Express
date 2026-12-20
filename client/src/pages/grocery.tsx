@@ -19,12 +19,6 @@ import {
   GROCERY_QUICK,
   findGroceryTile,
   cleanProductName,
-  GROCERY_ROWS,
-  GMART_OPEN_HOUR,
-  GMART_CLOSE_HOUR,
-  istHour,
-  rowShowsAt,
-  type GroceryRow,
   type GroceryTile,
 } from "@shared/grocery-taxonomy";
 
@@ -136,24 +130,6 @@ export default function Grocery() {
     staleTime: 1000 * 60 * 10,
   });
   const hasItems = (key: string) => !shelf || (shelf.counts[key] ?? 0) > 0;
-
-  // Home rows (Kitchen Needs, Snack Time, and by time of day Nashta / Instant Food).
-  const { data: homeRows } = useQuery<Record<string, GroceryProduct[]>>({
-    queryKey: ["groceryHomeRows", providerId],
-    queryFn: async () => {
-      const res = await fetch(`${API_BASE_URL}/api/grocery-home-rows?providerId=${providerId}`);
-      if (!res.ok) throw new Error("Failed");
-      return res.json();
-    },
-    enabled: !!providerId,
-    staleTime: 1000 * 60 * 5,
-  });
-  const [hour, setHour] = useState(() => istHour());
-  useEffect(() => {
-    const t = setInterval(() => setHour(istHour()), 60 * 1000);
-    return () => clearInterval(t);
-  }, []);
-  const storeOpenNow = hour >= GMART_OPEN_HOUR && hour < GMART_CLOSE_HOUR;
 
   const isSearching = !!debouncedSearch;
   const showProducts = isSearching || !!tile;
@@ -283,49 +259,6 @@ export default function Grocery() {
       </>
     );
   };
-
-  const productCard = (product: GroceryProduct) => (
-    <ProductCard
-      key={product.id}
-      product={{
-        ...product,
-        name: cleanProductName(product.name),
-        weight: product.weight || undefined,
-        imageUrl: product.imageUrl || undefined,
-        mrp: product.mrp || undefined,
-      }}
-      onAddToCart={() => handleAddToCart({ ...product, name: cleanProductName(product.name) })}
-      quantity={items.find((item) => item.id === product.id)?.quantity || 0}
-      onIncreaseQuantity={() => updateQuantity(product.id, 1)}
-      onDecreaseQuantity={() => updateQuantity(product.id, -1)}
-    />
-  );
-
-  // A row of products that scrolls sideways, with "See all" opening its tile.
-  const renderRow = (row: GroceryRow) => {
-    const list = homeRows?.[row.key] ?? [];
-    if (list.length < 3 || !rowShowsAt(row, hour)) return null;
-    return (
-      <section key={row.key} className="pt-5">
-        <div className="flex items-end justify-between px-4 pb-2">
-          <h2>
-            <span className="text-[18px] font-extrabold text-gray-900">{row.emoji} {row.en}</span>
-            <span className="ml-2 text-xs text-gray-500">{row.mr}</span>
-          </h2>
-          <button onClick={() => openTile(row.tile)} className="flex-shrink-0 text-[13px] font-bold text-[#0C831F] flex items-center">
-            See all <ChevronRight className="h-4 w-4" />
-          </button>
-        </div>
-        <div className="flex gap-2 overflow-x-auto no-scrollbar px-3 pb-1 snap-x">
-          {list.map((p) => (
-            <div key={p.id} className="w-[118px] flex-shrink-0 snap-start">{productCard(p)}</div>
-          ))}
-        </div>
-      </section>
-    );
-  };
-  const timedRows = GROCERY_ROWS.filter((r) => r.hours.length);
-  const rowFor = (key: string) => GROCERY_ROWS.find((r) => r.key === key);
 
   const closedBanner = isGroceryClosed && (
     <div className="mx-4 mt-3 p-3 rounded-2xl bg-amber-500/10 border-2 border-amber-500/30 flex items-center gap-3">
@@ -484,10 +417,8 @@ export default function Grocery() {
     <div className="pb-36 bg-white min-h-screen">
       <div className="bg-gradient-to-b from-[#FFE27A] to-[#FFF6D6]">
         <div className="max-w-5xl mx-auto px-4 pt-3 pb-3">
-          <p className="text-xs font-semibold text-[#5a4a00]">G-Mart · Shirur Express · Open 10 AM – 10 PM</p>
-          <h1 className="text-[22px] font-extrabold text-gray-900 leading-tight">
-            {storeOpenNow ? "Delivery in 20 minutes" : "Opens at 10 AM"}
-          </h1>
+          <p className="text-xs font-semibold text-[#5a4a00]">G-Mart · Shirur Express</p>
+          <h1 className="text-[22px] font-extrabold text-gray-900 leading-tight">Delivery in 20 minutes</h1>
           <div className="mt-3">{searchBox}</div>
         </div>
       </div>
@@ -511,16 +442,11 @@ export default function Grocery() {
             ))}
           </div>
 
-          {timedRows.map(renderRow)}
-
           {GROCERY_SECTIONS.map((section) => {
             const tiles = GROCERY_TILES.filter((t) => t.section === section.slug && hasItems(t.slug));
             if (!tiles.length) return null;
-            // Kitchen Needs follows the kitchen tiles, Snack Time the snacks tiles.
-            const after = section.slug === "kitchen" ? rowFor("kitchen") : section.slug === "snacks" ? rowFor("snacks") : undefined;
             return (
-              <div key={section.slug}>
-              <section className="px-3 pt-4">
+              <section key={section.slug} className="px-3 pt-4">
                 <h2 className="px-1 pb-2.5">
                   <span className="text-[18px] font-extrabold text-gray-900">{section.en}</span>
                   <span className="ml-2 text-xs text-gray-500">{section.mr}</span>
@@ -535,8 +461,6 @@ export default function Grocery() {
                   ))}
                 </div>
               </section>
-              {after && renderRow(after)}
-              </div>
             );
           })}
         </div>

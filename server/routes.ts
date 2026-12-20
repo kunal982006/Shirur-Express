@@ -11,7 +11,7 @@ import { registerTechnicianApplicationRoutes } from "./technician-applications";
 import { registerGroceryCatalogSync } from "./grocery-catalog-sync";
 import { gmartCustomerPrice, withCustomerPrice, GMART_DELIVERY_FEE } from "@shared/grocery-pricing";
 import { priceOrder } from "@shared/coupons";
-import { searchGroceryProducts, browseGroceryTile, searchGroceryShelf, groceryShelfCounts, groceryHomeRows } from "./grocery-search";
+import { searchGroceryProducts, browseGroceryTile, searchGroceryShelf, groceryShelfCounts } from "./grocery-search";
 import { attachSettlements, registerSettlementRoutes } from "./rider-settlement";
 // server/routes.ts (FIXED FOR DATE BUG)
 
@@ -3822,19 +3822,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error: any) {
       console.error("Get grocery products error:", error);
       res.status(500).json({ message: error.message || "Error fetching grocery products" });
-    }
-  });
-
-  // Products for the G-Mart home rows (Kitchen Needs, Snack Time, Nashta, Instant Food).
-  app.get("/api/grocery-home-rows", async (req: Request, res: Response) => {
-    try {
-      const { providerId } = req.query;
-      if (!providerId) return res.status(400).json({ message: "Provider ID is required" });
-      const rows = await groceryHomeRows(providerId as string);
-      res.json(Object.fromEntries(Object.entries(rows).map(([k, list]) => [k, list.map(withCustomerPrice)])));
-    } catch (error: any) {
-      console.error("Get grocery home rows error:", error);
-      res.status(500).json({ message: error.message || "Error fetching grocery rows" });
     }
   });
 
