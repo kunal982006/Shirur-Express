@@ -6,6 +6,7 @@ import { db, pool } from "./db";
 import { menuItemRestaurantPrices, restaurantMenuItems, serviceProviders, streetFoodItems } from "../shared/schema";
 import { and, eq, ilike } from "drizzle-orm";
 import { updateGangaGrandMenuCard } from "./ganga-menu-card-2026-12";
+import { JOY_MEAL } from "../shared/offers";
 
 type Migration = { name: string; run: () => Promise<void> };
 
@@ -363,6 +364,68 @@ async function fixSadguruKhichadiPhoto() {
   console.log("[data-migration] Sadguru Sabudana Khichadi now shows the khichadi photo");
 }
 
+// ---------------------------------------------------------------------------
+// Restaurant listing (Dec 21, 2026): Cafe of Joy 3rd, Nikhara 4th, Biryani King 5th. The others
+// keep their order around them and are renumbered 1, 2, 3 … in that order.
+// ---------------------------------------------------------------------------
+const CAFE_OF_JOY_ID = "w8kernbbl90x8syvht2z0rt7";
+const NIKHARA_ID = "vbommp2r09kny23sxu43tijt";
+
+async function cafeOfJoyNikharaBiryaniKingTop() {
+  const [cafe] = await db.select({ categoryId: serviceProviders.categoryId }).from(serviceProviders).where(eq(serviceProviders.id, CAFE_OF_JOY_ID));
+  if (!cafe) {
+    console.warn("[data-migration] Cafe of Joy not found; restaurant order unchanged");
+    return;
+  }
+  const rows = await db
+    .select({ id: serviceProviders.id, displayOrder: serviceProviders.displayOrder })
+    .from(serviceProviders)
+    .where(eq(serviceProviders.categoryId, cafe.categoryId));
+  // Same order as the listing: numbered ones first (lowest first), unnumbered (0) last.
+  const rank = (n: number | null) => (n && n > 0 ? n : 9999);
+  const ordered = rows
+    .filter((r) => r.id !== CAFE_OF_JOY_ID && r.id !== NIKHARA_ID && r.id !== BIRYANI_KING_ID)
+    .sort((a, b) => rank(a.displayOrder) - rank(b.displayOrder));
+  const numbered = ordered.filter((r) => (r.displayOrder || 0) > 0).map((r) => r.id);
+  const moved = [CAFE_OF_JOY_ID, NIKHARA_ID, BIRYANI_KING_ID].filter((id) => rows.some((r) => r.id === id));
+  const final = [...numbered.slice(0, 2), ...moved, ...numbered.slice(2)];
+  for (let i = 0; i < final.length; i++) {
+    await db.update(serviceProviders).set({ displayOrder: i + 1 }).where(eq(serviceProviders.id, final[i]));
+  }
+  console.log(`[data-migration] Restaurant listing renumbered: Cafe of Joy 3rd, Nikhara 4th, Biryani King 5th (${final.length} restaurants)`);
+}
+
+// ---------------------------------------------------------------------------
+// Cafe of Joy "Joy Meal" combo (Dec 2026): Veg Burger + Salted Fries + Thums Up
+// for ₹128. It's an ordinary dish, so the home banner popup adds it to the cart.
+// ---------------------------------------------------------------------------
+// What the delivery partner pays Cafe of Joy at the counter (server only, never sent to customers).
+const JOY_MEAL_COUNTER_PRICE = 90;
+
+async function addCafeOfJoyJoyMeal() {
+  const [shop] = await db.select({ id: serviceProviders.id }).from(serviceProviders).where(eq(serviceProviders.id, JOY_MEAL.providerId));
+  if (!shop) {
+    console.log("[data-migration] Cafe of Joy not found here, skipping Joy Meal");
+    return;
+  }
+  const [existing] = await db.select({ id: restaurantMenuItems.id }).from(restaurantMenuItems)
+    .where(and(eq(restaurantMenuItems.providerId, JOY_MEAL.providerId), ilike(restaurantMenuItems.name, JOY_MEAL.dishName)));
+  if (existing) return;
+  const [created] = await db.insert(restaurantMenuItems).values({
+    providerId: JOY_MEAL.providerId,
+    name: JOY_MEAL.dishName,
+    description: "Combo offer: 1 Veg Burger, 1 Salted Fries and 1 Thums Up",
+    category: "Combo Offers",
+    imageUrl: `https://shirur-express.onrender.com${JOY_MEAL.image}`,
+    price: JOY_MEAL.price.toFixed(2),
+    isVeg: true,
+    isAvailable: true,
+  }).returning({ id: restaurantMenuItems.id });
+  // What the delivery partner pays Cafe of Joy at the counter.
+  await db.insert(menuItemRestaurantPrices).values({ itemId: created.id, restaurantPrice: JOY_MEAL_COUNTER_PRICE.toFixed(2) });
+  console.log(`[data-migration] Cafe of Joy: Joy Meal combo added at ₹${JOY_MEAL.price} (counter price ₹${JOY_MEAL_COUNTER_PRICE})`);
+}
+
 const MIGRATIONS: Migration[] = [
   { name: "2026-11-rudra-new-menu-card-plus-15pct", run: updateRudraMenu },
   // Applied again (Nov 21): the live menu didn't match the card. Makes it exactly the card +15%.
@@ -376,6 +439,8 @@ const MIGRATIONS: Migration[] = [
   { name: "2026-12-04-restaurant-prices-card-plus-12pct", run: restaurantPricesCardPlus12 },
   { name: "2026-12-05-ganga-grand-menu-card-plus-12pct", run: updateGangaGrandMenuCard },
   { name: "2026-12-12-restaurant-prices-card-plus-15pct", run: restaurantPricesCardPlus15 },
+  { name: "2026-12-21-cafe-of-joy-3rd-nikhara-4th-biryani-king-5th", run: cafeOfJoyNikharaBiryaniKingTop },
+  { name: "2026-12-21-cafe-of-joy-joy-meal-combo", run: addCafeOfJoyJoyMeal },
 ];
 
 export async function runDataMigrations() {

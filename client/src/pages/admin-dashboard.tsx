@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { COMBO_OFFERS } from "@shared/offers";
 import { isCallRequest } from "@shared/call-request";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
@@ -402,6 +403,7 @@ export default function AdminDashboard() {
     const [broadcastTitle, setBroadcastTitle] = useState("");
     const [broadcastMessage, setBroadcastMessage] = useState("");
     const [broadcastOpens, setBroadcastOpens] = useState("/");
+    const [broadcastImage, setBroadcastImage] = useState<string | null>(null); // big picture in the notification
     // A dish / service share link pasted by the admin: tapping the notification opens its Add-to-cart popup.
     const [broadcastLink, setBroadcastLink] = useState("");
     const broadcastLinkPath = (() => {
@@ -731,7 +733,7 @@ export default function AdminDashboard() {
     });
 
     const broadcastMutation = useMutation({
-        mutationFn: (data: { audience: string; title: string; message: string; navigateTo?: string }) =>
+        mutationFn: (data: { audience: string; title: string; message: string; navigateTo?: string; imageUrl?: string }) =>
             api.post("/admin/broadcast", data).then(r => r.data),
         onSuccess: (data: any) => {
             toast({
@@ -2562,13 +2564,14 @@ export default function AdminDashboard() {
                                     <label className="text-sm font-medium text-gray-300 mb-2 block">When tapped, open</label>
                                     <div className="flex flex-wrap gap-2">
                                         {[
-                                            { path: "/", label: "Home" },
-                                            { path: "/?open=shirur-ordering", label: "What Shirur is Ordering 🔥" },
+                                            { path: "/", label: "Home", image: null },
+                                            { path: "/?open=shirur-ordering", label: "What Shirur is Ordering 🔥", image: null },
+                                            ...COMBO_OFFERS.map((o) => ({ path: `/?offer=${o.slug}`, label: `${o.title} offer 🍔`, image: `https://shirur-express.onrender.com${o.image}` })),
                                         ].map((option) => (
                                             <button
                                                 key={option.path}
                                                 type="button"
-                                                onClick={() => setBroadcastOpens(option.path)}
+                                                onClick={() => { setBroadcastOpens(option.path); setBroadcastImage(option.image); setBroadcastLink(""); }}
                                                 className={`px-4 py-3 rounded-xl border text-sm transition-all ${broadcastOpens === option.path
                                                     ? 'bg-blue-500/10 border-blue-500/30 text-blue-400'
                                                     : 'bg-white/[0.02] border-white/5 text-gray-400 hover:bg-white/[0.04]'
@@ -2604,6 +2607,9 @@ export default function AdminDashboard() {
                                                 <p className="text-sm font-semibold">{broadcastTitle}</p>
                                                 <p className="text-xs text-gray-400 mt-0.5">{broadcastMessage || "..."}</p>
                                                 <p className="text-[10px] text-gray-600 mt-1">Just now • Shirur Express</p>
+                                                {broadcastImage && !broadcastLinkPath && (
+                                                    <img src={broadcastImage.replace("https://shirur-express.onrender.com", "")} alt="" className="mt-2 w-full max-w-xs rounded-lg" />
+                                                )}
                                             </div>
                                         </div>
                                     </div>
@@ -2616,6 +2622,7 @@ export default function AdminDashboard() {
                                         title: broadcastTitle,
                                         message: broadcastMessage,
                                         navigateTo: broadcastLinkPath || broadcastOpens,
+                                        imageUrl: broadcastLinkPath ? undefined : broadcastImage || undefined,
                                     })}
                                     disabled={!broadcastTitle || !broadcastMessage || broadcastMutation.isPending}
                                     className={`w-full py-3.5 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-all ${!broadcastTitle || !broadcastMessage

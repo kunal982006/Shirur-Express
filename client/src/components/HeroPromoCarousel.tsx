@@ -1,6 +1,16 @@
 import React, { useState, useEffect, useRef } from "react";
-import { useLocation } from "wouter";
+import { useLocation, useSearch } from "wouter";
 import { isEkadashiLive } from "@shared/ekadashi";
+import { JOY_MEAL } from "@shared/offers";
+import { ComboOfferDialog } from "@/components/offers/ComboOfferDialog";
+
+// Joy Meal slide: the three dishes as round photos (Cafe of Joy burger and fries, a glass of Thums Up).
+const JOY_PHOTO = (cloud: string, path: string) => `https://res.cloudinary.com/${cloud}/image/upload/w_260,h_260,c_fill,q_auto,f_auto/${path}`;
+const JOY_PHOTOS = {
+  burger: JOY_PHOTO("mlijtrrb", "v1789578750/u1fxv1gjhefrgkns6gh8"),
+  fries: JOY_PHOTO("mlijtrrb", "v1789578743/mzavnaa6kh4ritdfuisa"),
+  drink: "/images/offers/thums-up-glass.jpg", // served in a glass, Thums Up sticker on it
+};
 
 // Ekadashi slide: Shirur Express menu photos, picked by what they show: sabudana khichadi on a
 // thali (big), lassi in a copper glass, pomegranate juice and mosambi juice.
@@ -16,8 +26,20 @@ export function HeroPromoCarousel() {
   const [, navigate] = useLocation();
   // Ekadashi (until 9 pm IST): an extra first slide for the fasting menu.
   const ekadashi = isEkadashiLive();
-  const SLIDES = ekadashi ? 4 : 3;
-  const offset = ekadashi ? 1 : 0; // index of the "Order Food Online" slide
+  const SLIDES = ekadashi ? 5 : 4;
+  const offerIndex = ekadashi ? 1 : 0; // the Joy Meal offer slide
+  const offset = offerIndex + 1; // index of the "Order Food Online" slide
+  // Opened from the banner, or from a shared link (/?offer=joy-meal).
+  const search = useSearch();
+  const offerInLink = new URLSearchParams(search).get("offer") === JOY_MEAL.slug;
+  const [offerOpen, setOfferOpen] = useState(offerInLink);
+  // Also when a notification or link opens /?offer=joy-meal while the home page is already showing.
+  useEffect(() => { if (offerInLink) setOfferOpen(true); }, [offerInLink]);
+  const changeOfferOpen = (open: boolean) => {
+    setOfferOpen(open);
+    // So a reload doesn't reopen it. (wouter's search value can stay stale here; nothing reads it again.)
+    if (!open && window.location.search.includes("offer=")) window.history.replaceState(window.history.state, "", window.location.pathname);
+  };
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const touchStartX = useRef<number | null>(null);
@@ -60,6 +82,8 @@ export function HeroPromoCarousel() {
   };
 
   return (
+    <>
+    <ComboOfferDialog offer={JOY_MEAL} open={offerOpen} onOpenChange={changeOfferOpen} />
     <div
       className="relative w-full overflow-hidden rounded-2xl border border-border/80 bg-slate-950 shadow-md select-none"
       onMouseEnter={() => setIsPaused(true)}
@@ -124,6 +148,39 @@ export function HeroPromoCarousel() {
             </div>
           </div>
         )}
+        {/* SLIDE: Cafe of Joy "Joy Meal" combo offer (opens the offer popup) */}
+        <div
+          className="flex-shrink-0 cursor-pointer"
+          style={{ width: `${100 / SLIDES}%` }}
+          onClick={() => setOfferOpen(true)}
+          role="button"
+          tabIndex={0}
+          aria-label="Café of Joy Joy Meal: Veg Burger, Salted Fries and Thums Up for ₹128"
+          onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && setOfferOpen(true)}
+        >
+          <div className="relative aspect-[3/1] w-full min-h-[110px] overflow-hidden bg-[radial-gradient(120%_140%_at_80%_45%,#ff9a3c_0%,#f2541b_42%,#b3160f_78%,#6d0b0b_100%)] sm:min-h-[140px] md:min-h-[160px]">
+            <div className="pointer-events-none absolute inset-0 bg-[repeating-conic-gradient(from_0deg_at_78%_50%,rgba(255,255,255,0.07)_0deg_8deg,transparent_8deg_18deg)]" aria-hidden />
+            <div className="relative flex h-full items-center justify-between gap-2 px-4 sm:px-7">
+              <div className="min-w-0 text-white">
+                <span className="inline-flex items-center rounded-full bg-white px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-red-700 sm:text-[11px]">
+                  Café of Joy · Combo
+                </span>
+                <p className="mt-1 text-[20px] font-black leading-none drop-shadow-[0_2px_0_rgba(0,0,0,0.2)] sm:text-[30px]">
+                  JOY <span className="text-yellow-300">MEAL</span>
+                </p>
+                <p className="mt-1 truncate text-[10.5px] font-bold text-orange-50 sm:text-sm">Burger + Fries + Thums Up</p>
+                <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-yellow-300 px-2.5 py-0.5 text-[12px] font-black text-red-800 shadow-lg shadow-red-900/30 sm:text-sm">
+                  Only ₹{JOY_MEAL.price} →
+                </span>
+              </div>
+              <div className="relative mb-4 mr-1 h-[92px] w-[140px] shrink-0 sm:mb-5 sm:mr-4 sm:h-[128px] sm:w-[200px]" aria-hidden>
+                <img src={JOY_PHOTOS.fries} alt="" loading="eager" className="absolute bottom-1 left-0 z-10 h-[50px] w-[50px] rounded-full object-cover ring-[3px] ring-white shadow-lg sm:h-[70px] sm:w-[70px]" />
+                <img src={JOY_PHOTOS.burger} alt="" loading="eager" className="absolute left-1/2 top-0 z-20 h-[72px] w-[72px] -translate-x-1/2 rounded-full object-cover ring-[3px] ring-white shadow-xl sm:h-[100px] sm:w-[100px]" />
+                <img src={JOY_PHOTOS.drink} alt="" loading="eager" className="absolute bottom-1 right-0 z-10 h-[50px] w-[44px] rounded-xl object-cover ring-[3px] ring-white shadow-lg sm:h-[70px] sm:w-[60px]" />
+              </div>
+            </div>
+          </div>
+        </div>
         {/* SLIDE 1: Order Food Online (Biryani with Realistic Hot Steam) */}
         <div
           className="flex-shrink-0 cursor-pointer" style={{ width: `${100 / SLIDES}%` }}
@@ -366,6 +423,11 @@ export function HeroPromoCarousel() {
             aria-label="Slide: Ekadashi"
           />
         )}
+        <button
+          onClick={(e) => { e.stopPropagation(); setCurrentIndex(offerIndex); }}
+          className={`h-1.5 transition-all duration-300 rounded-full ${currentIndex === offerIndex ? "w-5 bg-amber-400" : "w-1.5 bg-white/60 hover:bg-white"}`}
+          aria-label="Go to Joy Meal offer banner"
+        />
         <button
           onClick={(e) => {
             e.stopPropagation();
@@ -640,6 +702,7 @@ export function HeroPromoCarousel() {
         }
       `}</style>
     </div>
+    </>
   );
 }
 
