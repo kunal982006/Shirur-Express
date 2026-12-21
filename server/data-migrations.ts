@@ -363,6 +363,37 @@ async function fixSadguruKhichadiPhoto() {
   console.log("[data-migration] Sadguru Sabudana Khichadi now shows the khichadi photo");
 }
 
+// ---------------------------------------------------------------------------
+// Restaurant listing (Dec 21, 2026): Cafe of Joy 3rd, Nikhara 4th. The others
+// keep their order around them and are renumbered 1, 2, 3 … in that order.
+// ---------------------------------------------------------------------------
+const CAFE_OF_JOY_ID = "w8kernbbl90x8syvht2z0rt7";
+const NIKHARA_ID = "vbommp2r09kny23sxu43tijt";
+
+async function cafeOfJoyThirdNikharaFourth() {
+  const [cafe] = await db.select({ categoryId: serviceProviders.categoryId }).from(serviceProviders).where(eq(serviceProviders.id, CAFE_OF_JOY_ID));
+  if (!cafe) {
+    console.warn("[data-migration] Cafe of Joy not found; restaurant order unchanged");
+    return;
+  }
+  const rows = await db
+    .select({ id: serviceProviders.id, displayOrder: serviceProviders.displayOrder })
+    .from(serviceProviders)
+    .where(eq(serviceProviders.categoryId, cafe.categoryId));
+  // Same order as the listing: numbered ones first (lowest first), unnumbered (0) last.
+  const rank = (n: number | null) => (n && n > 0 ? n : 9999);
+  const ordered = rows
+    .filter((r) => r.id !== CAFE_OF_JOY_ID && r.id !== NIKHARA_ID)
+    .sort((a, b) => rank(a.displayOrder) - rank(b.displayOrder));
+  const numbered = ordered.filter((r) => (r.displayOrder || 0) > 0).map((r) => r.id);
+  const moved = [CAFE_OF_JOY_ID, ...(rows.some((r) => r.id === NIKHARA_ID) ? [NIKHARA_ID] : [])];
+  const final = [...numbered.slice(0, 2), ...moved, ...numbered.slice(2)];
+  for (const [i, id] of final.entries()) {
+    await db.update(serviceProviders).set({ displayOrder: i + 1 }).where(eq(serviceProviders.id, id));
+  }
+  console.log(`[data-migration] Restaurant listing renumbered: Cafe of Joy 3rd, Nikhara 4th (${final.length} restaurants)`);
+}
+
 const MIGRATIONS: Migration[] = [
   { name: "2026-11-rudra-new-menu-card-plus-15pct", run: updateRudraMenu },
   // Applied again (Nov 21): the live menu didn't match the card. Makes it exactly the card +15%.
@@ -376,6 +407,7 @@ const MIGRATIONS: Migration[] = [
   { name: "2026-12-04-restaurant-prices-card-plus-12pct", run: restaurantPricesCardPlus12 },
   { name: "2026-12-05-ganga-grand-menu-card-plus-12pct", run: updateGangaGrandMenuCard },
   { name: "2026-12-12-restaurant-prices-card-plus-15pct", run: restaurantPricesCardPlus15 },
+  { name: "2026-12-21-cafe-of-joy-3rd-nikhara-4th", run: cafeOfJoyThirdNikharaFourth },
 ];
 
 export async function runDataMigrations() {
