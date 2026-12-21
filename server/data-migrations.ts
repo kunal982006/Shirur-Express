@@ -364,13 +364,14 @@ async function fixSadguruKhichadiPhoto() {
 }
 
 // ---------------------------------------------------------------------------
-// Restaurant listing (Dec 21, 2026): Cafe of Joy 3rd, Nikhara 4th. The others
+// Restaurant listing (Dec 21, 2026): Cafe of Joy 3rd, Nikhara 4th, Biryani King 5th. The others
 // keep their order around them and are renumbered 1, 2, 3 … in that order.
 // ---------------------------------------------------------------------------
 const CAFE_OF_JOY_ID = "w8kernbbl90x8syvht2z0rt7";
 const NIKHARA_ID = "vbommp2r09kny23sxu43tijt";
+const BIRYANI_KING_ID = "wa9xz5qu39gynck3nv4t448a";
 
-async function cafeOfJoyThirdNikharaFourth() {
+async function cafeOfJoyNikharaBiryaniKingTop() {
   const [cafe] = await db.select({ categoryId: serviceProviders.categoryId }).from(serviceProviders).where(eq(serviceProviders.id, CAFE_OF_JOY_ID));
   if (!cafe) {
     console.warn("[data-migration] Cafe of Joy not found; restaurant order unchanged");
@@ -383,15 +384,15 @@ async function cafeOfJoyThirdNikharaFourth() {
   // Same order as the listing: numbered ones first (lowest first), unnumbered (0) last.
   const rank = (n: number | null) => (n && n > 0 ? n : 9999);
   const ordered = rows
-    .filter((r) => r.id !== CAFE_OF_JOY_ID && r.id !== NIKHARA_ID)
+    .filter((r) => r.id !== CAFE_OF_JOY_ID && r.id !== NIKHARA_ID && r.id !== BIRYANI_KING_ID)
     .sort((a, b) => rank(a.displayOrder) - rank(b.displayOrder));
   const numbered = ordered.filter((r) => (r.displayOrder || 0) > 0).map((r) => r.id);
-  const moved = [CAFE_OF_JOY_ID, ...(rows.some((r) => r.id === NIKHARA_ID) ? [NIKHARA_ID] : [])];
+  const moved = [CAFE_OF_JOY_ID, NIKHARA_ID, BIRYANI_KING_ID].filter((id) => rows.some((r) => r.id === id));
   const final = [...numbered.slice(0, 2), ...moved, ...numbered.slice(2)];
   for (const [i, id] of final.entries()) {
     await db.update(serviceProviders).set({ displayOrder: i + 1 }).where(eq(serviceProviders.id, id));
   }
-  console.log(`[data-migration] Restaurant listing renumbered: Cafe of Joy 3rd, Nikhara 4th (${final.length} restaurants)`);
+  console.log(`[data-migration] Restaurant listing renumbered: Cafe of Joy 3rd, Nikhara 4th, Biryani King 5th (${final.length} restaurants)`);
 }
 
 const MIGRATIONS: Migration[] = [
@@ -407,7 +408,7 @@ const MIGRATIONS: Migration[] = [
   { name: "2026-12-04-restaurant-prices-card-plus-12pct", run: restaurantPricesCardPlus12 },
   { name: "2026-12-05-ganga-grand-menu-card-plus-12pct", run: updateGangaGrandMenuCard },
   { name: "2026-12-12-restaurant-prices-card-plus-15pct", run: restaurantPricesCardPlus15 },
-  { name: "2026-12-21-cafe-of-joy-3rd-nikhara-4th", run: cafeOfJoyThirdNikharaFourth },
+  { name: "2026-12-21-cafe-of-joy-3rd-nikhara-4th-biryani-king-5th", run: cafeOfJoyNikharaBiryaniKingTop },
 ];
 
 export async function runDataMigrations() {
