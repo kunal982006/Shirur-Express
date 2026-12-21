@@ -101,7 +101,6 @@ export function ComboOfferDialog({ offer, open, onOpenChange }: { offer: ComboOf
               <p className="text-2xl font-black text-green-700 dark:text-green-400">₹{price}</p>
             </div>
           </div>
-          <p className="text-xs text-muted-foreground">Delivery and convenience charges are not included; they are added at checkout.</p>
 
           <Button className="h-12 w-full gap-2 bg-green-600 text-base font-bold hover:bg-green-700" disabled={!dish || closed} onClick={addToCart}>
             {isLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : <ShoppingCart className="h-5 w-5" />}

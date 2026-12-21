@@ -4,12 +4,12 @@ import { isEkadashiLive } from "@shared/ekadashi";
 import { JOY_MEAL } from "@shared/offers";
 import { ComboOfferDialog } from "@/components/offers/ComboOfferDialog";
 
-// Joy Meal slide: the three dishes as round photos (Cafe of Joy burger and fries, a Thums Up).
+// Joy Meal slide: the three dishes as round photos (Cafe of Joy burger and fries, a glass of Thums Up).
 const JOY_PHOTO = (cloud: string, path: string) => `https://res.cloudinary.com/${cloud}/image/upload/w_260,h_260,c_fill,q_auto,f_auto/${path}`;
 const JOY_PHOTOS = {
   burger: JOY_PHOTO("mlijtrrb", "v1789578750/u1fxv1gjhefrgkns6gh8"),
   fries: JOY_PHOTO("mlijtrrb", "v1789578743/mzavnaa6kh4ritdfuisa"),
-  drink: JOY_PHOTO("bjpfhxj7", "v1794369730/shirur-express/restaurants-ai/hotel-tiranga/thums-up"),
+  drink: "/images/offers/thums-up-glass.jpg", // served in a glass, Thums Up sticker on it
 };
 
 // Ekadashi slide: Shirur Express menu photos, picked by what they show: sabudana khichadi on a
@@ -166,7 +166,7 @@ export function HeroPromoCarousel() {
                   Only ₹{JOY_MEAL.price} →
                 </span>
               </div>
-              <div className="relative mr-1 h-[92px] w-[140px] shrink-0 sm:mr-4 sm:h-[128px] sm:w-[200px]" aria-hidden>
+              <div className="relative mb-4 mr-1 h-[92px] w-[140px] shrink-0 sm:mb-5 sm:mr-4 sm:h-[128px] sm:w-[200px]" aria-hidden>
                 <img src={JOY_PHOTOS.fries} alt="" loading="eager" className="absolute bottom-1 left-0 z-10 h-[50px] w-[50px] rounded-full object-cover ring-[3px] ring-white shadow-lg sm:h-[70px] sm:w-[70px]" />
                 <img src={JOY_PHOTOS.burger} alt="" loading="eager" className="absolute left-1/2 top-0 z-20 h-[72px] w-[72px] -translate-x-1/2 rounded-full object-cover ring-[3px] ring-white shadow-xl sm:h-[100px] sm:w-[100px]" />
                 <img src={JOY_PHOTOS.drink} alt="" loading="eager" className="absolute bottom-1 right-0 z-10 h-[50px] w-[44px] rounded-xl object-cover ring-[3px] ring-white shadow-lg sm:h-[70px] sm:w-[60px]" />
