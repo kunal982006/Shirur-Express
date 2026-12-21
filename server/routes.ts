@@ -5539,6 +5539,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const { audience, title, message } = req.body;
       // Page the app opens when the notification is tapped: an in-app path such as "/?open=shirur-ordering".
       const navigateTo = typeof req.body.navigateTo === "string" && /^\/(?!\/)/.test(req.body.navigateTo) ? req.body.navigateTo : "/";
+      // Optional big picture: only our own site's images (e.g. an offer banner).
+      const imageUrl = typeof req.body.imageUrl === "string" && /^https:\/\/shirur-express\.onrender\.com\/[^\s]+$/.test(req.body.imageUrl) ? req.body.imageUrl : undefined;
 
       if (!audience || !title || !message) {
         return res.status(400).json({ message: "audience, title, and message are required." });
@@ -5642,6 +5644,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             type: 'ORDER_UPDATE',
             title,
             body: message,
+            imageUrl,
             data: {
               type: 'ADMIN_BROADCAST',
               title: title,

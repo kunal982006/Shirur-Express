@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { useLocation } from "wouter";
+import { useLocation, useSearch } from "wouter";
 import { isEkadashiLive } from "@shared/ekadashi";
 import { JOY_MEAL } from "@shared/offers";
 import { ComboOfferDialog } from "@/components/offers/ComboOfferDialog";
@@ -30,9 +30,16 @@ export function HeroPromoCarousel() {
   const offerIndex = ekadashi ? 1 : 0; // the Joy Meal offer slide
   const offset = offerIndex + 1; // index of the "Order Food Online" slide
   // Opened from the banner, or from a shared link (/?offer=joy-meal).
-  const [offerOpen, setOfferOpen] = useState(() => {
-    try { return new URLSearchParams(window.location.search).get("offer") === JOY_MEAL.slug; } catch { return false; }
-  });
+  const search = useSearch();
+  const offerInLink = new URLSearchParams(search).get("offer") === JOY_MEAL.slug;
+  const [offerOpen, setOfferOpen] = useState(offerInLink);
+  // Also when a notification or link opens /?offer=joy-meal while the home page is already showing.
+  useEffect(() => { if (offerInLink) setOfferOpen(true); }, [offerInLink]);
+  const changeOfferOpen = (open: boolean) => {
+    setOfferOpen(open);
+    // So a reload doesn't reopen it. (wouter's search value can stay stale here; nothing reads it again.)
+    if (!open && window.location.search.includes("offer=")) window.history.replaceState(window.history.state, "", window.location.pathname);
+  };
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const touchStartX = useRef<number | null>(null);
@@ -76,7 +83,7 @@ export function HeroPromoCarousel() {
 
   return (
     <>
-    <ComboOfferDialog offer={JOY_MEAL} open={offerOpen} onOpenChange={setOfferOpen} />
+    <ComboOfferDialog offer={JOY_MEAL} open={offerOpen} onOpenChange={changeOfferOpen} />
     <div
       className="relative w-full overflow-hidden rounded-2xl border border-border/80 bg-slate-950 shadow-md select-none"
       onMouseEnter={() => setIsPaused(true)}

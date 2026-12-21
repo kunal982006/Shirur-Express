@@ -84,6 +84,8 @@ export async function sendPushNotification(fcmToken: string, payload: {
     title?: string;
     body?: string;
     data?: Record<string, string>;
+    /** Big picture shown in the notification (https). Android system notifications only. */
+    imageUrl?: string;
 }): Promise<{ success: boolean; messageId?: string; error?: any }> {
 
     // iOS devices register raw APNs tokens; deliver those directly through Apple.
@@ -125,6 +127,7 @@ export async function sendPushNotification(fcmToken: string, payload: {
             message.notification = {
                 title: payload.title,
                 body: payload.body,
+                ...(payload.imageUrl ? { imageUrl: payload.imageUrl } : {}),
             };
             const isBroadcast = payload.data?.type === 'ADMIN_BROADCAST';
             message.android!.notification = {
@@ -136,6 +139,7 @@ export async function sendPushNotification(fcmToken: string, payload: {
                 defaultSound: true,
                 defaultVibrateTimings: true,
                 visibility: 'public',
+                ...(payload.imageUrl ? { imageUrl: payload.imageUrl } : {}),
                 // Broadcasts open the app's main screen on tap, which then goes to data.navigateTo.
                 // The snap invite opens the same way, so a tap lands on its share page.
                 ...(isBroadcast || payload.data?.type === 'SHARE_SNAP' ? {} : { clickAction: 'OPEN_PROVIDER_DASHBOARD' }),
