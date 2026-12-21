@@ -26,6 +26,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { priceOrder, normalizeCouponCode, SMALL_ORDER_FREE_FROM, DELIVERY_FEE, type CouponRules } from "@shared/coupons";
 import { GMART_DELIVERY_FEE } from "@shared/grocery-pricing";
+import { playUiSound } from "@/lib/ui-sound";
 import SmallOrderFeeNudge, { menuPathForCart } from "@/components/SmallOrderFeeNudge";
 import { COINS_FOR_FREE_DELIVERY, coinsEarnedFor, redeemCoinsForDelivery } from "@shared/coins";
 import { COIN_WALLET_KEY, useCoinWallet } from "@/hooks/use-coins";
@@ -460,6 +461,7 @@ export default function Checkout() {
         clearCart();
         queryClient.invalidateQueries({ queryKey: COIN_WALLET_KEY }); // the claim-coins popup picks up this order
         queryClient.invalidateQueries({ queryKey: ["/api/customer/active-orders"] }); // live order bar shows at once
+        playUiSound("place-order");
         const orderTypeQuery = isStreetFood || isRestaurant ? 'orders' : 'grocery';
         setLocation(`/order-success?type=${orderTypeQuery}&orderId=${databaseOrderId}&payment=cod`, { replace: true });
         return;
@@ -488,6 +490,7 @@ export default function Checkout() {
         clearCart();
         queryClient.invalidateQueries({ queryKey: COIN_WALLET_KEY }); // the claim-coins popup picks up this order
         queryClient.invalidateQueries({ queryKey: ["/api/customer/active-orders"] }); // live order bar shows at once
+        playUiSound("place-order");
         const orderTypeQuery = isStreetFood || isRestaurant ? 'orders' : 'grocery';
         setLocation(`/order-success?type=${orderTypeQuery}&orderId=${databaseOrderId}&payment=online`, { replace: true }); // Success page par bhejo
       };

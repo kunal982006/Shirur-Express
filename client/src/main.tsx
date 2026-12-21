@@ -11,10 +11,12 @@ import "./index.css";
 import { installImageFallback } from "./lib/image-fallback";
 import { installNativeBackHandler, notifyAppReady, reloadForNewVersion } from "./lib/native-app";
 import { installPageTransitions } from "./lib/page-transitions";
+import { installUiSounds } from "./lib/ui-sound";
 
 installImageFallback();
 installNativeBackHandler();
 installPageTransitions();
+installUiSounds();
 
 // A page's code file can vanish when a new version is deployed while this one is
 // open. Reload once to move onto the new version instead of showing a dead page.

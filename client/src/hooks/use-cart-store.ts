@@ -3,6 +3,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { haptic } from '@/lib/native-app';
+import { playUiSound } from '@/lib/ui-sound';
 
 // Define the type for a single item in the cart
 interface CartItem {
@@ -62,6 +63,7 @@ export const useCartStore = create<CartState>()(
         } else {
           // Naya item hai, quantity 1 ke saath add karo
           haptic();
+          playUiSound("add");
           set((state) => ({
             items: [...state.items, { ...newItem, quantity: 1 }],
           }));
@@ -80,6 +82,7 @@ export const useCartStore = create<CartState>()(
       // Action to update quantity (increase or decrease)
       updateQuantity: (itemId, amount) => {
         haptic();
+        if (amount > 0) playUiSound("add");
         set((state) => ({
           items: state.items
             .map((item) => {
