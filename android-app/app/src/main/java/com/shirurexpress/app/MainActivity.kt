@@ -889,6 +889,49 @@ class MainActivity : AppCompatActivity(), PaymentResultWithDataListener {
             }
         }
 
+        // Combo offer story (since 1.5.4): the website hands over a 9:16 JPEG as base64.
+        // Opens Instagram's story editor with it as the background; if Instagram can't take
+        // a story share, Instagram's own share screen (Feed / Story / Chats). Returns false
+        // when Instagram isn't installed, so the website shows the normal share sheet.
+        @android.webkit.JavascriptInterface
+        fun shareImageToInstagramStory(base64Jpeg: String, link: String): Boolean {
+            return try {
+                val dir = File(cacheDir, "shared_images").apply { mkdirs() }
+                val file = File(dir, "shirur-express-story.jpg")
+                file.writeBytes(android.util.Base64.decode(base64Jpeg, android.util.Base64.DEFAULT))
+                val uri = FileProvider.getUriForFile(this@MainActivity, "${BuildConfig.APPLICATION_ID}.fileprovider", file)
+                val instagram = "com.instagram.android"
+                grantUriPermission(instagram, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                val story = Intent("com.instagram.share.ADD_TO_STORY").apply {
+                    setDataAndType(uri, "image/jpeg")
+                    setPackage(instagram)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    putExtra("content_url", link)
+                    val appId = getString(R.string.facebook_app_id)
+                    if (appId.all { it.isDigit() }) putExtra("source_application", appId)
+                }
+                val feed = Intent(Intent.ACTION_SEND).apply {
+                    type = "image/jpeg"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    setPackage(instagram)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                val target = when {
+                    story.resolveActivity(packageManager) != null -> story
+                    feed.resolveActivity(packageManager) != null -> feed
+                    else -> return false
+                }
+                runOnUiThread {
+                    try { startActivity(target) } catch (e: Exception) {
+                        Toast.makeText(this@MainActivity, "Couldn't open Instagram", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                true
+            } catch (e: Exception) {
+                false
+            }
+        }
+
         @android.webkit.JavascriptInterface
         fun showToast(message: String) {
             runOnUiThread { Toast.makeText(this@MainActivity, message, Toast.LENGTH_SHORT).show() }

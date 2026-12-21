@@ -6,6 +6,7 @@ import { db, pool } from "./db";
 import { menuItemRestaurantPrices, restaurantMenuItems, serviceProviders, streetFoodItems } from "../shared/schema";
 import { and, eq, ilike } from "drizzle-orm";
 import { updateGangaGrandMenuCard } from "./ganga-menu-card-2026-12";
+import { JOY_MEAL } from "../shared/offers";
 
 type Migration = { name: string; run: () => Promise<void> };
 
@@ -388,10 +389,36 @@ async function cafeOfJoyNikharaBiryaniKingTop() {
   const numbered = ordered.filter((r) => (r.displayOrder || 0) > 0).map((r) => r.id);
   const moved = [CAFE_OF_JOY_ID, NIKHARA_ID, BIRYANI_KING_ID].filter((id) => rows.some((r) => r.id === id));
   const final = [...numbered.slice(0, 2), ...moved, ...numbered.slice(2)];
-  for (const [i, id] of final.entries()) {
-    await db.update(serviceProviders).set({ displayOrder: i + 1 }).where(eq(serviceProviders.id, id));
+  for (let i = 0; i < final.length; i++) {
+    await db.update(serviceProviders).set({ displayOrder: i + 1 }).where(eq(serviceProviders.id, final[i]));
   }
   console.log(`[data-migration] Restaurant listing renumbered: Cafe of Joy 3rd, Nikhara 4th, Biryani King 5th (${final.length} restaurants)`);
+}
+
+// ---------------------------------------------------------------------------
+// Cafe of Joy "Joy Meal" combo (Dec 2026): Veg Burger + Salted Fries + Thums Up
+// for ₹128. It's an ordinary dish, so the home banner popup adds it to the cart.
+// ---------------------------------------------------------------------------
+async function addCafeOfJoyJoyMeal() {
+  const [shop] = await db.select({ id: serviceProviders.id }).from(serviceProviders).where(eq(serviceProviders.id, JOY_MEAL.providerId));
+  if (!shop) {
+    console.log("[data-migration] Cafe of Joy not found here, skipping Joy Meal");
+    return;
+  }
+  const [existing] = await db.select({ id: restaurantMenuItems.id }).from(restaurantMenuItems)
+    .where(and(eq(restaurantMenuItems.providerId, JOY_MEAL.providerId), ilike(restaurantMenuItems.name, JOY_MEAL.dishName)));
+  if (existing) return;
+  await db.insert(restaurantMenuItems).values({
+    providerId: JOY_MEAL.providerId,
+    name: JOY_MEAL.dishName,
+    description: "Combo offer: 1 Veg Burger, 1 Salted Fries and 1 Thums Up",
+    category: "Combo Offers",
+    imageUrl: `https://shirur-express.onrender.com${JOY_MEAL.image}`,
+    price: JOY_MEAL.price.toFixed(2),
+    isVeg: true,
+    isAvailable: true,
+  });
+  console.log("[data-migration] Cafe of Joy: Joy Meal combo added at ₹128");
 }
 
 const MIGRATIONS: Migration[] = [
@@ -408,6 +435,7 @@ const MIGRATIONS: Migration[] = [
   { name: "2026-12-05-ganga-grand-menu-card-plus-12pct", run: updateGangaGrandMenuCard },
   { name: "2026-12-12-restaurant-prices-card-plus-15pct", run: restaurantPricesCardPlus15 },
   { name: "2026-12-21-cafe-of-joy-3rd-nikhara-4th-biryani-king-5th", run: cafeOfJoyNikharaBiryaniKingTop },
+  { name: "2026-12-21-cafe-of-joy-joy-meal-combo", run: addCafeOfJoyJoyMeal },
 ];
 
 export async function runDataMigrations() {
