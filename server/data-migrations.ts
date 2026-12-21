@@ -399,6 +399,9 @@ async function cafeOfJoyNikharaBiryaniKingTop() {
 // Cafe of Joy "Joy Meal" combo (Dec 2026): Veg Burger + Salted Fries + Thums Up
 // for ₹128. It's an ordinary dish, so the home banner popup adds it to the cart.
 // ---------------------------------------------------------------------------
+// What the delivery partner pays Cafe of Joy at the counter (server only, never sent to customers).
+const JOY_MEAL_COUNTER_PRICE = 90;
+
 async function addCafeOfJoyJoyMeal() {
   const [shop] = await db.select({ id: serviceProviders.id }).from(serviceProviders).where(eq(serviceProviders.id, JOY_MEAL.providerId));
   if (!shop) {
@@ -408,7 +411,7 @@ async function addCafeOfJoyJoyMeal() {
   const [existing] = await db.select({ id: restaurantMenuItems.id }).from(restaurantMenuItems)
     .where(and(eq(restaurantMenuItems.providerId, JOY_MEAL.providerId), ilike(restaurantMenuItems.name, JOY_MEAL.dishName)));
   if (existing) return;
-  await db.insert(restaurantMenuItems).values({
+  const [created] = await db.insert(restaurantMenuItems).values({
     providerId: JOY_MEAL.providerId,
     name: JOY_MEAL.dishName,
     description: "Combo offer: 1 Veg Burger, 1 Salted Fries and 1 Thums Up",
@@ -417,8 +420,10 @@ async function addCafeOfJoyJoyMeal() {
     price: JOY_MEAL.price.toFixed(2),
     isVeg: true,
     isAvailable: true,
-  });
-  console.log("[data-migration] Cafe of Joy: Joy Meal combo added at ₹128");
+  }).returning({ id: restaurantMenuItems.id });
+  // What the delivery partner pays Cafe of Joy at the counter.
+  await db.insert(menuItemRestaurantPrices).values({ itemId: created.id, restaurantPrice: JOY_MEAL_COUNTER_PRICE.toFixed(2) });
+  console.log(`[data-migration] Cafe of Joy: Joy Meal combo added at ₹${JOY_MEAL.price} (counter price ₹${JOY_MEAL_COUNTER_PRICE})`);
 }
 
 const MIGRATIONS: Migration[] = [
