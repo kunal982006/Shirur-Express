@@ -369,7 +369,6 @@ async function fixSadguruKhichadiPhoto() {
 // ---------------------------------------------------------------------------
 const CAFE_OF_JOY_ID = "w8kernbbl90x8syvht2z0rt7";
 const NIKHARA_ID = "vbommp2r09kny23sxu43tijt";
-const BIRYANI_KING_ID = "wa9xz5qu39gynck3nv4t448a";
 
 async function cafeOfJoyNikharaBiryaniKingTop() {
   const [cafe] = await db.select({ categoryId: serviceProviders.categoryId }).from(serviceProviders).where(eq(serviceProviders.id, CAFE_OF_JOY_ID));
