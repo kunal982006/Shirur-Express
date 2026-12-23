@@ -97,8 +97,8 @@ export function offerPhase(o: ComboOffer, now: Date = new Date()): "upcoming" | 
   return "live";
 }
 
-/** Offers whose banner shows now: live, or starting soon (so they can be shared ahead). */
-export const bannerOffers = (now: Date = new Date()) => COMBO_OFFERS.filter((o) => offerPhase(o, now) !== "ended");
+/** Offers whose banner shows now: only on their offer days. */
+export const bannerOffers = (now: Date = new Date()) => COMBO_OFFERS.filter((o) => offerPhase(o, now) === "live");
 
 /** Combo dishes that can't be ordered right now (before or after their dates). */
 export const isComboDishOffNow = (providerId: string, dishName: string, now: Date = new Date()) =>
