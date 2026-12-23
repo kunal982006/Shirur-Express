@@ -1,4 +1,7 @@
 
+/* Script font for the Christmas offer banners (loads only when used). */
+@font-face { font-family: "Great Vibes"; src: url("/fonts/great-vibes.woff2") format("woff2"); font-display: swap; }
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;

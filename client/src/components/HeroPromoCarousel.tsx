@@ -17,9 +17,9 @@ const XMAS_PHOTOS: Record<string, string> = {
   "woodland-burger-combo": JOY_PHOTO("mlijtrrb", "v1789579625/bqf5ew9gpym4ztgiavqk"),
   "woodland-pizza-combo": JOY_PHOTO("mlijtrrb", "v1789578801/xjmo6lr7uhe0qxm3ryoj"),
 };
-const XMAS_TITLES: Record<string, [string, string]> = {
-  "woodland-burger-combo": ["BURGER", "Veg Cheese Burger + Thums Up"],
-  "woodland-pizza-combo": ["PIZZA", "Mixed Veg Pizza + Thums Up"],
+const XMAS_TITLES: Record<string, string> = {
+  "woodland-burger-combo": "BURGER",
+  "woodland-pizza-combo": "PIZZA",
 };
 // Fairy light bulbs along the top of the Christmas slides.
 const XMAS_LIGHTS = ["#fde047", "#4ade80", "#f87171", "#60a5fa"];
@@ -171,7 +171,7 @@ export function HeroPromoCarousel() {
         )}
         {/* SLIDES: Woodland Cafe Christmas combos (24 & 25 Dec), each opens its offer popup */}
         {xmasOffers.map((o) => {
-          const [word, line] = XMAS_TITLES[o.slug] || [o.title, ""];
+          const word = XMAS_TITLES[o.slug] || o.title;
           return (
             <div
               key={o.slug}
@@ -183,39 +183,43 @@ export function HeroPromoCarousel() {
               aria-label={`${o.shopName} ${o.title}: ${o.items.map((i) => i.name).join(" and ")} for ₹${o.price}, ${offerDatesLabel(o)}`}
               onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && setOfferOpen(true, o)}
             >
-              <div className="relative aspect-[3/1] w-full min-h-[110px] overflow-hidden bg-[radial-gradient(120%_140%_at_78%_50%,#e0313a_0%,#b3141e_45%,#6b0a12_100%)] sm:min-h-[140px] md:min-h-[160px]">
-                <div className="pointer-events-none absolute inset-0 bg-[repeating-conic-gradient(from_0deg_at_76%_50%,rgba(255,255,255,0.06)_0deg_7deg,transparent_7deg_16deg)]" aria-hidden />
+              <div className="relative aspect-[3/1] w-full min-h-[110px] overflow-hidden bg-[radial-gradient(120%_150%_at_72%_45%,#1f8a55_0%,#0d4f31_50%,#052a1a_100%)] sm:min-h-[140px] md:min-h-[160px]">
+                {/* Fairy lights along the top */}
                 <div className="pointer-events-none absolute inset-x-0 top-0 flex justify-around px-2" aria-hidden>
                   {Array.from({ length: 14 }).map((_, i) => (
                     <span
                       key={i}
-                      className="mt-[3px] h-[7px] w-[5px] rounded-full sm:h-[9px] sm:w-[6px]"
+                      className="h-[7px] w-[5px] rounded-full sm:h-[9px] sm:w-[6px]"
                       style={{ background: XMAS_LIGHTS[i % 4], boxShadow: `0 0 8px ${XMAS_LIGHTS[i % 4]}`, marginTop: i % 2 ? 6 : 3 }}
                     />
                   ))}
                 </div>
-                <div className="pointer-events-none absolute inset-0 text-white" aria-hidden>
-                  <span className="absolute left-[44%] top-[22%] text-[10px] opacity-50 sm:text-sm">❄</span>
-                  <span className="absolute left-[3%] bottom-[8%] text-[9px] opacity-40 sm:text-xs">❄</span>
-                  <span className="absolute right-[4%] top-[18%] text-[10px] opacity-50 sm:text-sm">❄</span>
-                  <span className="absolute left-[52%] bottom-[10%] text-[11px] opacity-40 sm:text-base">❄</span>
+                {/* Snow, gold sparkles, and a snowy ground with a tree and gifts */}
+                <div className="pointer-events-none absolute inset-0" aria-hidden>
+                  <span className="absolute left-[40%] top-[20%] text-[10px] text-white/50 sm:text-sm">❄</span>
+                  <span className="absolute left-[56%] top-[62%] text-[9px] text-white/40 sm:text-xs">❄</span>
+                  <span className="absolute right-[3%] top-[22%] text-[10px] text-white/50 sm:text-sm">❄</span>
+                  <span className="absolute left-[47%] top-[42%] text-[9px] text-yellow-200/80 sm:text-xs">✦</span>
+                  <span className="absolute right-[30%] top-[14%] text-[8px] text-yellow-200/80 sm:text-[11px]">✦</span>
+                  <div className="absolute -bottom-[10px] -left-[5%] h-[22px] w-[60%] rounded-[50%] bg-white/95 shadow-[0_-4px_14px_rgba(255,255,255,0.35)] sm:h-[30px]" />
+                  <span className="absolute bottom-0 left-[44%] text-[22px] leading-none drop-shadow sm:text-[32px]">🎄</span>
+                  <span className="absolute bottom-0 left-[53%] text-[14px] leading-none drop-shadow sm:text-[20px]">🎁</span>
                 </div>
                 <div className="relative flex h-full items-center justify-between gap-2 px-4 pt-1 sm:px-7">
-                  <div className="min-w-0 text-white">
-                    <span className="inline-flex items-center rounded-full bg-white px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-red-700 sm:text-[11px]">
+                  <div className="min-w-0 pb-2 text-white">
+                    <span className="inline-flex items-center rounded-full border border-yellow-300 bg-red-600 px-2 py-0.5 text-[8.5px] font-extrabold uppercase tracking-wider text-white sm:text-[11px]">
                       🎄 {o.shopName} · {offerDatesLabel(o)}
                     </span>
-                    <p className="mt-1 text-[20px] font-black leading-none drop-shadow-[0_2px_0_rgba(0,0,0,0.2)] sm:text-[30px]">
-                      {word} <span className="text-yellow-300">COMBO</span>
-                    </p>
-                    <p className="mt-1 truncate text-[10.5px] font-bold text-red-50 sm:text-sm">{line}</p>
-                    <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-yellow-300 px-2.5 py-0.5 text-[12px] font-black text-red-800 shadow-lg shadow-red-950/40 sm:text-sm">
+                    <p className="font-['Great_Vibes',cursive] text-[22px] leading-[1.05] text-yellow-300 drop-shadow-[0_2px_0_rgba(0,0,0,0.3)] sm:text-[34px]">Merry Christmas</p>
+                    <p className="text-[17px] font-black leading-none drop-shadow-[0_2px_0_#b91c1c] sm:text-[26px]">{word} COMBO</p>
+                    <span className="mt-1.5 inline-flex items-center gap-1 rounded-full border-2 border-yellow-300 bg-red-600 px-2.5 py-0.5 text-[12px] font-black text-white shadow-lg shadow-black/30 sm:text-sm">
                       Only ₹{o.price} →
                     </span>
                   </div>
                   <div className="relative mb-4 mr-1 h-[92px] w-[124px] shrink-0 sm:mb-5 sm:mr-4 sm:h-[128px] sm:w-[176px]" aria-hidden>
-                    <img src={XMAS_PHOTOS[o.slug] || o.image} alt="" loading="eager" className="absolute left-0 top-1/2 z-10 h-[78px] w-[78px] -translate-y-1/2 rounded-full object-cover ring-[3px] ring-white shadow-xl sm:h-[108px] sm:w-[108px]" />
-                    <img src={JOY_PHOTOS.drink} alt="" loading="eager" className="absolute bottom-1 right-0 z-20 h-[50px] w-[44px] rounded-xl object-cover ring-[3px] ring-white shadow-lg sm:h-[70px] sm:w-[60px]" />
+                    <img src={XMAS_PHOTOS[o.slug] || o.image} alt="" loading="eager" className="absolute left-0 top-1/2 z-10 h-[78px] w-[78px] -translate-y-1/2 rounded-full object-cover ring-[3px] ring-white shadow-[0_0_0_5px_#dc2626,0_10px_20px_rgba(0,0,0,0.45)] sm:h-[108px] sm:w-[108px]" />
+                    <span className="absolute -left-[10px] top-[2px] z-20 -rotate-[20deg] text-[26px] leading-none drop-shadow sm:text-[36px]">🎅</span>
+                    <img src={JOY_PHOTOS.drink} alt="" loading="eager" className="absolute bottom-1 right-0 z-20 h-[50px] w-[44px] rounded-xl object-cover ring-[3px] ring-white shadow-[0_0_0_5px_#dc2626,0_8px_16px_rgba(0,0,0,0.45)] sm:h-[70px] sm:w-[60px]" />
                     <span className="absolute left-[64%] top-[34%] z-30 flex h-[18px] w-[18px] items-center justify-center rounded-full bg-yellow-300 text-[13px] font-black leading-none text-red-800 shadow sm:h-6 sm:w-6 sm:text-base">+</span>
                   </div>
                 </div>
