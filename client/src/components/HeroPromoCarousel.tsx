@@ -17,9 +17,9 @@ const XMAS_PHOTOS: Record<string, string> = {
   "woodland-burger-combo": JOY_PHOTO("mlijtrrb", "v1789579625/bqf5ew9gpym4ztgiavqk"),
   "woodland-pizza-combo": JOY_PHOTO("mlijtrrb", "v1789578801/xjmo6lr7uhe0qxm3ryoj"),
 };
-const XMAS_TITLES: Record<string, string> = {
-  "woodland-burger-combo": "BURGER",
-  "woodland-pizza-combo": "PIZZA",
+const XMAS_TITLES: Record<string, [string, string]> = {
+  "woodland-burger-combo": ["BURGER", "Veg Cheese Burger + Thums Up"],
+  "woodland-pizza-combo": ["PIZZA", "Mixed Veg Pizza + Thums Up"],
 };
 // Fairy light bulbs along the top of the Christmas slides.
 const XMAS_LIGHTS = ["#fde047", "#4ade80", "#f87171", "#60a5fa"];
@@ -171,7 +171,7 @@ export function HeroPromoCarousel() {
         )}
         {/* SLIDES: Woodland Cafe Christmas combos (24 & 25 Dec), each opens its offer popup */}
         {xmasOffers.map((o) => {
-          const word = XMAS_TITLES[o.slug] || o.title;
+          const [word, line] = XMAS_TITLES[o.slug] || [o.title, ""];
           return (
             <div
               key={o.slug}
@@ -207,12 +207,13 @@ export function HeroPromoCarousel() {
                 </div>
                 <div className="relative flex h-full items-center justify-between gap-2 px-4 pt-1 sm:px-7">
                   <div className="min-w-0 pb-2 text-white">
-                    <span className="inline-flex items-center rounded-full border border-yellow-300 bg-red-600 px-2 py-0.5 text-[8.5px] font-extrabold uppercase tracking-wider text-white sm:text-[11px]">
-                      🎄 {o.shopName} · {offerDatesLabel(o)}
+                    <span className="inline-flex items-center whitespace-nowrap rounded-full border border-yellow-300 bg-red-600 px-2 py-0.5 text-[8.5px] font-extrabold uppercase tracking-wide text-white sm:text-[11px] sm:tracking-wider">
+                      🎄 {o.shopName.replace(/ cafe$/i, "")} · {offerDatesLabel(o)}
                     </span>
-                    <p className="font-['Great_Vibes',cursive] text-[22px] leading-[1.05] text-yellow-300 drop-shadow-[0_2px_0_rgba(0,0,0,0.3)] sm:text-[34px]">Merry Christmas</p>
-                    <p className="text-[17px] font-black leading-none drop-shadow-[0_2px_0_#b91c1c] sm:text-[26px]">{word} COMBO</p>
-                    <span className="mt-1.5 inline-flex items-center gap-1 rounded-full border-2 border-yellow-300 bg-red-600 px-2.5 py-0.5 text-[12px] font-black text-white shadow-lg shadow-black/30 sm:text-sm">
+                    <p className="font-['Great_Vibes',cursive] text-[19px] leading-[1.05] text-yellow-300 drop-shadow-[0_2px_0_rgba(0,0,0,0.3)] sm:text-[30px]">Merry Christmas</p>
+                    <p className="text-[16px] font-black leading-none drop-shadow-[0_2px_0_#b91c1c] sm:text-[24px]">{word} COMBO</p>
+                    <p className="mt-0.5 whitespace-nowrap text-[10px] font-bold leading-tight text-green-50 sm:text-[13px]">{line}</p>
+                    <span className="mt-1 inline-flex items-center gap-1 rounded-full border-2 border-yellow-300 bg-red-600 px-2.5 py-0.5 text-[12px] font-black text-white shadow-lg shadow-black/30 sm:text-sm">
                       Only ₹{o.price} →
                     </span>
                   </div>
