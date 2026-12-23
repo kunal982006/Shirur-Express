@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useLocation, useSearch } from "wouter";
-import { isEkadashiLive } from "@shared/ekadashi";
+import { currentUpvasDay } from "@shared/ekadashi";
 import { COMBO_OFFERS, JOY_MEAL, bannerOffers, offerDatesLabel, type ComboOffer } from "@shared/offers";
 import { ComboOfferDialog } from "@/components/offers/ComboOfferDialog";
 
@@ -37,7 +37,7 @@ const EKADASHI_PHOTOS = [
 export function HeroPromoCarousel() {
   const [, navigate] = useLocation();
   // Ekadashi (until 9 pm IST): an extra first slide for the fasting menu.
-  const ekadashi = isEkadashiLive();
+  const ekadashi = currentUpvasDay()?.key === "ekadashi";
   // Dated combo offers (Woodland Cafe Christmas combos) come first while they last.
   const xmasOffers = bannerOffers().filter((o) => o.slug !== JOY_MEAL.slug);
   const xmasStart = ekadashi ? 1 : 0;

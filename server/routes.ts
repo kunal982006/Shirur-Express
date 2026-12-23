@@ -25,7 +25,7 @@ import multer from 'multer';
 const upload = multer({ storage: multer.memoryStorage() });
 
 import { storage } from "./storage";
-import { EKADASHI_ENDS_AT, EKADASHI_ITEMS, isEkadashiLive } from "@shared/ekadashi";
+import { EKADASHI_ENDS_AT, EKADASHI_ITEMS, currentUpvasDay, isEkadashiLive } from "@shared/ekadashi";
 import { locationFromMapsLink } from "./maps-link";
 import { registerSharePages } from "./share-pages";
 import { arrivalMinutesForOrder, markLiveStatusCapable, pushOrderStatusToCustomer, refreshArrivalTimesForRider } from "./order-status-push";
@@ -2194,7 +2194,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   const EKADASHI_GROUP: Record<string, string> = Object.fromEntries(EKADASHI_ITEMS.map((item) => [item.id, item.group]));
   app.get("/api/ekadashi-specials", async (_req: Request, res: Response) => {
     try {
-      if (!isEkadashiLive()) return res.json({ endsAt: EKADASHI_ENDS_AT, items: [] });
+      const day = currentUpvasDay();
+      const endsAt = day?.endsAt ?? EKADASHI_ENDS_AT;
+      if (!day) return res.json({ endsAt, items: [] });
       const rows = await db.query.restaurantMenuItems.findMany({
         where: inArray(restaurantMenuItems.id, EKADASHI_ITEM_IDS),
         with: { provider: true },
@@ -2213,7 +2215,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           providerId: r.providerId,
           provider: { id: r.provider.id, businessName: r.provider.businessName, isAvailable: r.provider.isAvailable, rating: r.provider.rating },
         }));
-      res.json({ endsAt: EKADASHI_ENDS_AT, items });
+      res.json({ endsAt, day: day.key, items });
     } catch (error: any) {
       console.error("Ekadashi specials error:", error);
       res.json({ endsAt: EKADASHI_ENDS_AT, items: [] });
@@ -6045,11 +6047,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Ekadashi: the fasting list, most-ordered first, with today's figures (until 9 pm IST).
   const ekadashiInsights = () => {
-    if (!isEkadashiLive()) return [];
+    const day = currentUpvasDay();
+    if (!day) return [];
     return EKADASHI_ITEMS
       .map(({ id, figure }) => {
         const dish = dishById.get(id);
-        return dish && dish.provider.isAvailable !== false ? { ...dish, orderCount: (dish.orderCount || 0) + figure, badge: "Ekadashi Special" } : null;
+        // The extra figures were Ekadashi day's counts; other fasting days use real orders.
+        const extra = day.key === "ekadashi" ? figure : 0;
+        return dish && dish.provider.isAvailable !== false ? { ...dish, orderCount: (dish.orderCount || 0) + extra, badge: day.label } : null;
       })
       .filter(Boolean)
       .sort((a: any, b: any) => b.orderCount - a.orderCount);

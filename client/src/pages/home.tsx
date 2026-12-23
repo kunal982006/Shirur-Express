@@ -23,6 +23,7 @@ import { trackEvent, FacebookStandardEvent } from "@/lib/facebook-pixel";
 import { motion, AnimatePresence } from "framer-motion";
 import { HomeHeroBanner } from "@/components/HomeHeroBanner";
 import { HeroPromoCarousel } from "@/components/HeroPromoCarousel";
+import { UpvasDayBanner } from "@/components/UpvasDayBanner";
 import { AddressChip } from "@/components/address/AddressChip";
 import { CategoryCarousel } from "@/components/restaurants/CategoryCarousel";
 import { FoodCollectionRows } from "@/components/restaurants/FoodCollectionRows";
@@ -496,6 +497,9 @@ export default function Home() {
 
       <main className="mx-auto max-w-6xl space-y-2.5 px-3 pt-2 sm:px-6 sm:pt-3">
         <TrendingBanner />
+
+        {/* Fasting day banner (Datta Jayanti), with its own close button */}
+        <UpvasDayBanner />
 
         {/* Hero Promo Carousel: Biryani (Restaurants) & HomeCare (Electrician / Technicians) */}
         <HeroPromoCarousel />

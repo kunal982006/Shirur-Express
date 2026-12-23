@@ -2,7 +2,27 @@
 // home carousel slide, an "Upvas" page and the top of "What Shirur is Ordering".
 
 export const EKADASHI_ENDS_AT = new Date("2026-12-04T21:00:00+05:30").getTime();
-export const isEkadashiLive = (now = Date.now()) => now < EKADASHI_ENDS_AT;
+
+// Fasting days that show the same fasting list. Datta Jayanti (23 Dec 2026) has its own home
+// banner with a close button; Ekadashi used the carousel slide.
+export interface UpvasDay {
+  key: "ekadashi" | "datta-jayanti";
+  name: string;    // Marathi name
+  label: string;   // badge, e.g. "Ekadashi Special"
+  startsAt: number;
+  endsAt: number;
+  endsText: string; // "रात्री ९"
+}
+
+export const UPVAS_DAYS: UpvasDay[] = [
+  { key: "ekadashi", name: "एकादशी", label: "Ekadashi Special", startsAt: new Date("2026-12-04T00:00:00+05:30").getTime(), endsAt: EKADASHI_ENDS_AT, endsText: "रात्री ९" },
+  { key: "datta-jayanti", name: "दत्त जयंती", label: "Datta Jayanti Special", startsAt: new Date("2026-12-23T00:00:00+05:30").getTime(), endsAt: new Date("2026-12-23T22:00:00+05:30").getTime(), endsText: "रात्री १०" },
+];
+
+/** The fasting day going on now, if any. */
+export const currentUpvasDay = (now = Date.now()) => UPVAS_DAYS.find((d) => now >= d.startsAt && now < d.endsAt) || null;
+/** True on any fasting day (the Upvas page, tab and list are on). */
+export const isEkadashiLive = (now = Date.now()) => !!currentUpvasDay(now);
 
 export type EkadashiGroup = "food" | "lassi" | "juice" | "shake";
 
