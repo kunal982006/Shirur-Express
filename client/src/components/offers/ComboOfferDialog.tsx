@@ -102,9 +102,7 @@ export function ComboOfferDialog({ offer, open, onOpenChange }: { offer: ComboOf
               <div>
                 <p className="text-sm font-bold">Combo price</p>
                 {regular > price && (
-                  <p className="text-[11px] text-green-700 dark:text-green-400">
-                    {offer.items.filter((i) => i.regularPrice).map((i) => i.name).join(" + ")} alone {offer.items.filter((i) => i.regularPrice).length > 1 ? "cost" : "costs"} ₹{regular}
-                  </p>
+                  <p className="text-[11px] text-green-700 dark:text-green-400">{offer.regularNote || "Burger + fries alone cost"} ₹{regular}</p>
                 )}
               </div>
               <p className="text-2xl font-black text-green-700 dark:text-green-400">₹{price}</p>

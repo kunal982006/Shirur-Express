@@ -20,6 +20,8 @@ export interface ComboOffer {
   /** First and last day the combo can be ordered (IST, "YYYY-MM-DD", both included). No dates = always. */
   validFrom?: string;
   validUntil?: string;
+  /** Popup line before the regular price, e.g. "Veg Cheese Burger alone costs". */
+  regularNote?: string;
   /** Emoji for share text. */
   emoji?: string;
 }
@@ -54,6 +56,7 @@ export const WOODLAND_BURGER_COMBO: ComboOffer = {
     { name: "Thums Up 200 ml", quantity: 1 },
   ],
   image: "/images/offers/woodland-burger-combo.jpg",
+  regularNote: "Veg Cheese Burger alone costs",
   storyImage: "/images/offers/woodland-burger-combo-story.jpg",
   description: "Christmas combo offer (24 & 25 Dec): 1 Veg Cheese Burger and 1 Thums Up 200 ml",
   validFrom: "2026-12-24",
