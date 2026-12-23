@@ -56,7 +56,7 @@ export function UpvasDayBanner() {
               🙏 श्री गुरुदेव दत्त · {day.name}
             </span>
             <p className="mt-1 text-[17px] font-black leading-[1.15] drop-shadow-[0_2px_6px_rgba(0,0,0,0.35)] sm:text-[26px]">
-              आज {day.name}चा उपवास?<br />काळजी नको!
+              आज <span className="text-yellow-300 [text-shadow:0_2px_0_#7c2d12,0_0_12px_rgba(124,45,18,0.6)]">{day.name}चा</span> उपवास?<br />काळजी नको!
             </p>
             <p className="mt-0.5 truncate text-[10.5px] font-semibold text-amber-50 sm:text-sm">
               ताजे उपवासाचे पदार्थ, थेट तुमच्या दारी
