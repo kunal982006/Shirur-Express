@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useLocation, useSearch } from "wouter";
 import { isEkadashiLive } from "@shared/ekadashi";
-import { JOY_MEAL } from "@shared/offers";
+import { COMBO_OFFERS, JOY_MEAL, bannerOffers, offerDatesLabel, type ComboOffer } from "@shared/offers";
 import { ComboOfferDialog } from "@/components/offers/ComboOfferDialog";
 
 // Joy Meal slide: the three dishes as round photos (Cafe of Joy burger and fries, a glass of Thums Up).
@@ -11,6 +11,18 @@ const JOY_PHOTOS = {
   fries: JOY_PHOTO("mlijtrrb", "v1789578743/mzavnaa6kh4ritdfuisa"),
   drink: "/images/offers/thums-up-glass.jpg", // served in a glass, Thums Up sticker on it
 };
+
+// Woodland Cafe Christmas combo slides: the dish photo (from Woodland's menu) and the Thums Up glass.
+const XMAS_PHOTOS: Record<string, string> = {
+  "woodland-burger-combo": JOY_PHOTO("mlijtrrb", "v1789579625/bqf5ew9gpym4ztgiavqk"),
+  "woodland-pizza-combo": JOY_PHOTO("mlijtrrb", "v1789578801/xjmo6lr7uhe0qxm3ryoj"),
+};
+const XMAS_TITLES: Record<string, [string, string]> = {
+  "woodland-burger-combo": ["BURGER", "Veg Cheese Burger + Thums Up"],
+  "woodland-pizza-combo": ["PIZZA", "Mixed Veg Pizza + Thums Up"],
+};
+// Fairy light bulbs along the top of the Christmas slides.
+const XMAS_LIGHTS = ["#fde047", "#4ade80", "#f87171", "#60a5fa"];
 
 // Ekadashi slide: Shirur Express menu photos, picked by what they show: sabudana khichadi on a
 // thali (big), lassi in a copper glass, pomegranate juice and mosambi juice.
@@ -26,17 +38,26 @@ export function HeroPromoCarousel() {
   const [, navigate] = useLocation();
   // Ekadashi (until 9 pm IST): an extra first slide for the fasting menu.
   const ekadashi = isEkadashiLive();
-  const SLIDES = ekadashi ? 5 : 4;
-  const offerIndex = ekadashi ? 1 : 0; // the Joy Meal offer slide
+  // Dated combo offers (Woodland Cafe Christmas combos) come first while they last.
+  const xmasOffers = bannerOffers().filter((o) => o.slug !== JOY_MEAL.slug);
+  const xmasStart = ekadashi ? 1 : 0;
+  const SLIDES = xmasStart + xmasOffers.length + 4;
+  const offerIndex = xmasStart + xmasOffers.length; // the Joy Meal offer slide
   const offset = offerIndex + 1; // index of the "Order Food Online" slide
   // Opened from the banner, or from a shared link (/?offer=joy-meal).
   const search = useSearch();
-  const offerInLink = new URLSearchParams(search).get("offer") === JOY_MEAL.slug;
-  const [offerOpen, setOfferOpen] = useState(offerInLink);
-  // Also when a notification or link opens /?offer=joy-meal while the home page is already showing.
-  useEffect(() => { if (offerInLink) setOfferOpen(true); }, [offerInLink]);
+  const slugInLink = new URLSearchParams(search).get("offer");
+  const offerInLink = COMBO_OFFERS.find((o) => o.slug === slugInLink) || null;
+  const [activeOffer, setActiveOffer] = useState<ComboOffer>(offerInLink || JOY_MEAL);
+  const [offerOpen, setOfferOpenState] = useState(!!offerInLink);
+  const setOfferOpen = (open: boolean, offer: ComboOffer = JOY_MEAL) => {
+    if (open) setActiveOffer(offer);
+    setOfferOpenState(open);
+  };
+  // Also when a notification or link opens /?offer=... while the home page is already showing.
+  useEffect(() => { if (offerInLink) setOfferOpen(true, offerInLink); }, [offerInLink]);
   const changeOfferOpen = (open: boolean) => {
-    setOfferOpen(open);
+    setOfferOpenState(open);
     // So a reload doesn't reopen it. (wouter's search value can stay stale here; nothing reads it again.)
     if (!open && window.location.search.includes("offer=")) window.history.replaceState(window.history.state, "", window.location.pathname);
   };
@@ -52,7 +73,7 @@ export function HeroPromoCarousel() {
       setCurrentIndex((prev) => (prev + 1) % SLIDES);
     }, 4500);
     return () => clearInterval(interval);
-  }, [isPaused]);
+  }, [isPaused, SLIDES]);
 
   // Touch Swipe Handlers for mobile gestures
   const handleTouchStart = (e: React.TouchEvent) => {
@@ -83,7 +104,7 @@ export function HeroPromoCarousel() {
 
   return (
     <>
-    <ComboOfferDialog offer={JOY_MEAL} open={offerOpen} onOpenChange={changeOfferOpen} />
+    <ComboOfferDialog offer={activeOffer} open={offerOpen} onOpenChange={changeOfferOpen} />
     <div
       className="relative w-full overflow-hidden rounded-2xl border border-border/80 bg-slate-950 shadow-md select-none"
       onMouseEnter={() => setIsPaused(true)}
@@ -148,15 +169,69 @@ export function HeroPromoCarousel() {
             </div>
           </div>
         )}
+        {/* SLIDES: Woodland Cafe Christmas combos (24 & 25 Dec), each opens its offer popup */}
+        {xmasOffers.map((o) => {
+          const [word, line] = XMAS_TITLES[o.slug] || [o.title, ""];
+          return (
+            <div
+              key={o.slug}
+              className="flex-shrink-0 cursor-pointer"
+              style={{ width: `${100 / SLIDES}%` }}
+              onClick={() => setOfferOpen(true, o)}
+              role="button"
+              tabIndex={0}
+              aria-label={`${o.shopName} ${o.title}: ${o.items.map((i) => i.name).join(" and ")} for ₹${o.price}, ${offerDatesLabel(o)}`}
+              onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && setOfferOpen(true, o)}
+            >
+              <div className="relative aspect-[3/1] w-full min-h-[110px] overflow-hidden bg-[radial-gradient(120%_140%_at_78%_50%,#e0313a_0%,#b3141e_45%,#6b0a12_100%)] sm:min-h-[140px] md:min-h-[160px]">
+                <div className="pointer-events-none absolute inset-0 bg-[repeating-conic-gradient(from_0deg_at_76%_50%,rgba(255,255,255,0.06)_0deg_7deg,transparent_7deg_16deg)]" aria-hidden />
+                <div className="pointer-events-none absolute inset-x-0 top-0 flex justify-around px-2" aria-hidden>
+                  {Array.from({ length: 14 }).map((_, i) => (
+                    <span
+                      key={i}
+                      className="mt-[3px] h-[7px] w-[5px] rounded-full sm:h-[9px] sm:w-[6px]"
+                      style={{ background: XMAS_LIGHTS[i % 4], boxShadow: `0 0 8px ${XMAS_LIGHTS[i % 4]}`, marginTop: i % 2 ? 6 : 3 }}
+                    />
+                  ))}
+                </div>
+                <div className="pointer-events-none absolute inset-0 text-white" aria-hidden>
+                  <span className="absolute left-[44%] top-[22%] text-[10px] opacity-50 sm:text-sm">❄</span>
+                  <span className="absolute left-[3%] bottom-[8%] text-[9px] opacity-40 sm:text-xs">❄</span>
+                  <span className="absolute right-[4%] top-[18%] text-[10px] opacity-50 sm:text-sm">❄</span>
+                  <span className="absolute left-[52%] bottom-[10%] text-[11px] opacity-40 sm:text-base">❄</span>
+                </div>
+                <div className="relative flex h-full items-center justify-between gap-2 px-4 pt-1 sm:px-7">
+                  <div className="min-w-0 text-white">
+                    <span className="inline-flex items-center rounded-full bg-white px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-red-700 sm:text-[11px]">
+                      🎄 {o.shopName} · {offerDatesLabel(o)}
+                    </span>
+                    <p className="mt-1 text-[20px] font-black leading-none drop-shadow-[0_2px_0_rgba(0,0,0,0.2)] sm:text-[30px]">
+                      {word} <span className="text-yellow-300">COMBO</span>
+                    </p>
+                    <p className="mt-1 truncate text-[10.5px] font-bold text-red-50 sm:text-sm">{line}</p>
+                    <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-yellow-300 px-2.5 py-0.5 text-[12px] font-black text-red-800 shadow-lg shadow-red-950/40 sm:text-sm">
+                      Only ₹{o.price} →
+                    </span>
+                  </div>
+                  <div className="relative mb-4 mr-1 h-[92px] w-[124px] shrink-0 sm:mb-5 sm:mr-4 sm:h-[128px] sm:w-[176px]" aria-hidden>
+                    <img src={XMAS_PHOTOS[o.slug] || o.image} alt="" loading="eager" className="absolute left-0 top-1/2 z-10 h-[78px] w-[78px] -translate-y-1/2 rounded-full object-cover ring-[3px] ring-white shadow-xl sm:h-[108px] sm:w-[108px]" />
+                    <img src={JOY_PHOTOS.drink} alt="" loading="eager" className="absolute bottom-1 right-0 z-20 h-[50px] w-[44px] rounded-xl object-cover ring-[3px] ring-white shadow-lg sm:h-[70px] sm:w-[60px]" />
+                    <span className="absolute left-[64%] top-[34%] z-30 flex h-[18px] w-[18px] items-center justify-center rounded-full bg-yellow-300 text-[13px] font-black leading-none text-red-800 shadow sm:h-6 sm:w-6 sm:text-base">+</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })}
         {/* SLIDE: Cafe of Joy "Joy Meal" combo offer (opens the offer popup) */}
         <div
           className="flex-shrink-0 cursor-pointer"
           style={{ width: `${100 / SLIDES}%` }}
-          onClick={() => setOfferOpen(true)}
+          onClick={() => setOfferOpen(true, JOY_MEAL)}
           role="button"
           tabIndex={0}
           aria-label="Café of Joy Joy Meal: Veg Burger, Salted Fries and Thums Up for ₹128"
-          onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && setOfferOpen(true)}
+          onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && setOfferOpen(true, JOY_MEAL)}
         >
           <div className="relative aspect-[3/1] w-full min-h-[110px] overflow-hidden bg-[radial-gradient(120%_140%_at_80%_45%,#ff9a3c_0%,#f2541b_42%,#b3160f_78%,#6d0b0b_100%)] sm:min-h-[140px] md:min-h-[160px]">
             <div className="pointer-events-none absolute inset-0 bg-[repeating-conic-gradient(from_0deg_at_78%_50%,rgba(255,255,255,0.07)_0deg_8deg,transparent_8deg_18deg)]" aria-hidden />
@@ -423,6 +498,14 @@ export function HeroPromoCarousel() {
             aria-label="Slide: Ekadashi"
           />
         )}
+        {xmasOffers.map((o, i) => (
+          <button
+            key={o.slug}
+            onClick={(e) => { e.stopPropagation(); setCurrentIndex(xmasStart + i); }}
+            className={`h-1.5 transition-all duration-300 rounded-full ${currentIndex === xmasStart + i ? "w-5 bg-amber-400" : "w-1.5 bg-white/60 hover:bg-white"}`}
+            aria-label={`Go to ${o.title} banner`}
+          />
+        ))}
         <button
           onClick={(e) => { e.stopPropagation(); setCurrentIndex(offerIndex); }}
           className={`h-1.5 transition-all duration-300 rounded-full ${currentIndex === offerIndex ? "w-5 bg-amber-400" : "w-1.5 bg-white/60 hover:bg-white"}`}

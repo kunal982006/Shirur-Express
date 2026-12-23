@@ -11,7 +11,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { useCartStore } from "@/hooks/use-cart-store";
 import { useToast } from "@/hooks/use-toast";
 import { shareOffer, shareOfferToInstagramStory, type OfferShareResult } from "@/lib/share-offer";
-import type { ComboOffer } from "@shared/offers";
+import { offerDatesLabel, offerPhase, type ComboOffer } from "@shared/offers";
 import type { RestaurantMenuItem, ServiceProvider } from "@shared/schema";
 
 export function ComboOfferDialog({ offer, open, onOpenChange }: { offer: ComboOffer; open: boolean; onOpenChange: (open: boolean) => void }) {
@@ -35,6 +35,8 @@ export function ComboOfferDialog({ offer, open, onOpenChange }: { offer: ComboOf
   const price = dish ? parseFloat(String(dish.price)) : offer.price;
   const regular = offer.items.reduce((sum, i) => sum + (i.regularPrice || 0) * i.quantity, 0);
   const inCart = !!dish && items.some((i) => i.id === dish.id);
+  const phase = offerPhase(offer);
+  const dates = offerDatesLabel(offer);
 
   const addToCart = () => {
     if (!dish) return;
@@ -78,6 +80,11 @@ export function ComboOfferDialog({ offer, open, onOpenChange }: { offer: ComboOf
           <div>
             <DialogTitle className="text-xl font-extrabold">{offer.title} · {offer.shopName}</DialogTitle>
             <DialogDescription className="mt-0.5">The whole meal for just ₹{price}</DialogDescription>
+            {dates && (
+              <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-green-700 px-2.5 py-0.5 text-xs font-bold text-white">
+                🎄 Only on {dates}
+              </span>
+            )}
           </div>
 
           <div className="rounded-xl border bg-muted/40">
@@ -95,16 +102,18 @@ export function ComboOfferDialog({ offer, open, onOpenChange }: { offer: ComboOf
               <div>
                 <p className="text-sm font-bold">Combo price</p>
                 {regular > price && (
-                  <p className="text-[11px] text-green-700 dark:text-green-400">Burger + fries alone cost ₹{regular}</p>
+                  <p className="text-[11px] text-green-700 dark:text-green-400">
+                    {offer.items.filter((i) => i.regularPrice).map((i) => i.name).join(" + ")} alone {offer.items.filter((i) => i.regularPrice).length > 1 ? "cost" : "costs"} ₹{regular}
+                  </p>
                 )}
               </div>
               <p className="text-2xl font-black text-green-700 dark:text-green-400">₹{price}</p>
             </div>
           </div>
 
-          <Button className="h-12 w-full gap-2 bg-green-600 text-base font-bold hover:bg-green-700" disabled={!dish || closed} onClick={addToCart}>
+          <Button className="h-12 w-full gap-2 bg-green-600 text-base font-bold hover:bg-green-700" disabled={phase !== "live" || !dish || closed} onClick={addToCart}>
             {isLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : <ShoppingCart className="h-5 w-5" />}
-            {closed ? "Café of Joy is closed now" : !dish && !isLoading ? "Offer not available right now" : inCart ? "Go to cart" : `Add to cart · ₹${price}`}
+            {phase === "upcoming" ? `Order on ${dates}` : phase === "ended" ? "This offer has ended" : closed ? `${offer.shopName} is closed now` : !dish && !isLoading ? "Offer not available right now" : inCart ? "Go to cart" : `Add to cart · ₹${price}`}
           </Button>
 
           <div className="grid grid-cols-2 gap-2">

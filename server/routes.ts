@@ -70,6 +70,7 @@ import {
   phoneListings, // PHONE LISTINGS
   type User,
 } from "@shared/schema";
+import { isComboDishOffNow } from "@shared/offers";
 import { displayDeliveryAddress } from "@shared/delivery-address";
 
 import { razorpayInstance, verifyPaymentSignature, verifyWebhookSignature } from "./razorpay-client";
@@ -3257,6 +3258,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(503).json({ code: "FOOD_PAUSED", message: FOOD_PAUSE_MESSAGE, until: FOOD_PAUSE_UNTIL.toISOString() });
       }
       const orderData = insertRestaurantOrderSchema.parse(req.body);
+      const offDish = (Array.isArray(orderData.items) ? orderData.items : [])
+        .find((item: any) => isComboDishOffNow(orderData.providerId, String(item?.name || "")));
+      if (offDish) {
+        return res.status(400).json({ message: `${(offDish as any).name} can only be ordered on its offer days. Please remove it from your cart.` });
+      }
 
       // Assign a static rider ID for MVP (e.g., "rider-1") if needed, or leave null
       // For now, let's leave riderId as null until a rider accepts it (if that's the flow)
@@ -3677,7 +3683,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const { providerId } = req.query;
       const items = await storage.getRestaurantMenuItems(providerId as string);
-      res.json(items);
+      // Dated combo offers (e.g. Christmas combos) only show on their days.
+      res.json(items.filter((item: any) => !isComboDishOffNow(item.providerId, item.name || "")));
     } catch (error: any) {
       console.error("Get restaurant menu items error:", error);
       res.status(500).json({ message: error.message || "Error fetching menu items" });

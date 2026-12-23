@@ -6,7 +6,7 @@ import { db, pool } from "./db";
 import { menuItemRestaurantPrices, restaurantMenuItems, serviceProviders, streetFoodItems } from "../shared/schema";
 import { and, eq, ilike } from "drizzle-orm";
 import { updateGangaGrandMenuCard } from "./ganga-menu-card-2026-12";
-import { JOY_MEAL } from "../shared/offers";
+import { JOY_MEAL, WOODLAND_BURGER_COMBO, WOODLAND_PIZZA_COMBO, type ComboOffer } from "../shared/offers";
 
 type Migration = { name: string; run: () => Promise<void> };
 
@@ -426,6 +426,38 @@ async function addCafeOfJoyJoyMeal() {
   console.log(`[data-migration] Cafe of Joy: Joy Meal combo added at ₹${JOY_MEAL.price} (counter price ₹${JOY_MEAL_COUNTER_PRICE})`);
 }
 
+// ---------------------------------------------------------------------------
+// Woodland Cafe Christmas combos (24 & 25 Dec 2026): Veg Cheese Burger + Thums Up 200 ml
+// for ₹79 and Mixed Veg Pizza + Thums Up 200 ml for ₹124. Ordinary dishes; the menu
+// hides them and orders refuse them outside their dates (shared/offers.ts).
+// ---------------------------------------------------------------------------
+async function addComboDish(offer: ComboOffer) {
+  const [shop] = await db.select({ id: serviceProviders.id }).from(serviceProviders).where(eq(serviceProviders.id, offer.providerId));
+  if (!shop) {
+    console.log(`[data-migration] ${offer.shopName} not found here, skipping ${offer.title}`);
+    return;
+  }
+  const [existing] = await db.select({ id: restaurantMenuItems.id }).from(restaurantMenuItems)
+    .where(and(eq(restaurantMenuItems.providerId, offer.providerId), ilike(restaurantMenuItems.name, offer.dishName)));
+  if (existing) return;
+  await db.insert(restaurantMenuItems).values({
+    providerId: offer.providerId,
+    name: offer.dishName,
+    description: offer.description || offer.title,
+    category: "Combo Offers",
+    imageUrl: `https://shirur-express.onrender.com${offer.image}`,
+    price: offer.price.toFixed(2),
+    isVeg: true,
+    isAvailable: true,
+  });
+  console.log(`[data-migration] ${offer.shopName}: ${offer.title} added at ₹${offer.price}`);
+}
+
+async function addWoodlandChristmasCombos() {
+  await addComboDish(WOODLAND_BURGER_COMBO);
+  await addComboDish(WOODLAND_PIZZA_COMBO);
+}
+
 const MIGRATIONS: Migration[] = [
   { name: "2026-11-rudra-new-menu-card-plus-15pct", run: updateRudraMenu },
   // Applied again (Nov 21): the live menu didn't match the card. Makes it exactly the card +15%.
@@ -441,6 +473,7 @@ const MIGRATIONS: Migration[] = [
   { name: "2026-12-12-restaurant-prices-card-plus-15pct", run: restaurantPricesCardPlus15 },
   { name: "2026-12-21-cafe-of-joy-3rd-nikhara-4th-biryani-king-5th", run: cafeOfJoyNikharaBiryaniKingTop },
   { name: "2026-12-21-cafe-of-joy-joy-meal-combo", run: addCafeOfJoyJoyMeal },
+  { name: "2026-12-23-woodland-christmas-combos", run: addWoodlandChristmasCombos },
 ];
 
 export async function runDataMigrations() {
