@@ -9,6 +9,7 @@ import { registerSnapShareRoutes } from "./snap-share";
 import { registerQrLandingRoutes } from "./qr-landing";
 import { registerTechnicianApplicationRoutes } from "./technician-applications";
 import { registerGroceryCatalogSync } from "./grocery-catalog-sync";
+import { registerGmartAiRoutes } from "./gmart-ai/routes";
 import { gmartCustomerPrice, withCustomerPrice, GMART_DELIVERY_FEE } from "@shared/grocery-pricing";
 import { priceOrder } from "@shared/coupons";
 import { searchGroceryProducts, browseGroceryTile, searchGroceryShelf, groceryShelfCounts } from "./grocery-search";
@@ -7262,6 +7263,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerSnapShareRoutes(app, isLoggedIn as any);
   registerCouponRoutes(app, isLoggedIn, isAdmin);
   registerCoinRoutes(app, isLoggedIn);
+  registerGmartAiRoutes(app, { isGroceryEnabled: () => groceryEnabled });
 
   return httpServer;
 }

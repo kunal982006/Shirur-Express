@@ -10,6 +10,8 @@ import { registerRoutes } from "./routes"; // registerRoutes from server/routes.
 import { runDataMigrations } from "./data-migrations";
 import { cloudinaryDeliveryMiddleware } from "./cloudinary-delivery";
 import { setupVite, serveStatic, log } from "./vite";
+import { rateLimit } from "./rate-limit";
+import { gmartAiGuard } from "./gmart-ai/http-guard";
 
 const app = express();
 app.set("trust proxy", 1);
@@ -34,28 +36,6 @@ const trustedOrigins = new Set([
 
 function isTrustedOrigin(origin: string | undefined): boolean {
   return Boolean(origin && trustedOrigins.has(origin));
-}
-
-type RateLimitBucket = { count: number; resetAt: number };
-const rateLimitBuckets = new Map<string, RateLimitBucket>();
-
-function rateLimit(windowMs: number, maxRequests: number) {
-  return (req: Request, res: Response, next: NextFunction) => {
-    const now = Date.now();
-    const key = `${req.path}:${req.ip}`;
-    const bucket = rateLimitBuckets.get(key);
-
-    if (!bucket || bucket.resetAt <= now) {
-      rateLimitBuckets.set(key, { count: 1, resetAt: now + windowMs });
-      return next();
-    }
-    if (bucket.count >= maxRequests) {
-      res.setHeader("Retry-After", Math.ceil((bucket.resetAt - now) / 1000));
-      return res.status(429).json({ message: "Too many requests. Please try again shortly." });
-    }
-    bucket.count += 1;
-    next();
-  };
 }
 
 const PgStore = connectPgSimple(session);
@@ -103,6 +83,11 @@ declare module 'http' {
     rawBody: unknown;
   }
 }
+
+// G-Mart AI shopkeeper: endpoint check, rate limit (30 per 10 minutes per endpoint and IP)
+// and an 8 MB JSON body limit for audio/photos, all before the app-wide JSON parser (which
+// then skips the already-parsed body). See server/gmart-ai/http-guard.ts.
+app.use("/api/gmart-ai", ...gmartAiGuard());
 
 app.use(express.json({
   verify: (req, _res, buf) => {

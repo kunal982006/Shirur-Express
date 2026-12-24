@@ -9,6 +9,7 @@ import { API_BASE_URL } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import ProductCard from "@/components/grocery/product-card";
+import ShopkeeperButton from "@/components/gmart-ai/ShopkeeperButton";
 import { useCartStore } from "@/hooks/use-cart-store";
 import { useToast } from "@/hooks/use-toast";
 import { ArrowLeft, Search, ShoppingBag, Loader2, AlertTriangle, X, ChevronRight } from "lucide-react";
@@ -420,6 +421,7 @@ export default function Grocery() {
           <p className="text-xs font-semibold text-[#5a4a00]">G-Mart · Shirur Express</p>
           <h1 className="text-[22px] font-extrabold text-gray-900 leading-tight">Delivery in 20 minutes</h1>
           <div className="mt-3">{searchBox}</div>
+          <ShopkeeperButton providerId={providerId} closed={isGroceryClosed} />
         </div>
       </div>
       {closedBanner}
