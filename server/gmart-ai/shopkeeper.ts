@@ -40,7 +40,20 @@ export const MAX_ROUNDS = 6;
 const SEARCH_RESULTS = 6;
 
 export const geminiKey = () => process.env.GEMINI_API_KEY || process.env.GOOGLE_CLOUD_API_KEY || "";
-export const geminiModel = () => process.env.GMART_AI_MODEL || "gemini-2.5-flash";
+export const geminiModel = () => process.env.GMART_AI_MODEL || "gemini-3.5-flash-lite";
+
+/**
+ * Which Google service answers. Default: Agent Platform (formerly Vertex AI), billed to the
+ * Cloud Billing account, with an API key restricted to the Agent Platform API.
+ * GMART_AI_BACKEND=gemini-api uses the AI Studio Gemini API instead, which needs its own
+ * prepaid balance (it answers 402 when that is empty). The two need different keys.
+ */
+export function geminiUrl(): string {
+  const model = encodeURIComponent(geminiModel());
+  return process.env.GMART_AI_BACKEND === "gemini-api"
+    ? `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`
+    : `https://aiplatform.googleapis.com/v1/publishers/google/models/${model}:generateContent`;
+}
 
 export const functionDeclarations = [
   {
@@ -101,7 +114,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** One generateContent call. Retries once after 2 seconds on HTTP 429. */
 export async function callGemini(contents: Content[]): Promise<any> {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(geminiModel())}:generateContent`;
+  const url = geminiUrl();
   const body = JSON.stringify({
     systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
     contents,
@@ -184,8 +197,9 @@ export async function runShopkeeper(providerId: string, history: Content[], deps
     // Answer every function call of this turn, in order, in one user turn.
     const responses: Part[] = [];
     for (const c of calls) {
+      const id = c.id ? { id: c.id } : {}; // newer models match answers to calls by id
       if (c.name !== "search_products") {
-        responses.push({ functionResponse: { name: c.name, response: { error: "Unknown function" } } });
+        responses.push({ functionResponse: { ...id, name: c.name, response: { error: "Unknown function" } } });
         continue;
       }
       const query = String(c.args?.query || "").slice(0, 200);
@@ -195,6 +209,7 @@ export async function runShopkeeper(providerId: string, history: Content[], deps
       found.forEach((p) => seen.set(p.id, p));
       responses.push({
         functionResponse: {
+          ...id,
           name: c.name,
           response: {
             // Prices help the model choose (e.g. "the cheaper one"); its words are never shown.

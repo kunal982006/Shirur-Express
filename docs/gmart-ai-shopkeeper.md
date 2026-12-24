@@ -23,16 +23,17 @@ Limits: 1,000 characters per message, the last 10 turns, 30 s of audio, 5 MB pho
 
 | Variable | Needed for |
 | --- | --- |
-| `GEMINI_API_KEY` | Chat (falls back to `GOOGLE_CLOUD_API_KEY` if that key has the Gemini API enabled) |
+| `GEMINI_API_KEY` | Chat. A key restricted to the Agent Platform API (falls back to `GOOGLE_CLOUD_API_KEY`) |
+| `GMART_AI_BACKEND` | Optional; `gemini-api` uses the AI Studio Gemini API instead of Agent Platform (needs a Gemini API key and prepaid balance) |
 | `GOOGLE_CLOUD_API_KEY` | Voice input (Speech-to-Text) and voice replies (Text-to-Speech) |
 | `SESSION_SECRET` | Voice replies in production; at least 32 characters |
 | `GMART_PROVIDER_ID` | Recommended: the G-Mart provider id, so the shop is never guessed |
 | `GMART_AI_ENABLED` | Set to `false` to turn the feature off |
-| `GMART_AI_MODEL` | Optional; default `gemini-2.5-flash` |
+| `GMART_AI_MODEL` | Optional; default `gemini-3.5-flash-lite` |
 | `GMART_TTS_VOICE`, `GMART_TTS_VOICE_HI`, `GMART_TTS_VOICE_EN` | Optional voice names |
 
-Restrict the Google key to the Generative Language, Speech-to-Text and Text-to-Speech APIs, and
-set a budget alert in Google Cloud billing.
+Restrict `GEMINI_API_KEY` to the Agent Platform API and `GOOGLE_CLOUD_API_KEY` to the
+Speech-to-Text and Text-to-Speech APIs, and set a budget alert in Google Cloud billing.
 
 ## Known limits
 

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { pickGmartProvider, gmartOpen, type ProviderRow } from "../validate";
 import { sealSpeech, openSpeech, speechKey, SPEECH_TOKEN_TTL_MS } from "../speech-token";
 import { speak, transcribe, GoogleApiError, cachedPhraseCount } from "../google-speech";
-import { callGemini, GeminiError } from "../shopkeeper";
+import { callGemini, GeminiError, geminiUrl, runShopkeeper } from "../shopkeeper";
 import { GREETING } from "../templates";
 import { checkWav, checkImage, cleanHistory, decodeBase64, InputError, MAX_TURNS } from "../limits";
 
@@ -181,4 +181,38 @@ test("conversation: last 10 turns, 1,000 characters each, starting with the cust
   assert.equal(cleanHistory([{ role: "user", text: "a".repeat(5000) }])[0].text.length, 1000);
   assert.deepEqual(cleanHistory([{ role: "system", text: "x" }, { role: "user", text: " hi " }, { role: "user", text: 5 }]), [{ role: "user", text: "hi" }]);
   assert.throws(() => cleanHistory("nope"), InputError);
+});
+
+test("chat uses Agent Platform by default; GMART_AI_BACKEND=gemini-api selects the Gemini API", () => {
+  const saved = { b: process.env.GMART_AI_BACKEND, m: process.env.GMART_AI_MODEL };
+  delete process.env.GMART_AI_BACKEND;
+  process.env.GMART_AI_MODEL = "some-model";
+  try {
+    assert.equal(geminiUrl(), "https://aiplatform.googleapis.com/v1/publishers/google/models/some-model:generateContent");
+    process.env.GMART_AI_BACKEND = "gemini-api";
+    assert.equal(geminiUrl(), "https://generativelanguage.googleapis.com/v1beta/models/some-model:generateContent");
+  } finally {
+    if (saved.b === undefined) delete process.env.GMART_AI_BACKEND; else process.env.GMART_AI_BACKEND = saved.b;
+    if (saved.m === undefined) delete process.env.GMART_AI_MODEL; else process.env.GMART_AI_MODEL = saved.m;
+  }
+});
+
+test("function call ids are sent back with their answers", async () => {
+  const seen: any[] = [];
+  const call = (functionCall: any) => ({ candidates: [{ content: { role: "model", parts: [functionCall] } }] });
+  const turns = [
+    { candidates: [{ content: { role: "model", parts: [
+      { functionCall: { id: "c1", name: "search_products", args: { query: "sakhar" } } },
+      { functionCall: { name: "search_products", args: { query: "maggi" } } },
+    ] } }] },
+    call({ functionCall: { name: "propose_cart", args: { kind: "clarify", items: [], not_found: [], language: "mr" } } }),
+  ];
+  await runShopkeeper("g", [{ role: "user", parts: [{ text: "sakhar ani maggi" }] }], {
+    callModel: async (c) => { seen.push(c.slice()); return turns.shift(); },
+    search: async () => [],
+    loadProducts: async () => new Map(),
+  });
+  const answers = seen[1][seen[1].length - 1].parts.map((p: any) => p.functionResponse);
+  assert.equal(answers[0].id, "c1");
+  assert.ok(!("id" in answers[1]));
 });
