@@ -17,6 +17,9 @@
 		50B271D11FEDC1A000F3C39B /* public in Resources */ = {isa = PBXBuildFile; fileRef = 50B271D01FEDC1A000F3C39B /* public */; };
 		A1B2C3D41F00000000000001 /* ring.caf in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D41F00000000000002 /* ring.caf */; };
 		A1B2C3D41F00000000000004 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D41F00000000000005 /* SceneDelegate.swift */; };
+		A1B2C3D41F00000000000006 /* ThermalPrinterPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D41F00000000000007 /* ThermalPrinterPlugin.swift */; };
+		A1B2C3D41F00000000000008 /* MainViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D41F00000000000009 /* MainViewController.swift */; };
+		A1B2C3D41F0000000000000A /* UPIPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D41F0000000000000B /* UPIPlugin.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -33,6 +36,9 @@
 		A1B2C3D41F00000000000002 /* ring.caf */ = {isa = PBXFileReference; lastKnownFileType = file; path = ring.caf; sourceTree = "<group>"; };
 		A1B2C3D41F00000000000003 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
 		A1B2C3D41F00000000000005 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
+		A1B2C3D41F00000000000007 /* ThermalPrinterPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThermalPrinterPlugin.swift; sourceTree = "<group>"; };
+		A1B2C3D41F00000000000009 /* MainViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainViewController.swift; sourceTree = "<group>"; };
+		A1B2C3D41F0000000000000B /* UPIPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UPIPlugin.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -70,6 +76,9 @@
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				A1B2C3D41F00000000000005 /* SceneDelegate.swift */,
+				A1B2C3D41F00000000000009 /* MainViewController.swift */,
+				A1B2C3D41F00000000000007 /* ThermalPrinterPlugin.swift */,
+				A1B2C3D41F0000000000000B /* UPIPlugin.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
 				504EC3101FED79650016851F /* LaunchScreen.storyboard */,
@@ -165,6 +174,9 @@
 			files = (
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				A1B2C3D41F00000000000004 /* SceneDelegate.swift in Sources */,
+				A1B2C3D41F00000000000008 /* MainViewController.swift in Sources */,
+				A1B2C3D41F00000000000006 /* ThermalPrinterPlugin.swift in Sources */,
+				A1B2C3D41F0000000000000A /* UPIPlugin.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

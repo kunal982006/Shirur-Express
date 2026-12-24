@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Capacitor } from "@capacitor/core";
 import { Link, useLocation } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -623,8 +624,11 @@ export default function Checkout() {
         return;
       }
 
-      // 7b. Razorpay Popup Kholo
-      const paymentObject = new (window as any).Razorpay(options);
+      // 7b. Razorpay Popup Kholo. Inside the iPhone app, ask checkout.js to list the
+      // installed UPI apps (GPay, PhonePe…); UPIPlugin.swift opens them when tapped.
+      // Older iPhone builds without that plugin keep the default (UPI ID / QR).
+      const iosUpiIntent = Capacitor.getPlatform() === "ios" && Capacitor.isPluginAvailable("UPIPlugin");
+      const paymentObject = new (window as any).Razorpay(iosUpiIntent ? { ...options, webview_intent: true } : options);
       paymentObject.open();
 
     } catch (error: any) {

@@ -239,8 +239,8 @@ export default function PrintBillPage() {
                 <AlertTriangle className="h-5 w-5 text-amber-500 shrink-0" />
                 <p className="text-gray-700">
                   {oldApp
-                    ? "Update the Shirur Express app from the Play Store to print bills on the Bluetooth printer. You can still create bills and share them on WhatsApp."
-                    : "Printing works only in the Shirur Express Android app. Here you can create bills and share them on WhatsApp."}
+                    ? "Update the Shirur Express app to print bills on the Bluetooth printer. You can still create bills and share them on WhatsApp."
+                    : "Printing works only in the latest Shirur Express app (Android or iPhone). Here you can create bills and share them on WhatsApp."}
                 </p>
               </div>
             )}
