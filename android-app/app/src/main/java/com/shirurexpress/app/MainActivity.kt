@@ -119,6 +119,8 @@ class MainActivity : AppCompatActivity(), PaymentResultWithDataListener {
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var geolocationCallback: GeolocationPermissions.Callback? = null
     private var geolocationOrigin: String? = null
+    // G-Mart voice shopkeeper: a page microphone request waiting for the Android permission answer.
+    private var pendingMicRequest: PermissionRequest? = null
     // URI for camera-captured photo
     private var cameraPhotoUri: Uri? = null
 
@@ -308,6 +310,15 @@ class MainActivity : AppCompatActivity(), PaymentResultWithDataListener {
         geolocationCallback?.invoke(geolocationOrigin, granted, false)
         geolocationCallback = null
         geolocationOrigin = null
+    }
+
+    private val micPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val request = pendingMicRequest
+        pendingMicRequest = null
+        if (request == null) return@registerForActivityResult
+        if (granted) request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) else request.deny()
     }
 
     private val bluetoothPermissionLauncher = registerForActivityResult(
@@ -515,6 +526,31 @@ class MainActivity : AppCompatActivity(), PaymentResultWithDataListener {
                         Manifest.permission.ACCESS_COARSE_LOCATION,
                     ))
                 }
+            }
+
+            // Microphone for the G-Mart voice shopkeeper: only our own site, only audio capture,
+            // and the Android permission is asked only when a page actually requests the mic.
+            override fun onPermissionRequest(request: PermissionRequest?) {
+                if (request == null) return
+                val ownOrigin = Uri.parse(WEBSITE_URL)
+                val origin = request.origin
+                val audioOnly = request.resources.isNotEmpty() &&
+                    request.resources.all { it == PermissionRequest.RESOURCE_AUDIO_CAPTURE }
+                if (origin?.scheme != "https" || origin.host != ownOrigin.host || !audioOnly) {
+                    request.deny()
+                    return
+                }
+                if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                    request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
+                } else {
+                    pendingMicRequest?.deny()
+                    pendingMicRequest = request
+                    micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                }
+            }
+
+            override fun onPermissionRequestCanceled(request: PermissionRequest?) {
+                if (request != null && request == pendingMicRequest) pendingMicRequest = null
             }
 
             override fun onShowFileChooser(webView: WebView?, filePathCallback: ValueCallback<Array<Uri>>?, fileChooserParams: FileChooserParams?): Boolean {

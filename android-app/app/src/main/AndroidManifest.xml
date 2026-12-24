@@ -11,6 +11,9 @@
 
     <!-- Camera -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Microphone for the G-Mart voice shopkeeper (asked only when the customer taps the mic) -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     
     <!-- Geolocation -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />

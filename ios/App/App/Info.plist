@@ -54,6 +54,12 @@
 	<true/>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Shirur Express uses Bluetooth to print bills on your thermal receipt printer.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Shirur Express uses the camera so you can photograph your shopping list for G-Mart.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Shirur Express uses the microphone when you tap the mic to tell G-Mart what you need.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Shirur Express lets you choose a photo of your shopping list for G-Mart.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>We need your location to calculate delivery distance and show nearby services.</string>
 	<key>UIApplicationSceneManifest</key>
