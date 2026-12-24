@@ -14,7 +14,13 @@ import { shareOffer, shareOfferToInstagramStory, type OfferShareResult } from "@
 import { offerDatesLabel, offerPhase, type ComboOffer } from "@shared/offers";
 import type { RestaurantMenuItem, ServiceProvider } from "@shared/schema";
 
-export function ComboOfferDialog({ offer, open, onOpenChange }: { offer: ComboOffer; open: boolean; onOpenChange: (open: boolean) => void }) {
+export function ComboOfferDialog({ offer, open, onOpenChange, confirmAdd }: {
+  offer: ComboOffer;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** Optional check before adding (e.g. asking before another restaurant's items are replaced). */
+  confirmAdd?: (offer: ComboOffer) => boolean;
+}) {
   const [, navigate] = useLocation();
   const { toast } = useToast();
   const { addItem, items } = useCartStore();
@@ -40,6 +46,7 @@ export function ComboOfferDialog({ offer, open, onOpenChange }: { offer: ComboOf
 
   const addToCart = () => {
     if (!dish) return;
+    if (!inCart && confirmAdd && !confirmAdd(offer)) return;
     if (!inCart) {
       addItem({
         id: dish.id,
