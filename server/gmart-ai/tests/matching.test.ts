@@ -1,0 +1,128 @@
+// Pack sizes, "found and not found" contradictions, and the one-time review of a proposal.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { parseSize, sizeUnclear } from "../size";
+import { runShopkeeper, type Content } from "../shopkeeper";
+import type { GroceryProduct } from "@shared/schema";
+
+const P = (id: string, name: string, price: string) =>
+  ({ id, name, price, mrp: price, weight: "Piece", brand: null, providerId: "g", inStock: true } as unknown as GroceryProduct);
+const SUGAR = P("sugar", "Sugar 1kg", "70");
+const TIN = P("tin", "Fortune Soyabean Oil", "3275");
+const OIL = P("oil1", "Radhuni Palm Oil 1l", "150");
+const MAGGI = P("maggi", "Maggi 300gm", "60");
+const BISCUIT = P("jim", "Jimjam Biscuits 57 gm", "10");
+const ALL = [SUGAR, TIN, OIL, MAGGI, BISCUIT];
+
+const item = (product_id: string, asked_for: string, requested_size = "", quantity = 1, alternative_for = "") =>
+  ({ product_id, asked_for, requested_size, quantity, alternative_for });
+const propose = (args: any) => ({ name: "propose_cart", args: { kind: "items", language: "en", not_found: [], ...args } });
+const search = (query: string) => ({ name: "search_products", args: { query } });
+
+/** Runs scripted model turns; each turn is a list of function calls. Returns the result and what the model was sent. */
+async function run(text: string, turns: any[][], results: Record<string, GroceryProduct[]>) {
+  const sent: Content[][] = [];
+  const result = await runShopkeeper("g", [{ role: "user", parts: [{ text }] }], {
+    callModel: async (c) => {
+      sent.push(c.slice());
+      const calls = turns.shift();
+      assert.ok(calls, "the model was called more often than expected");
+      return { candidates: [{ content: { role: "model", parts: calls.map((functionCall) => ({ functionCall })) } }] };
+    },
+    search: async (_p, q) => results[q] || [],
+    loadProducts: async (_p, ids) => new Map(ALL.filter((p) => ids.includes(p.id)).map((p) => [p.id, p])),
+  });
+  const last = sent[sent.length - 1];
+  return { result, rounds: sent.length, feedback: JSON.stringify(last[last.length - 1]) };
+}
+
+test("sizes are read from names and words; Piece and Rs10 are not sizes", () => {
+  assert.equal(parseSize("Fortune Mustard Oil 1l"), 1000);
+  assert.equal(parseSize("Madhur Sugar 1 kg"), 1000);
+  assert.equal(parseSize("१ किलो"), 1000);
+  assert.equal(parseSize("1/2 kg"), 500);
+  assert.equal(parseSize("Maggi 300gm"), 300);
+  for (const s of ["Piece", "Bourn Vita Biscuit Rs10", "Fortune Soyabean Oil", "", null]) assert.equal(parseSize(s), null);
+});
+
+test("a size is unclear when missing or far off, not when packs add up", () => {
+  const p = (name: string) => ({ name, weight: "Piece" });
+  assert.equal(sizeUnclear("1 litre", p("Fortune Soyabean Oil"), 1), true);
+  assert.equal(sizeUnclear("1 litre", p("Soyabean Oil 15l"), 1), true);
+  assert.equal(sizeUnclear("1 litre", p("Groundnut Oil 870gm"), 1), false);
+  assert.equal(sizeUnclear("1 kg", p("Sugar 500g"), 2), false);
+  assert.equal(sizeUnclear("1 kg", p("Sugar 1kg"), 3), false);
+  assert.equal(sizeUnclear("", p("Fortune Soyabean Oil"), 1), false);
+});
+
+test("oil: the model is asked to look for the right size and then picks it", async () => {
+  const { result, feedback } = await run("ek litre oil", [
+    [search("oil")],
+    [propose({ requested: ["oil"], items: [item("tin", "oil", "1 litre")] })],
+    [search("1 litre oil")],
+    [propose({ requested: ["oil"], items: [item("oil1", "oil", "1 litre")] })],
+  ], { oil: [TIN], "1 litre oil": [OIL] });
+  assert.deepEqual(result.items.map((i) => [i.product.id, i.sizeCheck]), [["oil1", false]]);
+  assert.match(feedback, /Radhuni/);
+});
+
+test("oil: if no size can be confirmed the customer is asked and it is not in the total", async () => {
+  const tin = propose({ requested: ["oil", "sugar"], items: [item("sugar", "sugar", "1 kg"), item("tin", "oil", "1 litre")] });
+  const { result } = await run("1 kg sugar and 1 litre oil", [[search("oil"), search("sugar")], [tin], [tin]], { oil: [TIN], sugar: [SUGAR] });
+  assert.equal(result.items.find((i) => i.product.id === "tin")!.sizeCheck, true);
+  assert.match(result.reply, /Fortune Soyabean Oil \(₹3275 × 1\): I'm not sure of the size/);
+  assert.match(result.reply, /Ready for you: Sugar 1kg/);
+  assert.ok(!result.reply.includes("3345") && !result.reply.includes("Total"));
+});
+
+test("an item that is offered is never also called not available", async () => {
+  const { result, rounds } = await run("1 packet biscuits and saffron", [
+    [search("biscuits"), search("saffron")],
+    [propose({ requested: ["biscuits", "saffron"], items: [item("jim", "biscuits")], not_found: ["biscuits", "saffron"] })],
+  ], { biscuits: [BISCUIT] });
+  assert.equal(rounds, 2, "nothing to correct, so no extra round");
+  assert.deepEqual(result.notFound, ["saffron"]);
+});
+
+test("a missing brand stays reported when only another product is offered", async () => {
+  const { result } = await run("basmati rice", [
+    [search("maggi")],
+    [propose({ requested: ["basmati rice"], items: [item("maggi", "maggi")], not_found: ["basmati rice"] })],
+  ], { maggi: [MAGGI] });
+  assert.deepEqual(result.notFound, ["basmati rice"]);
+});
+
+test("a forgotten item is sent back once and then included", async () => {
+  const { result, feedback } = await run("sugar and 2 maggi", [
+    [search("sugar"), search("maggi")],
+    [propose({ requested: ["sugar", "maggi"], items: [item("sugar", "sugar")] })],
+    [propose({ requested: ["sugar", "maggi"], items: [item("sugar", "sugar"), item("maggi", "maggi", "", 2)] })],
+  ], { sugar: [SUGAR], maggi: [MAGGI] });
+  assert.match(feedback, /maggi.*was requested/);
+  assert.deepEqual(result.items.map((i) => [i.product.id, i.quantity]), [["sugar", 1], ["maggi", 2]]);
+});
+
+test("'not found' is checked with our own search, and those products may then be used", async () => {
+  const { result } = await run("maggi", [
+    [search("मॅगी")],
+    [propose({ requested: ["maggi"], items: [], not_found: ["maggi"] })],
+    [propose({ requested: ["maggi"], items: [item("maggi", "maggi")] })],
+  ], { maggi: [MAGGI] });
+  assert.deepEqual(result.items.map((i) => i.product.id), ["maggi"]);
+  assert.deepEqual(result.notFound, []);
+});
+
+test("a proposal made before reading the search results is not used", async () => {
+  const { result } = await run("maggi", [
+    [search("maggi"), propose({ requested: ["maggi"], items: [], not_found: ["maggi"] })],
+    [propose({ requested: ["maggi"], items: [item("maggi", "maggi")] })],
+  ], { maggi: [MAGGI] });
+  assert.equal(result.items.length, 1);
+});
+
+test("the review happens once, so a stubborn answer still finishes", async () => {
+  const bad = propose({ requested: ["sugar", "maggi"], items: [item("sugar", "sugar")] });
+  const { result, rounds } = await run("sugar and maggi", [[search("sugar")], [bad], [bad]], { sugar: [SUGAR] });
+  assert.equal(rounds, 3);
+  assert.deepEqual(result.items.map((i) => i.product.id), ["sugar"]);
+});

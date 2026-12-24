@@ -16,15 +16,17 @@ import type { GroceryProduct } from "@shared/schema";
 import { SYSTEM_PROMPT } from "./prompt";
 import { upstreamCode } from "./google-speech";
 import { clampQuantity } from "./limits";
+import { productSize, sizeUnclear } from "./size";
 import {
   allowlistCustomerWords, renderReply,
+  namesProduct, sameWords,
   type Outcome, type OutcomeItem, type OutcomeKind, type ReplyLanguage,
 } from "./templates";
 
 export type Part = Record<string, any>;
 export type Content = { role: "user" | "model"; parts: Part[] };
 
-export type ShopkeeperItem = { product: GroceryProduct; quantity: number; alternativeFor: string | null };
+export type ShopkeeperItem = { product: GroceryProduct; quantity: number; alternativeFor: string | null; sizeCheck: boolean };
 export type ShopkeeperResult = {
   /** Display text, from templates and final records only. */
   reply: string;
@@ -37,7 +39,7 @@ export type ShopkeeperResult = {
 };
 
 export const MAX_ROUNDS = 6;
-const SEARCH_RESULTS = 6;
+const SEARCH_RESULTS = 12;
 
 export const geminiKey = () => process.env.GEMINI_API_KEY || process.env.GOOGLE_CLOUD_API_KEY || "";
 export const geminiModel = () => process.env.GMART_AI_MODEL || "gemini-3.5-flash-lite";
@@ -61,7 +63,7 @@ export const functionDeclarations = [
     description:
       "Search the G-Mart in-stock catalog. Call once per item the customer wants. " +
       "Query may be English, Marathi, Hindi or Hinglish (e.g. 'sakhar 1kg', 'Maggi', 'tel'). " +
-      "Returns up to 6 products with id, name, brand, weight and price in rupees.",
+      "Returns up to 12 products with id, name, brand, size (null if not known) and price in rupees.",
     parameters: { type: "OBJECT", properties: { query: { type: "STRING" } }, required: ["query"] },
   },
   {
@@ -83,13 +85,22 @@ export const functionDeclarations = [
             properties: {
               product_id: { type: "STRING" },
               quantity: { type: "INTEGER" },
+              asked_for: { type: "STRING", description: "The customer's own words for this item, without the amount" },
+              requested_size: {
+                type: "STRING",
+                description: "Size of one pack the customer asked for, like '1 kg', '500 g' or '1 litre'. Empty if they gave no size.",
+              },
               alternative_for: {
                 type: "STRING",
                 description: "Only if this product replaces something the customer asked for that is not available: the customer's own words for it. Otherwise leave empty.",
               },
             },
-            required: ["product_id", "quantity"],
+            required: ["product_id", "quantity", "asked_for", "requested_size"],
           },
+        },
+        requested: {
+          type: "ARRAY", items: { type: "STRING" },
+          description: "Every item the customer asked for in this message, in their own words, without amounts",
         },
         not_found: {
           type: "ARRAY", items: { type: "STRING" },
@@ -98,7 +109,7 @@ export const functionDeclarations = [
         clarify_item: { type: "STRING", description: "For kind clarify: the item, in the customer's own words" },
         language: { type: "STRING", format: "enum", enum: ["mr", "hi", "en"] },
       },
-      required: ["kind", "items", "not_found", "language"],
+      required: ["kind", "requested", "items", "not_found", "language"],
     },
   },
 ];
@@ -164,10 +175,18 @@ export async function runShopkeeper(providerId: string, history: Content[], deps
   const contents = [...history];
   const words = customerTexts(history);
   const seen = new Map<string, GroceryProduct>(); // products our search returned in this request
+  let proposal: any = null; // the last outcome the model proposed
+  let reviewed = false; // each proposal may be sent back for corrections once
   let promptTokens = 0;
   let outputTokens = 0;
   const logUsage = (rounds: number) =>
     console.log(`[gmart-ai] chat rounds=${rounds} promptTokens=${promptTokens} outputTokens=${outputTokens}`);
+
+  const find = async (q: string) => {
+    const query = q.trim().slice(0, 200);
+    if (!query) return [];
+    return (await deps.search(providerId, query)).filter((p) => p.inStock === true && p.providerId === providerId).slice(0, SEARCH_RESULTS);
+  };
 
   for (let round = 0; round < MAX_ROUNDS; round++) {
     const j: any = await deps.callModel(contents);
@@ -184,9 +203,20 @@ export async function runShopkeeper(providerId: string, history: Content[], deps
 
     const calls: any[] = cand.content.parts.filter((p: Part) => p.functionCall).map((p: Part) => p.functionCall);
     const final = calls.find((c) => c.name === "propose_cart");
+    const early = Boolean(final) && calls.some((c) => c.name === "search_products");
+    let corrections: Part | null = null;
     if (final) {
+      proposal = final.args || {};
+      if (!reviewed && round < MAX_ROUNDS - 1) {
+        reviewed = true;
+        corrections = early
+          ? { error: "Read the search results first, then call propose_cart again." }
+          : await reviewProposal(proposal, seen, (q) => find(q));
+      }
+    }
+    if (final && !corrections) {
       logUsage(round + 1);
-      return buildResult(final.args || {}, seen, words, (ids) => deps.loadProducts(providerId, ids));
+      return buildResult(proposal, seen, words, (ids) => deps.loadProducts(providerId, ids));
     }
     if (!calls.length) {
       // Plain prose instead of a function call: never shown. Ask the customer to say more.
@@ -198,14 +228,15 @@ export async function runShopkeeper(providerId: string, history: Content[], deps
     const responses: Part[] = [];
     for (const c of calls) {
       const id = c.id ? { id: c.id } : {}; // newer models match answers to calls by id
+      if (c.name === "propose_cart") {
+        responses.push({ functionResponse: { ...id, name: c.name, response: corrections || { error: "Call propose_cart once." } } });
+        continue;
+      }
       if (c.name !== "search_products") {
         responses.push({ functionResponse: { ...id, name: c.name, response: { error: "Unknown function" } } });
         continue;
       }
-      const query = String(c.args?.query || "").slice(0, 200);
-      const found = query
-        ? (await deps.search(providerId, query)).filter((p) => p.inStock === true && p.providerId === providerId).slice(0, SEARCH_RESULTS)
-        : [];
+      const found = await find(String(c.args?.query || ""));
       found.forEach((p) => seen.set(p.id, p));
       responses.push({
         functionResponse: {
@@ -213,7 +244,7 @@ export async function runShopkeeper(providerId: string, history: Content[], deps
           name: c.name,
           response: {
             // Prices help the model choose (e.g. "the cheaper one"); its words are never shown.
-            products: found.map((p) => ({ id: p.id, name: p.name, brand: p.brand, weight: p.weight, price_rs: Number(p.price) })),
+            products: found.map(forModel),
           },
         },
       });
@@ -221,7 +252,58 @@ export async function runShopkeeper(providerId: string, history: Content[], deps
     contents.push({ role: "user", parts: responses });
   }
   logUsage(MAX_ROUNDS);
+  if (proposal) return buildResult(proposal, seen, words, (ids) => deps.loadProducts(providerId, ids));
   return fixedReply("retry", "mr");
+}
+
+/** What the model sees of a product. "Piece" and the like are not sizes, so they become null. */
+const forModel = (p: GroceryProduct) => ({
+  id: p.id, name: p.name, brand: p.brand, price_rs: Number(p.price),
+  size: productSize(p) === null ? null : `${productSize(p)} g or ml`,
+});
+
+const strings = (v: unknown): string[] =>
+  (Array.isArray(v) ? v.slice(0, 40) : []).filter((x): x is string => typeof x === "string" && x.trim() !== "");
+
+/**
+ * Checks a proposal for slips that can be put right with one more round: an item left out, an
+ * invented id, something "not found" that our search does find, or a size that does not match.
+ * Returns the corrections for the model, or null when there is nothing to fix.
+ */
+async function reviewProposal(
+  args: any,
+  seen: Map<string, GroceryProduct>,
+  find: (query: string) => Promise<GroceryProduct[]>,
+): Promise<Part | null> {
+  if (args.kind === "off_topic") return null;
+  const problems: string[] = [];
+  const more: GroceryProduct[] = [];
+  const items: any[] = Array.isArray(args.items) ? args.items.slice(0, 40) : [];
+  const missing = strings(args.not_found);
+
+  const covered = [...missing, ...strings(items.map((i) => i?.asked_for)), ...strings(items.map((i) => i?.alternative_for)), ...strings([args.clarify_item])];
+  for (const r of strings(args.requested)) {
+    if (!covered.some((c) => sameWords(c, r) || namesProduct(r, c) || namesProduct(c, r))) problems.push(`"${r}" was requested but is not in items or not_found.`);
+  }
+  for (const i of items) {
+    const p = seen.get(String(i?.product_id ?? ""));
+    if (!p) problems.push(`product_id "${String(i?.product_id ?? "").slice(0, 60)}" did not come from search_products.`);
+    else if (sizeUnclear(i.requested_size, p, clampQuantity(i.quantity))) {
+      problems.push(`"${p.name}" is not known to be ${String(i.requested_size).slice(0, 30)}. Search again with that size and choose a matching pack if there is one; otherwise keep this product.`);
+    }
+  }
+  const hits = await Promise.all(missing.slice(0, 5).map((n) => find(n)));
+  missing.slice(0, 5).forEach((n, k) => {
+    if (/[\u0900-\u097f]/.test(n) && !hits[k].length) problems.push(`"${n}": search again in English or romanized letters.`);
+    const unseen = hits[k].filter((p) => !seen.has(p.id));
+    if (unseen.length) {
+      problems.push(`"${n}" is in not_found, but these search results may fit it.`);
+      more.push(...unseen);
+    }
+  });
+  if (!problems.length) return null;
+  more.forEach((p) => seen.set(p.id, p));
+  return { error: "Check these points, then call propose_cart again with the full list.", problems, products: more.map(forModel) };
 }
 
 /**
@@ -238,14 +320,14 @@ export async function buildResult(
   const language = asLanguage(args.language);
   const kind = asKind(args.kind);
 
-  const wanted = new Map<string, { quantity: number; alternativeFor: string | null }>();
+  const wanted = new Map<string, { quantity: number; alternativeFor: string | null; size: unknown; askedFor: string }>();
   for (const i of Array.isArray(args.items) ? args.items : []) {
     const id = String(i?.product_id ?? "");
     if (!seen.has(id)) continue; // invented id
     const prev = wanted.get(id);
     const rawAlt = typeof i.alternative_for === "string" ? i.alternative_for.trim() : "";
     const alternativeFor = rawAlt ? allowlistCustomerWords(rawAlt, words) ?? "" : prev?.alternativeFor ?? null;
-    wanted.set(id, { quantity: clampQuantity((prev?.quantity || 0) + clampQuantity(i.quantity)), alternativeFor });
+    wanted.set(id, { quantity: clampQuantity((prev?.quantity || 0) + clampQuantity(i.quantity)), alternativeFor, size: i.requested_size || prev?.size, askedFor: String(i.asked_for ?? "") });
   }
 
   const fresh = wanted.size ? await loadProducts(Array.from(wanted.keys())) : new Map<string, GroceryProduct>();
@@ -253,13 +335,22 @@ export async function buildResult(
   let gone = 0;
   wanted.forEach((w, id) => {
     const product = fresh.get(id);
-    if (product) items.push({ product, quantity: w.quantity, alternativeFor: w.alternativeFor });
+    if (product) items.push({ product, quantity: w.quantity, alternativeFor: w.alternativeFor, sizeCheck: sizeUnclear(w.size, product, w.quantity) });
     else gone += 1; // sold out or moved since the search
   });
+
+  // An item we are offering is not "not found" as well.
+  const offered = (name: string) =>
+    items.some((i) => {
+      const w = wanted.get(i.product.id)!;
+      if (w.alternativeFor !== null) return sameWords(w.alternativeFor, name);
+      return sameWords(w.askedFor, name) || namesProduct(name, i.product.name);
+    });
 
   const notFoundNames: string[] = [];
   let notFoundOther = gone;
   for (const n of Array.isArray(args.not_found) ? args.not_found.slice(0, 20) : []) {
+    if (typeof n === "string" && offered(n)) continue;
     const ok = allowlistCustomerWords(n, words);
     if (ok && !notFoundNames.includes(ok)) notFoundNames.push(ok);
     else if (!ok && typeof n === "string" && n.trim()) notFoundOther += 1;
@@ -271,6 +362,7 @@ export async function buildResult(
     price: Number(i.product.price),
     quantity: i.quantity,
     alternativeFor: i.alternativeFor,
+    sizeCheck: i.sizeCheck,
   }));
   const outcome: Outcome = { kind, language, items: outcomeItems, notFoundNames, notFoundOther, clarifyItem };
   return {

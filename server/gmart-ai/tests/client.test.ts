@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MicRecorder, encodeWav, bytesToBase64, downsample, type RecorderDeps, type RecorderState } from "../../../client/src/components/gmart-ai/useRecorder";
-import { mergePicks, changeQuantity, removePick, picksTotal, historyForServer, cartLinesFrom, cartHasOtherShop, changedPrices } from "../../../client/src/components/gmart-ai/logic";
+import { confirmPick, readyPicks, undecidedPicks, mergePicks, changeQuantity, removePick, picksTotal, historyForServer, cartLinesFrom, cartHasOtherShop, changedPrices } from "../../../client/src/components/gmart-ai/logic";
 import { checkWav } from "../limits";
 import type { GroceryProduct } from "@shared/schema";
 
@@ -312,4 +312,16 @@ test("cart lines come only from the validation: its provider, prices and quantit
   assert.deepEqual(changedPrices(picks, lines), ["a"]);
   assert.equal(cartHasOtherShop([{ providerId: "restaurant-1" }], "gmart"), true);
   assert.equal(cartHasOtherShop([{ providerId: "gmart" }, {}], "gmart"), false);
+});
+
+test("a product with an unconfirmed size stays out of the total and cart until selected", () => {
+  let picks = mergePicks({}, [
+    { product: P("a", "70"), quantity: 1, alternativeFor: null, sizeCheck: false },
+    { product: P("tin", "3275"), quantity: 1, alternativeFor: null, sizeCheck: true },
+  ]);
+  assert.equal(picksTotal(picks), 70);
+  assert.deepEqual(readyPicks(picks).map((p) => p.product.id), ["a"]);
+  assert.deepEqual(Object.keys(undecidedPicks(picks)), ["tin"]);
+  picks = confirmPick(picks, "tin");
+  assert.equal(picksTotal(picks), 3345);
 });

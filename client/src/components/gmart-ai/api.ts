@@ -6,7 +6,7 @@ import type { ShopkeeperLanguage } from "@shared/gmart-ai";
 
 export type ShopkeeperStatus = { enabled: boolean; chat: boolean; voiceIn: boolean; voiceOut: boolean };
 
-export type ShopkeeperItem = { product: GroceryProduct; quantity: number; alternativeFor: string | null };
+export type ShopkeeperItem = { product: GroceryProduct; quantity: number; alternativeFor: string | null; sizeCheck?: boolean };
 
 export type ShopkeeperReply = {
   reply: string;

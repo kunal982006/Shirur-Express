@@ -107,7 +107,7 @@ export type RecorderEvents = {
 type Pending = { gen: number; stream: StreamLike | null; ctx: ContextLike | null };
 type Active = { stream: StreamLike; ctx: ContextLike; source: SourceLike; node: NodeLike; chunks: Float32Array[]; timer: unknown; started: number };
 
-const MIC_DENIED = "Mic chi parvangi dya. / Please allow microphone access.";
+const MIC_DENIED = "Mic chi parvangi dya, kiwa app update kara. / Please allow microphone access, or update the app.";
 const MIC_FAILED = "Mic suru zhala nahi. Punha prayatna kara. / Could not start the microphone.";
 const TOO_SHORT = "Khup lahan recording. Mic dabun bola. / Too short, please speak again.";
 

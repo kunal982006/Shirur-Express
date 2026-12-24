@@ -21,6 +21,8 @@ export type OutcomeItem = {
   quantity: number;
   /** When this product replaces something the customer asked for: their words, else "". */
   alternativeFor: string | null;
+  /** The size asked for is not confirmed by the product: ask, do not count it as ready. */
+  sizeCheck?: boolean;
 };
 
 export type Outcome = {
@@ -60,6 +62,18 @@ export function allowlistCustomerWords(name: unknown, customerTexts: string[]): 
   return customerTexts.some((t) => ` ${normalize(t)} `.includes(padded)) ? n : null;
 }
 
+const words = (s: string) => normalize(s).split(" ").filter(Boolean).map((w) => w.replace(/(?<=[a-z]{3})s$/, ""));
+
+/** True when every word of the asked item is in the product's name ("biscuits", "Jimjam Biscuits 57 gm"). */
+export function namesProduct(asked: string, productName: string): boolean {
+  const have = words(productName);
+  const want = words(asked);
+  return want.length > 0 && want.every((w) => have.includes(w));
+}
+
+/** Same words, ignoring case, punctuation and plural s. */
+export const sameWords = (a: string, b: string) => words(a).join(" ") === words(b).join(" ");
+
 export type RenderMode = "text" | "speech";
 
 /** Rupees as shown and as spoken. Prices are numbers from our database only. */
@@ -74,6 +88,7 @@ type Strings = {
   alternative: (asked: string, item: string) => string;
   alternativeNoName: (item: string) => string;
   okQuestion: string;
+  sizeCheck: (item: string) => string;
   more: (n: number) => string;
   total: (t: string) => string;
   notFoundList: (list: string) => string;
@@ -95,6 +110,7 @@ const STRINGS: Record<ReplyLanguage, Strings> = {
     alternative: (a, i) => `${a} नाही, पण पर्याय आहे: ${i}.`,
     alternativeNoName: (i) => `जवळचा पर्याय: ${i}.`,
     okQuestion: "चालेल का?",
+    sizeCheck: (i) => `${i}: याची साइज नक्की नाही. चालेल तर ती वस्तू निवडा.`,
     more: (n) => `आणि आणखी ${n} वस्तू`,
     total: (t) => `एकूण ${t}.`,
     notFoundList: (l) => `या वस्तू मिळाल्या नाहीत: ${l}.`,
@@ -114,6 +130,7 @@ const STRINGS: Record<ReplyLanguage, Strings> = {
     alternative: (a, i) => `${a} नहीं है, पर विकल्प है: ${i}।`,
     alternativeNoName: (i) => `मिलता-जुलता विकल्प: ${i}।`,
     okQuestion: "चलेगा?",
+    sizeCheck: (i) => `${i}: इसका साइज़ पक्का नहीं है। चलेगा तो इसे चुनें।`,
     more: (n) => `और ${n} सामान`,
     total: (t) => `कुल ${t}।`,
     notFoundList: (l) => `ये नहीं मिले: ${l}।`,
@@ -133,6 +150,7 @@ const STRINGS: Record<ReplyLanguage, Strings> = {
     alternative: (a, i) => `No ${a}, but here is an alternative: ${i}.`,
     alternativeNoName: (i) => `Close alternative: ${i}.`,
     okQuestion: "Is that okay?",
+    sizeCheck: (i) => `${i}: I'm not sure of the size. Select it if it is okay.`,
     more: (n) => `and ${n} more ${n === 1 ? "item" : "items"}`,
     total: (t) => `Total ${t}.`,
     notFoundList: (l) => `Not available: ${l}.`,
@@ -165,8 +183,10 @@ export function renderReply(o: Outcome, mode: RenderMode = "text"): string {
 
   const line = (i: OutcomeItem) => `${i.name} (${s.money(formatPrice(i.price), mode)} ${s.qty(i.quantity, mode)})`;
   const parts: string[] = [];
-  const direct = o.items.filter((i) => i.alternativeFor === null);
-  const alts = o.items.filter((i) => i.alternativeFor !== null);
+  const ready = o.items.filter((i) => !i.sizeCheck);
+  const unsure = o.items.filter((i) => i.sizeCheck);
+  const direct = ready.filter((i) => i.alternativeFor === null);
+  const alts = ready.filter((i) => i.alternativeFor !== null);
   let named = 0;
 
   if (direct.length) {
@@ -180,7 +200,8 @@ export function renderReply(o: Outcome, mode: RenderMode = "text"): string {
   for (const a of shownAlts) parts.push(a.alternativeFor ? s.alternative(a.alternativeFor, line(a)) : s.alternativeNoName(line(a)));
   if (alts.length > shownAlts.length) parts.push(s.more(alts.length - shownAlts.length) + ".");
   if (alts.length) parts.push(s.okQuestion);
-  if (o.items.length > 1) parts.push(s.total(s.money(formatPrice(outcomeTotal(o.items)), mode)));
+  if (ready.length > 1) parts.push(s.total(s.money(formatPrice(outcomeTotal(ready)), mode)));
+  for (const u of unsure.slice(0, MAX_NAMED_ITEMS)) parts.push(s.sizeCheck(line(u)));
 
   const anyMissing = o.notFoundNames.length > 0 || o.notFoundOther > 0;
   if (!o.items.length && anyMissing && o.kind !== "off_topic") parts.push(s.noneFound);
@@ -188,7 +209,7 @@ export function renderReply(o: Outcome, mode: RenderMode = "text"): string {
   if (o.notFoundOther > 0) parts.push(s.notFoundCount(o.notFoundOther));
   if (o.kind === "clarify") parts.push(o.clarifyItem ? s.clarifyItem(o.clarifyItem) : s.clarify);
   if (o.kind === "off_topic" && !o.items.length) parts.push(s.offTopic);
-  if (o.items.length) parts.push(s.checkAndAdd);
+  if (ready.length) parts.push(s.checkAndAdd);
   if (!parts.length) parts.push(s.clarify);
   return parts.join(" ");
 }

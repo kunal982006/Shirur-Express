@@ -22,7 +22,7 @@ import {
 } from "./api";
 import { canRecord, useRecorder } from "./useRecorder";
 import {
-  cartHasOtherShop, cartLinesFrom, changeQuantity, changedPrices, historyForServer, mergePicks, picksTotal, removePick,
+  cartHasOtherShop, cartLinesFrom, changeQuantity, changedPrices, confirmPick, historyForServer, mergePicks, picksTotal, readyPicks, removePick, undecidedPicks,
   type CartLine, type Picks,
 } from "./logic";
 
@@ -40,6 +40,8 @@ type Message = {
 
 const EXAMPLES = ["1 kg sakhar ani 2 Maggi", "Chaha powder ani dudh"];
 const ACCEPTED_IMAGES = ["image/jpeg", "image/png", "image/webp"];
+const MIC_HELP =
+  "Ithe mic chalat nahi. App update kara, kiwa keyboard var chya 🎤 ne bola. / The mic is not available here. Update the app, or tap the 🎤 on your keyboard and speak.";
 const rupees = (n: number) => `₹${Number.isInteger(n) ? n : n.toFixed(2)}`;
 
 /** Resizes a photo to at most 1600 px on its long side, as JPEG quality 0.8. */
@@ -84,6 +86,7 @@ export default function ShopkeeperSheet({
   const [busy, setBusy] = useState<"" | "thinking" | "listening" | "adding">("");
   const [lastFailed, setLastFailed] = useState<{ text: string; photo?: { base64: string; mime: string; preview: string } } | null>(null);
   const [confirmLines, setConfirmLines] = useState<{ lines: CartLine[]; removed: number; priceChanged: number } | null>(null);
+  const [micHelp, setMicHelp] = useState(false);
   const [playing, setPlaying] = useState<number | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioUrl = useRef<string | null>(null);
@@ -223,7 +226,7 @@ export default function ShopkeeperSheet({
       addItem({ id: l.id, name: l.name, price: l.price, imageUrl: l.imageUrl, providerId: l.providerId, itemType: "grocery" });
       if (l.quantity > 1) updateQuantity(l.id, l.quantity - 1);
     }
-    setPicks({});
+    setPicks(undecidedPicks); // products still waiting for a size check stay in the list
     onOpenChange(false);
     toast({
       title: `🛒 ${lines.reduce((n, l) => n + l.quantity, 0)} items cart madhe takle`,
@@ -238,7 +241,7 @@ export default function ShopkeeperSheet({
 
   // "Add all to cart": validate on the server first, then add exactly what it returns.
   const addAll = async () => {
-    const asked = Object.values(picks).map((p) => ({ id: p.product.id, quantity: p.quantity }));
+    const asked = readyPicks(picks).map((p) => ({ id: p.product.id, quantity: p.quantity }));
     if (!asked.length || busy) return;
     setBusy("adding");
     try {
@@ -248,7 +251,7 @@ export default function ShopkeeperSheet({
       const priceChanged = changedPrices(picks, lines).length;
       if (!lines.length) {
         toast({ title: "Hya vastu ata uplabdh nahit / These items are no longer available", variant: "destructive" });
-        setPicks({});
+        setPicks(undecidedPicks);
         return;
       }
       if (cartHasOtherShop(cart, validated.providerId) || removed > 0 || priceChanged > 0) {
@@ -263,7 +266,7 @@ export default function ShopkeeperSheet({
     }
   };
 
-  const pickList = Object.values(picks);
+  const pickList = readyPicks(picks);
   const total = picksTotal(picks);
   const otherShop = confirmLines ? cartHasOtherShop(cart, confirmLines.lines[0]?.providerId || "") : false;
 
@@ -333,6 +336,15 @@ export default function ShopkeeperSheet({
                           <p className="text-[13.5px] font-semibold text-gray-900 leading-tight line-clamp-2">{p.product.name}</p>
                           {p.product.weight && <p className="text-[11px] text-gray-500">{p.product.weight}</p>}
                           <p className="text-[14px] font-bold text-gray-900 mt-0.5">{rupees(Number(p.product.price))}</p>
+                          {p.needsCheck && (
+                            <button
+                              onClick={() => setPicks((ps) => confirmPick(ps, id))}
+                              className="mt-1.5 rounded-lg border border-amber-400 bg-amber-50 px-2.5 py-1.5 text-[12px] font-bold text-amber-900"
+                              data-testid="gmart-ai-confirm-size"
+                            >
+                              Size tapasa · Chalel, nivda / OK, select
+                            </button>
+                          )}
                         </div>
                         <div className="flex flex-col items-end gap-1.5">
                           <button aria-label="Remove" onClick={() => setPicks((ps) => removePick(ps, id))} className="h-7 w-7 rounded-full text-gray-400 hover:bg-gray-100 flex items-center justify-center">
@@ -440,6 +452,15 @@ export default function ShopkeeperSheet({
               >
                 {busy === "thinking" ? <Loader2 className="h-5 w-5 animate-spin" /> : <Send className="h-5 w-5" />}
               </button>
+            ) : status.voiceIn && !micAvailable ? (
+              // This browser or app version gives pages no microphone: say what to do instead of hiding it.
+              <button
+                aria-label="Speak"
+                onClick={() => setMicHelp(true)}
+                className="h-12 w-12 flex-shrink-0 rounded-full bg-amber-500 text-white flex items-center justify-center"
+              >
+                <Mic className="h-5 w-5" />
+              </button>
             ) : micAvailable ? (
               <button
                 aria-label={recorder.state === "recording" ? "Stop recording" : "Speak"}
@@ -451,6 +472,7 @@ export default function ShopkeeperSheet({
               </button>
             ) : null}
           </div>
+          {micHelp && !micAvailable && <p className="px-4 pb-2 -mt-1 text-xs text-amber-900 bg-white" role="status">{MIC_HELP}</p>}
           {recorder.error && <p className="px-4 pb-2 -mt-1 text-xs text-red-600 bg-white">{recorder.error}</p>}
         </SheetContent>
       </Sheet>
