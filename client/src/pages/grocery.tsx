@@ -1,5 +1,5 @@
-// G-Mart grocery shop, laid out like Blinkit/Zepto: a home screen of picture tiles in four
-// sections, a tile page with sub-categories in a side rail, and smart search.
+// G-Mart grocery shop, laid out like Blinkit/Zepto: a home screen with everyday items, then
+// picture tiles in four sections (tabs jump to each), a tile page with sub-categories in a side rail, and smart search.
 // Labels are English first with Marathi underneath, so everyone can find things easily.
 import { useState, useEffect, useRef } from "react";
 import { flushSync } from "react-dom";
@@ -17,10 +17,9 @@ import type { ServiceProvider, User, ServiceCategory, GroceryProduct } from "@sh
 import {
   GROCERY_SECTIONS,
   GROCERY_TILES,
-  GROCERY_QUICK,
+  GROCERY_DAILY,
   findGroceryTile,
   cleanProductName,
-  type GroceryTile,
 } from "@shared/grocery-taxonomy";
 
 type GMartProvider = ServiceProvider & { user: User; category: ServiceCategory };
@@ -61,28 +60,20 @@ function ProductsLoading({ cols = 3 }: { cols?: number }) {
   );
 }
 
-// Product photos overlapping on a soft coloured square, like the big quick-commerce apps.
-function TilePicture({ tile, tint }: { tile: GroceryTile; tint: string }) {
-  const imgs = tile.images.slice(0, 3);
-  const spots =
-    imgs.length >= 3
-      ? ["left-[6%] top-[8%] w-[52%]", "right-[6%] top-[8%] w-[52%]", "left-[24%] bottom-[2%] w-[52%]"]
-      : ["left-[4%] top-[10%] w-[60%]", "right-[4%] bottom-[6%] w-[60%]"];
+// One clear photo with its name: English in bold, Marathi large enough to read.
+function PictureTile({ image, tint, en, mr, onClick }: { image: string; tint: string; en: string; mr: string; onClick: () => void }) {
   return (
-    <div className="relative aspect-square rounded-2xl overflow-hidden" style={{ background: tint }}>
-      {imgs.map((img, i) => (
-        <img
-          key={img}
-          src={`/grocery/${img}`}
-          alt=""
-          loading="lazy"
-          className={`absolute aspect-square object-contain rounded-lg mix-blend-multiply ${spots[i]}`}
-          style={{ zIndex: i + 1 }}
-        />
-      ))}
-    </div>
+    <button onClick={onClick} className="flex min-w-0 flex-col justify-start text-center active:scale-95 transition-transform">
+      <span className="flex aspect-square w-full items-center justify-center overflow-hidden rounded-2xl" style={{ background: tint }}>
+        <img src={`/grocery/${image}`} alt="" loading="lazy" className="h-[80%] w-[80%] object-contain mix-blend-multiply" />
+      </span>
+      <span className="mt-1.5 block text-[12.5px] font-bold leading-tight text-gray-900">{en}</span>
+      <span className="mt-0.5 block text-[12px] font-medium leading-tight text-gray-600">{mr}</span>
+    </button>
   );
 }
+
+const TILE_GRID = "grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-8 gap-x-2.5 gap-y-4";
 
 export default function Grocery() {
   const [, setLocation] = useLocation();
@@ -190,6 +181,31 @@ export default function Grocery() {
   useEffect(() => {
     setTileSearchOpen(false);
   }, [tileSlug]);
+
+  // Section tabs: tapping scrolls to the section; scrolling marks the one on screen.
+  const sections = GROCERY_SECTIONS
+    .map((section) => ({ ...section, tiles: GROCERY_TILES.filter((t) => t.section === section.slug && hasItems(t.slug)) }))
+    .filter((section) => section.tiles.length > 0);
+  const tabsRef = useRef<HTMLElement>(null);
+  const [activeSection, setActiveSection] = useState("");
+  const atHome = !tile && !isSearching;
+  useEffect(() => {
+    if (!atHome) return;
+    const update = () => {
+      const line = (tabsRef.current?.getBoundingClientRect().bottom ?? 0) + 24;
+      const passed = Array.from(document.querySelectorAll<HTMLElement>("[data-grocery-section]")).filter((el) => el.getBoundingClientRect().top <= line);
+      setActiveSection(passed.length ? passed[passed.length - 1].dataset.grocerySection! : "");
+    };
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    return () => window.removeEventListener("scroll", update);
+  }, [atHome, shelf]);
+  const goToSection = (slug: string) => {
+    const el = document.querySelector<HTMLElement>(`[data-grocery-section="${slug}"]`);
+    if (!el) return;
+    const top = window.scrollY + el.getBoundingClientRect().top - (tabsRef.current?.offsetHeight ?? 0);
+    window.scrollTo({ top, behavior: "smooth" });
+  };
 
   const openTile = (slug: string, sub?: string) => {
     setSearchQuery("");
@@ -402,7 +418,7 @@ export default function Grocery() {
         ) : (
         <div className="max-w-5xl mx-auto flex">
           <nav className="w-[84px] flex-shrink-0 bg-gray-50 border-r self-start sticky top-[57px] max-h-[calc(100vh-57px)] overflow-y-auto">
-            {railItem("", "All", "सर्व", tile.images[0] ? `/grocery/${tile.images[0]}` : undefined)}
+            {railItem("", "All", "सर्व", `/grocery/${tile.image}`)}
             {subs.map((s) => railItem(s.slug, s.en, s.mr, shelf?.images[`${tile.slug}/${s.slug}`]))}
           </nav>
           <main className="flex-1 min-w-0 p-2">{renderGrid(2)}</main>
@@ -435,36 +451,47 @@ export default function Grocery() {
         </div>
       ) : (
         <div className="max-w-5xl mx-auto">
-          <div className="flex gap-3 px-4 pt-3 pb-1 overflow-x-auto no-scrollbar">
-            {GROCERY_QUICK.filter((q) => hasItems(q.tile)).map((q) => (
-              <button key={q.label} onClick={() => openTile(q.tile, q.sub)} className="flex-shrink-0 flex flex-col justify-start text-center">
-                <span className="w-14 h-14 rounded-2xl bg-[#F4F4F6] flex items-center justify-center text-[26px] mx-auto">{q.emoji}</span>
-                <span className="block mt-1 text-[11px] font-semibold text-gray-800">{q.label}</span>
-              </button>
-            ))}
-          </div>
+          <nav ref={tabsRef} aria-label="Shop sections" className="sticky top-0 z-30 grid grid-cols-4 border-b bg-white pt-[env(safe-area-inset-top)]">
+            {sections.map((section) => {
+              const active = activeSection === section.slug;
+              return (
+                <button
+                  key={section.slug}
+                  onClick={() => goToSection(section.slug)}
+                  aria-current={active || undefined}
+                  className={`min-w-0 border-b-[3px] px-1 py-2.5 text-center ${active ? "border-[#0C831F] text-[#0C831F]" : "border-transparent text-gray-900"}`}
+                >
+                  <span className="block truncate text-[13px] font-bold leading-tight">{section.tabEn}</span>
+                  <span className={`block truncate text-[11.5px] font-medium leading-snug ${active ? "" : "text-gray-600"}`}>{section.tabMr}</span>
+                </button>
+              );
+            })}
+          </nav>
 
-          {GROCERY_SECTIONS.map((section) => {
-            const tiles = GROCERY_TILES.filter((t) => t.section === section.slug && hasItems(t.slug));
-            if (!tiles.length) return null;
-            return (
-              <section key={section.slug} className="px-3 pt-4">
-                <h2 className="px-1 pb-2.5">
-                  <span className="text-[18px] font-extrabold text-gray-900">{section.en}</span>
-                  <span className="ml-2 text-xs text-gray-500">{section.mr}</span>
-                </h2>
-                <div className="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-8 gap-x-2 gap-y-3">
-                  {tiles.map((t) => (
-                    <button key={t.slug} onClick={() => openTile(t.slug)} className="flex flex-col justify-start text-center active:scale-95 transition-transform">
-                      <TilePicture tile={t} tint={section.tint} />
-                      <span className="block mt-1.5 text-[12px] font-bold leading-tight text-gray-900">{t.en}</span>
-                      <span className="block text-[10px] leading-tight text-gray-400">{t.mr}</span>
-                    </button>
-                  ))}
-                </div>
-              </section>
-            );
-          })}
+          <section className="px-4 pt-4 pb-5">
+            <h2 className="pb-3 text-[18px] font-extrabold leading-tight text-gray-900">
+              Daily needs <span className="ml-1 text-[14px] font-semibold text-gray-600">रोज लागणारं</span>
+            </h2>
+            <div className={TILE_GRID}>
+              {GROCERY_DAILY.filter((d) => hasItems(`${d.tile}/${d.sub}`)).map((d) => (
+                <PictureTile key={d.en} image={d.image} tint="#F3F4F6" en={d.en} mr={d.mr} onClick={() => openTile(d.tile, d.sub)} />
+              ))}
+            </div>
+          </section>
+
+          {sections.map((section) => (
+            <section key={section.slug} data-grocery-section={section.slug} className="border-t-8 border-gray-100 px-4 pt-4 pb-5">
+              <h2 className="pb-3 leading-tight">
+                <span className="block text-[18px] font-extrabold text-gray-900">{section.en}</span>
+                <span className="block text-[14px] font-semibold text-gray-600">{section.mr}</span>
+              </h2>
+              <div className={TILE_GRID}>
+                {section.tiles.map((t) => (
+                  <PictureTile key={t.slug} image={t.image} tint={section.tint} en={t.en} mr={t.mr} onClick={() => openTile(t.slug)} />
+                ))}
+              </div>
+            </section>
+          ))}
         </div>
       )}
 
