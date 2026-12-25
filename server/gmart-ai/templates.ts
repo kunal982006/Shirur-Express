@@ -18,10 +18,9 @@ export type OutcomeItem = {
   name: string;
   /** Customer price in rupees, from our database (withCustomerPrice). */
   price: number;
-  quantity: number;
   /** When this product replaces something the customer asked for: their words, else "". */
   alternativeFor: string | null;
-  /** The size is not confirmed, or it is a costly guess: ask, do not count it as ready. */
+  /** The product is not known to be the size the customer asked for: say so. */
   sizeCheck?: boolean;
 };
 
@@ -85,18 +84,16 @@ export function formatPrice(price: number): string {
 
 type Strings = {
   money: (p: string, mode: RenderMode) => string;
-  qty: (q: number, mode: RenderMode) => string;
   ready: (list: string) => string;
   alternative: (asked: string, item: string) => string;
   alternativeNoName: (item: string) => string;
   okQuestion: string;
   sizeCheck: (item: string) => string;
   more: (n: number) => string;
-  total: (t: string) => string;
   notFoundList: (list: string) => string;
   notFoundCount: (k: number) => string;
   moreOptions: string;
-  checkAndAdd: string;
+  choose: string;
   noneFound: string;
   clarifyItem: (x: string) => string;
   clarify: string;
@@ -108,18 +105,16 @@ type Strings = {
 const STRINGS: Record<ReplyLanguage, Strings> = {
   mr: {
     money: (p, m) => (m === "text" ? `₹${p}` : `${p} रुपये`),
-    qty: (q, m) => (m === "text" ? `× ${q}` : `${q} नग`),
-    ready: (l) => `हे सामान तयार आहे: ${l}.`,
+    ready: (l) => `हे पर्याय आहेत: ${l}.`,
     alternative: (a, i) => `${a} नाही, पण पर्याय आहे: ${i}.`,
     alternativeNoName: (i) => `जवळचा पर्याय: ${i}.`,
     okQuestion: "चालेल का?",
-    sizeCheck: (i) => `${i}: साइज आणि किंमत तपासा. चालेल तर ती वस्तू निवडा.`,
+    sizeCheck: (i) => `${i}: साइज तपासून घ्या.`,
     more: (n) => `आणि आणखी ${n} वस्तू`,
-    total: (t) => `एकूण ${t}.`,
     notFoundList: (l) => `या वस्तू मिळाल्या नाहीत: ${l}.`,
     notFoundCount: (k) => `${k} वस्तू मिळाल्या नाहीत.`,
     moreOptions: "खाली आणखी पर्याय आहेत.",
-    checkAndAdd: "यादी तपासा आणि 'Add all to cart' दाबा.",
+    choose: "हवी ती वस्तू तुम्ही निवडा.",
     noneFound: "माफ करा, या वस्तू आत्ता G-Mart मध्ये मिळाल्या नाहीत.",
     clarifyItem: (x) => `तुम्हाला कोणत्या प्रकारचं ${x} हवं? थोडं स्पष्ट सांगा.`,
     clarify: "तुम्हाला नेमकं काय हवं ते थोडं स्पष्ट सांगा.",
@@ -129,18 +124,16 @@ const STRINGS: Record<ReplyLanguage, Strings> = {
   },
   hi: {
     money: (p, m) => (m === "text" ? `₹${p}` : `${p} रुपये`),
-    qty: (q, m) => (m === "text" ? `× ${q}` : `${q} पीस`),
-    ready: (l) => `ये सामान तैयार है: ${l}।`,
+    ready: (l) => `ये विकल्प हैं: ${l}।`,
     alternative: (a, i) => `${a} नहीं है, पर विकल्प है: ${i}।`,
     alternativeNoName: (i) => `मिलता-जुलता विकल्प: ${i}।`,
     okQuestion: "चलेगा?",
-    sizeCheck: (i) => `${i}: साइज़ और कीमत देख लें। चलेगा तो इसे चुनें।`,
+    sizeCheck: (i) => `${i}: साइज़ देख लें।`,
     more: (n) => `और ${n} सामान`,
-    total: (t) => `कुल ${t}।`,
     notFoundList: (l) => `ये नहीं मिले: ${l}।`,
     notFoundCount: (k) => `${k} सामान नहीं मिले।`,
     moreOptions: "नीचे और विकल्प हैं।",
-    checkAndAdd: "लिस्ट देखें और 'Add all to cart' दबाएं।",
+    choose: "जो चाहिए वह आप चुनें।",
     noneFound: "माफ कीजिए, ये सामान अभी G-Mart में नहीं मिले।",
     clarifyItem: (x) => `आपको कौन सा ${x} चाहिए? थोड़ा और बताइए।`,
     clarify: "आपको क्या चाहिए, थोड़ा और बताइए।",
@@ -150,18 +143,16 @@ const STRINGS: Record<ReplyLanguage, Strings> = {
   },
   en: {
     money: (p, m) => (m === "text" ? `₹${p}` : `${p} rupees`),
-    qty: (q, m) => (m === "text" ? `× ${q}` : `quantity ${q}`),
-    ready: (l) => `Ready for you: ${l}.`,
+    ready: (l) => `Here are your options: ${l}.`,
     alternative: (a, i) => `No ${a}, but here is an alternative: ${i}.`,
     alternativeNoName: (i) => `Close alternative: ${i}.`,
     okQuestion: "Is that okay?",
-    sizeCheck: (i) => `${i}: please check the size and price. Select it if it is okay.`,
+    sizeCheck: (i) => `${i}: please check the size.`,
     more: (n) => `and ${n} more ${n === 1 ? "item" : "items"}`,
-    total: (t) => `Total ${t}.`,
     notFoundList: (l) => `Not available: ${l}.`,
     notFoundCount: (k) => `${k} ${k === 1 ? "item" : "items"} could not be found.`,
     moreOptions: "More options are below.",
-    checkAndAdd: "Please check the list and tap 'Add all to cart'.",
+    choose: "Please choose what you want.",
     noneFound: "Sorry, these items are not available at G-Mart right now.",
     clarifyItem: (x) => `Which type of ${x} would you like? Please tell me a little more.`,
     clarify: "Please tell me a little more about what you need.",
@@ -177,17 +168,13 @@ export const GREETING = SHOPKEEPER_GREETING;
 /** Products named in a reply; the rest are counted ("and 3 more"). Cards show every item. */
 export const MAX_NAMED_ITEMS = 6;
 
-/** Rupees for all items (price × quantity), from the final product records. */
-export function outcomeTotal(items: OutcomeItem[]): number {
-  return Math.round(items.reduce((sum, i) => sum + i.price * i.quantity, 0) * 100) / 100;
-}
-
+/** Replies only present options: no quantities or totals, since the customer has chosen nothing yet. */
 export function renderReply(o: Outcome, mode: RenderMode = "text"): string {
   const s = STRINGS[o.language] || STRINGS.mr;
   if (o.kind === "blocked") return s.blocked;
   if (o.kind === "retry") return s.retry;
 
-  const line = (i: OutcomeItem) => `${i.name} (${s.money(formatPrice(i.price), mode)} ${s.qty(i.quantity, mode)})`;
+  const line = (i: OutcomeItem) => `${i.name} (${s.money(formatPrice(i.price), mode)})`;
   const parts: string[] = [];
   const ready = o.items.filter((i) => !i.sizeCheck);
   const unsure = o.items.filter((i) => i.sizeCheck);
@@ -206,7 +193,6 @@ export function renderReply(o: Outcome, mode: RenderMode = "text"): string {
   for (const a of shownAlts) parts.push(a.alternativeFor ? s.alternative(a.alternativeFor, line(a)) : s.alternativeNoName(line(a)));
   if (alts.length > shownAlts.length) parts.push(s.more(alts.length - shownAlts.length) + ".");
   if (alts.length) parts.push(s.okQuestion);
-  if (ready.length > 1) parts.push(s.total(s.money(formatPrice(outcomeTotal(ready)), mode)));
   for (const u of unsure.slice(0, MAX_NAMED_ITEMS)) parts.push(s.sizeCheck(line(u)));
 
   const anyMissing = o.notFoundNames.length > 0 || o.notFoundOther > 0;
@@ -217,7 +203,7 @@ export function renderReply(o: Outcome, mode: RenderMode = "text"): string {
   // With other types on show below, a general "tell me more" question adds nothing.
   if (o.kind === "clarify" && !(o.moreOptions && !o.clarifyItem)) parts.push(o.clarifyItem ? s.clarifyItem(o.clarifyItem) : s.clarify);
   if (o.kind === "off_topic" && !o.items.length) parts.push(s.offTopic);
-  if (ready.length) parts.push(s.checkAndAdd);
+  if (o.items.length) parts.push(s.choose);
   if (!parts.length) parts.push(s.clarify);
   return parts.join(" ");
 }

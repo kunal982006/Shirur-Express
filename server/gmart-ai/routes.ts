@@ -3,7 +3,7 @@
 //   POST /api/gmart-ai/transcribe     WAV audio to text (Google Speech-to-Text)
 //   POST /api/gmart-ai/chat           conversation (+ list photo) to products and a reply
 //   POST /api/gmart-ai/speak          a server-written reply (sealed token) as MP3 (Google TTS)
-//   POST /api/gmart-ai/validate-cart  fresh check of products just before "Add all to cart"
+//   POST /api/gmart-ai/validate-cart  fresh check of products just before "Add to cart"
 //
 // The JSON body limit (8 MB) and the rate limit for /api/gmart-ai/ are set in server/index.ts,
 // before the app-wide JSON parser. Nothing a customer sends (audio, photo, conversation) is

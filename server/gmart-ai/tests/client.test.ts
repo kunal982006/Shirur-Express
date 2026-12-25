@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MicRecorder, encodeWav, bytesToBase64, downsample, type RecorderDeps, type RecorderState } from "../../../client/src/components/gmart-ai/useRecorder";
-import { confirmPick, readyPicks, undecidedPicks, mergePicks, changeQuantity, removePick, picksTotal, historyForServer, cartLinesFrom, cartHasOtherShop, changedPrices } from "../../../client/src/components/gmart-ai/logic";
+import { addPick, changeQuantity, picksTotal, historyForServer, cartLinesFrom, cartHasOtherShop, changedPrices } from "../../../client/src/components/gmart-ai/logic";
 import { checkWav } from "../limits";
 import type { GroceryProduct } from "@shared/schema";
 
@@ -279,14 +279,15 @@ test("downsample and base64 helpers", () => {
 const P = (id: string, price: string, providerId = "gmart"): GroceryProduct =>
   ({ id, name: `N ${id}`, price, mrp: price, providerId, imageUrl: null, inStock: true } as unknown as GroceryProduct);
 
-test("basket: merge, quantity bounds, remove, total", () => {
-  let picks = mergePicks({}, [{ product: P("a", "48"), quantity: 1, alternativeFor: null }, { product: P("b", "14"), quantity: 2, alternativeFor: null }]);
-  picks = mergePicks(picks, [{ product: P("a", "48"), quantity: 3, alternativeFor: null }]);
-  assert.equal(picks.a.quantity, 3);
+test("basket: ADD selects one, plus and minus change it, minus at 1 removes it", () => {
+  let picks = addPick(addPick({}, P("a", "48")), P("b", "14"));
+  assert.equal(picks.a.quantity, 1);
+  picks = changeQuantity(changeQuantity(picks, "a", 1), "a", 1);
+  assert.equal(addPick(picks, P("a", "48")).a.quantity, 3, "a second ADD does not reset the quantity");
   assert.equal(changeQuantity(picks, "a", 100).a.quantity, 20);
-  assert.equal(changeQuantity(picks, "a", -100).a.quantity, 1);
-  assert.equal(picksTotal(picks), 48 * 3 + 14 * 2);
-  assert.deepEqual(Object.keys(removePick(picks, "a")), ["b"]);
+  assert.equal(picksTotal(picks), 48 * 3 + 14);
+  assert.deepEqual(Object.keys(changeQuantity(picks, "b", -1)), ["a"]);
+  assert.equal(changeQuantity(picks, "zz", 1), picks);
 });
 
 test("history sent to the server: last 10 non-empty turns, 1,000 characters each", () => {
@@ -308,20 +309,8 @@ test("cart lines come only from the validation: its provider, prices and quantit
     removed: ["c"],
   });
   assert.deepEqual(lines.map((l) => [l.id, l.price, l.quantity, l.providerId]), [["a", 52, 2, "gmart"], ["b", 14, 20, "gmart"]]);
-  const picks = mergePicks({}, [{ product: P("a", "48"), quantity: 2, alternativeFor: null }, { product: P("b", "14"), quantity: 1, alternativeFor: null }]);
+  const picks = addPick(addPick({}, P("a", "48")), P("b", "14"));
   assert.deepEqual(changedPrices(picks, lines), ["a"]);
   assert.equal(cartHasOtherShop([{ providerId: "restaurant-1" }], "gmart"), true);
   assert.equal(cartHasOtherShop([{ providerId: "gmart" }, {}], "gmart"), false);
-});
-
-test("a product with an unconfirmed size stays out of the total and cart until selected", () => {
-  let picks = mergePicks({}, [
-    { product: P("a", "70"), quantity: 1, alternativeFor: null, sizeCheck: false },
-    { product: P("tin", "3275"), quantity: 1, alternativeFor: null, sizeCheck: true },
-  ]);
-  assert.equal(picksTotal(picks), 70);
-  assert.deepEqual(readyPicks(picks).map((p) => p.product.id), ["a"]);
-  assert.deepEqual(Object.keys(undecidedPicks(picks)), ["tin"]);
-  picks = confirmPick(picks, "tin");
-  assert.equal(picksTotal(picks), 3345);
 });

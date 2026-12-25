@@ -153,7 +153,7 @@ test("chat: DB products and prices; reply and spoken text agree; no speech text 
   assert.equal(r.status, 200);
   assert.equal(r.json.providerId, GMART);
   assert.deepEqual(r.json.items.map((i: any) => [i.product.id, i.product.price, i.quantity]), [["p-sugar", "48", 1], ["p-maggi", "14", 2]]);
-  assert.match(r.json.reply, /Madhur Sugar 1kg \(₹48 × 1\), Maggi Noodles 70g \(₹14 × 2\)\. एकूण ₹76\./);
+  assert.match(r.json.reply, /Madhur Sugar 1kg \(₹48\), Maggi Noodles 70g \(₹14\)\./);
   assert.equal(r.json.speech, undefined);
   assert.equal(typeof r.json.speechToken, "string");
   assert.ok(!r.json.speechToken.includes("Sugar"));
@@ -165,7 +165,7 @@ test("chat: DB products and prices; reply and spoken text agree; no speech text 
   const shown = Array.from((r.json.reply as string).matchAll(/₹(\d+)/g)).map((m) => m[1]);
   const spoken = Array.from(ttsTexts[0].matchAll(/(\d+) रुपये/g)).map((m) => m[1]);
   assert.deepEqual(spoken, shown);
-  assert.deepEqual(shown, ["48", "14", "76"]);
+  assert.deepEqual(shown, ["48", "14"]);
   noSentinel();
 });
 

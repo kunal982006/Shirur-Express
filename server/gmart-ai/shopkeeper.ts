@@ -15,6 +15,7 @@
 import type { GroceryProduct } from "@shared/schema";
 import { SYSTEM_PROMPT } from "./prompt";
 import { upstreamCode } from "./google-speech";
+import { matchOils } from "./cooking-oil";
 import { clampQuantity } from "./limits";
 import { costlyGuess, productSize, sizeUnclear } from "./size";
 import {
@@ -27,6 +28,8 @@ export type Part = Record<string, any>;
 export type Content = { role: "user" | "model"; parts: Part[] };
 
 export type ShopkeeperItem = { product: GroceryProduct; quantity: number; alternativeFor: string | null; sizeCheck: boolean };
+/** Options for one requested item; title is the customer's own word for it, when known. */
+export type OptionGroup = { title: string | null; products: GroceryProduct[] };
 export type ShopkeeperResult = {
   /** Display text, from templates and final records only. */
   reply: string;
@@ -35,14 +38,15 @@ export type ShopkeeperResult = {
   language: ReplyLanguage;
   kind: OutcomeKind;
   items: ShopkeeperItem[];
-  /** Other products our search found for the same requests, for the customer to pick from. */
-  suggestions: GroceryProduct[];
+  /** Everything to choose from, one group per requested item, best match first. */
+  groups: OptionGroup[];
   notFound: string[];
 };
 
 export const MAX_ROUNDS = 6;
 const SEARCH_RESULTS = 12;
-const MAX_SUGGESTIONS = 12;
+const MAX_GROUP = 30; // options shown for one item
+const MAX_OPTIONS = 150; // options shown in one reply
 
 export const geminiKey = () => process.env.GEMINI_API_KEY || process.env.GOOGLE_CLOUD_API_KEY || "";
 export const geminiModel = () => process.env.GMART_AI_MODEL || "gemini-3.5-flash-lite";
@@ -171,7 +175,7 @@ export function customerTexts(history: Content[]): string[] {
 
 function fixedReply(kind: "blocked" | "retry", language: ReplyLanguage): ShopkeeperResult {
   const o: Outcome = { kind, language, items: [], notFoundNames: [], notFoundOther: 0, clarifyItem: "" };
-  return { reply: renderReply(o, "text"), speech: renderReply(o, "speech"), language, kind, items: [], suggestions: [], notFound: [] };
+  return { reply: renderReply(o, "text"), speech: renderReply(o, "speech"), language, kind, items: [], groups: [], notFound: [] };
 }
 
 export async function runShopkeeper(providerId: string, history: Content[], deps: ShopkeeperDeps): Promise<ShopkeeperResult> {
@@ -185,12 +189,12 @@ export async function runShopkeeper(providerId: string, history: Content[], deps
   const logUsage = (rounds: number) =>
     console.log(`[gmart-ai] chat rounds=${rounds} promptTokens=${promptTokens} outputTokens=${outputTokens}`);
 
-  const searches: GroceryProduct[][] = []; // full result lists, for the suggestions
+  const searches: GroceryProduct[][] = []; // full result lists, for the options
   const find = async (q: string) => {
     const query = q.trim().slice(0, 200);
     if (!query) return [];
     const all = (await deps.search(providerId, query)).filter((p) => p.inStock === true && p.providerId === providerId);
-    if (all.length) searches.push(all.slice(0, 24));
+    if (all.length) searches.push(all.slice(0, MAX_GROUP));
     return all.slice(0, SEARCH_RESULTS);
   };
 
@@ -314,24 +318,52 @@ async function reviewProposal(
   return { error: "Check these points, then call propose_cart again with the full list.", problems, products: more.map(forModel) };
 }
 
+type IdGroup = { title: string | null; ids: string[] };
+
 /**
- * Other products to show under the answer: for each chosen product, the rest of the searches
- * that found it, taken in turns so every requested item gets some. When the reply asks which
- * type the customer wants, the types found for that item are shown too.
+ * What to show for each requested item: the chosen product, then the rest of the searches that
+ * found it. Products chosen for the same words share a group. When the reply asks which type
+ * the customer wants, the searches no chosen product came from are shown too.
  */
-export function suggestionIds(chosen: string[], searches: GroceryProduct[][], kind: OutcomeKind): string[] {
+export function optionGroups(
+  chosen: { id: string; askedFor: string; title: string | null }[],
+  searches: GroceryProduct[][],
+  kind: OutcomeKind,
+  clarifyTitle: string | null,
+): IdGroup[] {
   if (kind === "off_topic") return [];
-  const lists = chosen.map((id) => searches.filter((list) => list.some((p) => p.id === id)).flat());
-  // Items the customer still has to choose a type for: searches no chosen product came from.
-  if (kind === "clarify") lists.push(...searches.filter((list) => !list.some((p) => chosen.includes(p.id))));
-  const out: string[] = [];
-  const longest = Math.max(0, ...lists.map((l) => l.length));
-  for (let k = 0; k < longest; k++) {
-    for (const list of lists) {
-      const id = list[k]?.id;
-      if (id && !chosen.includes(id) && !out.includes(id)) out.push(id);
-      if (out.length >= MAX_SUGGESTIONS) return out;
+  const groups: (IdGroup & { key: string; own: string[] })[] = [];
+  for (const c of chosen) {
+    const key = c.askedFor.trim().toLowerCase() || c.id;
+    const same = groups.find((g) => g.key === key);
+    if (same) same.own.push(c.id);
+    else groups.push({ key, title: c.title, own: [c.id], ids: [] });
+  }
+  const used = new Set(chosen.map((c) => c.id));
+  let room = Math.max(0, MAX_OPTIONS - used.size);
+  const fill = (ids: string[], lists: GroceryProduct[][]) => {
+    for (const p of lists.flat()) {
+      if (ids.length >= MAX_GROUP || room <= 0) break;
+      if (used.has(p.id)) continue;
+      used.add(p.id);
+      ids.push(p.id);
+      room -= 1;
     }
+    return ids;
+  };
+  // A search belongs to the item whose chosen product ranks highest in it.
+  const ownerOf = (list: GroceryProduct[]) => {
+    const top = list.find((p) => chosen.some((c) => c.id === p.id));
+    return top && groups.find((g) => g.own.includes(top.id));
+  };
+  const out: IdGroup[] = groups.map((g) => ({
+    title: g.title,
+    ids: fill([...g.own], searches.filter((list) => ownerOf(list) === g)),
+  }));
+  if (kind === "clarify") {
+    const rest = searches.filter((list) => !list.some((p) => chosen.some((c) => c.id === p.id)));
+    const ids = fill([], rest);
+    if (ids.length) out.push({ title: clarifyTitle, ids });
   }
   return out;
 }
@@ -356,22 +388,29 @@ export async function buildResult(
     const id = String(i?.product_id ?? "");
     if (!seen.has(id)) continue; // invented id
     const prev = wanted.get(id);
-    const rawAlt = typeof i.alternative_for === "string" ? i.alternative_for.trim() : "";
+    let rawAlt = typeof i.alternative_for === "string" ? i.alternative_for.trim() : "";
+    // Sunflower oil is not an "alternative" for "tel": it is what they asked for.
+    const found = seen.get(id)!;
+    if (rawAlt && (namesProduct(rawAlt, found.name) || matchOils([found], rawAlt).length)) rawAlt = "";
     const alternativeFor = rawAlt ? allowlistCustomerWords(rawAlt, words) ?? "" : prev?.alternativeFor ?? null;
     wanted.set(id, { quantity: clampQuantity((prev?.quantity || 0) + clampQuantity(i.quantity)), alternativeFor, size: i.requested_size || prev?.size, askedFor: String(i.asked_for ?? "") });
   }
 
-  // Suggestions get the same fresh stock and price check as the chosen products.
-  const chosen = Array.from(wanted.keys());
-  const extra = suggestionIds(chosen, searches, kind);
-  const ids = [...chosen, ...extra];
+  const clarifyWords = kind === "clarify" ? allowlistCustomerWords(args.clarify_item, words) : null;
+  const chosen = Array.from(wanted.entries()).map(([id, w]) => ({ id, askedFor: w.askedFor, title: allowlistCustomerWords(w.askedFor, words) }));
+  const idGroups = optionGroups(chosen, searches, kind, clarifyWords);
+  // Every option gets the same fresh stock and price check.
+  const ids = Array.from(new Set([...chosen.map((c) => c.id), ...idGroups.flatMap((g) => g.ids)]));
   const fresh = ids.length ? await loadProducts(ids) : new Map<string, GroceryProduct>();
-  const suggestions = extra.map((id) => fresh.get(id)).filter((p): p is GroceryProduct => Boolean(p));
+  const groups: OptionGroup[] = idGroups
+    .map((g) => ({ title: g.title, products: g.ids.map((id) => fresh.get(id)).filter((p): p is GroceryProduct => Boolean(p)) }))
+    .filter((g) => g.products.length > 0);
+  const optionCount = groups.reduce((n, g) => n + g.products.length, 0);
   const items: ShopkeeperItem[] = [];
   let gone = 0;
   wanted.forEach((w, id) => {
     const product = fresh.get(id);
-    if (product) items.push({ product, quantity: w.quantity, alternativeFor: w.alternativeFor, sizeCheck: sizeUnclear(w.size, product, w.quantity) || costlyGuess(w.size, product) });
+    if (product) items.push({ product, quantity: w.quantity, alternativeFor: w.alternativeFor, sizeCheck: sizeUnclear(w.size, product, w.quantity) });
     else gone += 1; // sold out or moved since the search
   });
 
@@ -391,25 +430,24 @@ export async function buildResult(
     if (ok && !notFoundNames.includes(ok)) notFoundNames.push(ok);
     else if (!ok && typeof n === "string" && n.trim()) notFoundOther += 1;
   }
-  let clarifyItem = kind === "clarify" ? allowlistCustomerWords(args.clarify_item, words) ?? "" : "";
+  let clarifyItem = clarifyWords ?? "";
   // Already offered, with other types to pick from below: no need to ask which type.
-  if (clarifyItem && suggestions.length && offered(clarifyItem)) clarifyItem = "";
+  if (clarifyItem && optionCount > items.length && offered(clarifyItem)) clarifyItem = "";
 
   const outcomeItems: OutcomeItem[] = items.map((i) => ({
     name: i.product.name,
     price: Number(i.product.price),
-    quantity: i.quantity,
     alternativeFor: i.alternativeFor,
     sizeCheck: i.sizeCheck,
   }));
-  const outcome: Outcome = { kind, language, items: outcomeItems, notFoundNames, notFoundOther, clarifyItem, moreOptions: suggestions.length > 0 };
+  const outcome: Outcome = { kind, language, items: outcomeItems, notFoundNames, notFoundOther, clarifyItem, moreOptions: optionCount > items.length };
   return {
     reply: renderReply(outcome, "text"),
     speech: renderReply(outcome, "speech"),
     language,
     kind,
     items,
-    suggestions,
+    groups,
     notFound: notFoundNames,
   };
 }

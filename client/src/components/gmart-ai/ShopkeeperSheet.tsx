@@ -1,8 +1,8 @@
 // G-Mart AI shopkeeper: a bottom sheet where customers speak, type or photograph their list.
 //
 // Every reply text comes from the server (templates with database names and prices). Cards
-// show server products. "Add all to cart" first re-checks every product with /validate-cart
-// and adds only what that returns, at its prices. The conversation lives in this component's
+// show server products as options; only what the customer taps ADD on is selected. "Add to
+// cart" re-checks those with /validate-cart and adds only what that returns, at its prices. The conversation lives in this component's
 // state only; nothing is stored.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
@@ -14,16 +14,16 @@ import {
 import { ToastAction } from "@/components/ui/toast";
 import { useToast } from "@/hooks/use-toast";
 import { useCartStore } from "@/hooks/use-cart-store";
-import { Camera, Loader2, Mic, Minus, Package, Plus, RotateCcw, Send, Square, Volume2, X } from "lucide-react";
+import { Camera, Loader2, Mic, Minus, Package, Plus, RotateCcw, Send, Square, Volume2 } from "lucide-react";
 import type { GroceryProduct } from "@shared/schema";
 import { SHOPKEEPER_GREETING, SHOPKEEPER_LIMITS, type ShopkeeperLanguage } from "@shared/gmart-ai";
 import {
   fetchSpeech, sendChat, transcribeAudio, validateCart, ShopkeeperApiError,
-  type ChatTurn, type ShopkeeperStatus,
+  type ChatTurn, type OptionGroup, type ShopkeeperStatus,
 } from "./api";
 import { canRecord, useRecorder } from "./useRecorder";
 import {
-  cartHasOtherShop, cartLinesFrom, changeQuantity, changedPrices, confirmPick, historyForServer, mergePicks, picksTotal, readyPicks, removePick, undecidedPicks,
+  addPick, cartHasOtherShop, cartLinesFrom, changeQuantity, changedPrices, historyForServer, picksTotal,
   type CartLine, type Picks,
 } from "./logic";
 
@@ -31,9 +31,8 @@ type Message = {
   id: number;
   role: "user" | "assistant";
   text: string;
-  /** Product ids proposed in this reply (cards read from the basket). */
-  itemIds?: string[];
-  suggestions?: GroceryProduct[];
+  /** Products to choose from, one group per requested item. */
+  groups?: OptionGroup[];
   notFound?: string[];
   speech?: { speechToken: string } | { greeting: ShopkeeperLanguage } | null;
   photo?: string; // object URL for the customer's own thumbnail
@@ -45,6 +44,61 @@ const ACCEPTED_IMAGES = ["image/jpeg", "image/png", "image/webp"];
 const MIC_HELP =
   "Ithe mic chalat nahi. App update kara, kiwa keyboard var chya 🎤 ne bola. / The mic is not available here. Update the app, or tap the 🎤 on your keyboard and speak.";
 const rupees = (n: number) => `₹${Number.isInteger(n) ? n : n.toFixed(2)}`;
+
+const FIRST_OPTIONS = 6;
+
+/** The options for one requested item. Nothing is selected until the customer taps ADD. */
+function OptionGrid({
+  group, collapsed, picks, onAdd, onChange,
+}: {
+  group: OptionGroup;
+  collapsed: boolean;
+  picks: Picks;
+  onAdd: (p: GroceryProduct) => void;
+  onChange: (id: string, delta: number) => void;
+}) {
+  const [all, setAll] = useState(!collapsed);
+  const shown = all ? group.products : group.products.slice(0, FIRST_OPTIONS);
+  return (
+    <div className="w-full" data-testid="gmart-ai-options">
+      <p className="px-1 pb-1.5 text-[13px] font-bold text-gray-700">
+        {group.title ? `${group.title} · ` : ""}{group.products.length} पर्याय / options
+      </p>
+      <div className="grid grid-cols-3 gap-2">
+        {shown.map((p) => {
+          const quantity = picks[p.id]?.quantity || 0;
+          return (
+            <div key={p.id} className={`flex min-w-0 flex-col rounded-2xl border bg-white p-2 shadow-sm ${quantity ? "border-[#0C831F]" : ""}`} data-testid="gmart-ai-option">
+              {p.imageUrl ? (
+                <img src={p.imageUrl} alt="" className="h-16 w-full object-contain" loading="lazy" />
+              ) : (
+                <span className="h-16 w-full rounded-xl bg-gray-100 flex items-center justify-center"><Package className="h-6 w-6 text-gray-400" /></span>
+              )}
+              <p className="mt-1.5 flex-1 break-words text-[12px] font-semibold leading-tight text-gray-900 line-clamp-3">{p.name}</p>
+              <p className="mt-0.5 text-[13px] font-bold text-gray-900">{rupees(Number(p.price))}</p>
+              {quantity ? (
+                <div className="mt-1.5 flex h-8 items-center justify-between rounded-lg bg-[#0C831F] text-white">
+                  <button aria-label={`Less ${p.name}`} className="flex h-8 w-8 items-center justify-center" onClick={() => onChange(p.id, -1)}><Minus className="h-3.5 w-3.5" /></button>
+                  <span className="text-sm font-bold">{quantity}</span>
+                  <button aria-label={`More ${p.name}`} className="flex h-8 w-8 items-center justify-center" onClick={() => onChange(p.id, 1)}><Plus className="h-3.5 w-3.5" /></button>
+                </div>
+              ) : (
+                <button aria-label={`Add ${p.name}`} onClick={() => onAdd(p)} className="mt-1.5 h-8 rounded-lg border border-[#0C831F] bg-green-50 text-[12px] font-bold text-[#0C831F]">
+                  ADD
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {!all && group.products.length > FIRST_OPTIONS && (
+        <button onClick={() => setAll(true)} className="mt-2 w-full rounded-xl border bg-white py-2 text-[13px] font-bold text-[#0C831F]">
+          सगळे {group.products.length} पहा / See all
+        </button>
+      )}
+    </div>
+  );
+}
 
 /** Resizes a photo to at most 1600 px on its long side, as JPEG quality 0.8. */
 async function preparePhoto(file: File): Promise<{ base64: string; mime: string; preview: string }> {
@@ -119,7 +173,13 @@ export default function ShopkeeperSheet({
   useEffect(() => () => stopAudio(), [stopAudio]);
 
   useEffect(() => {
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
+    const list = listRef.current;
+    if (!list) return;
+    // A reply with options is shown from its start; otherwise go to the end.
+    const last = messages[messages.length - 1];
+    const el = last?.groups?.length ? list.querySelector<HTMLElement>(`[data-message="${last.id}"]`) : null;
+    const top = el ? list.scrollTop + el.getBoundingClientRect().top - list.getBoundingClientRect().top - 8 : list.scrollHeight;
+    list.scrollTo({ top, behavior: "smooth" });
   }, [messages, busy]);
 
   const push = (m: Omit<Message, "id">) => setMessages((ms) => [...ms, { ...m, id: nextId.current++ }]);
@@ -141,12 +201,10 @@ export default function ShopkeeperSheet({
       try {
         const r = await sendChat(history, photo ? { base64: photo.base64, mime: photo.mime } : undefined);
         if (mySession !== session.current) return;
-        setPicks((p) => mergePicks(p, r.items));
         push({
           role: "assistant",
           text: r.reply,
-          itemIds: r.items.map((i) => i.product.id),
-          suggestions: r.suggestions,
+          groups: r.groups,
           notFound: r.notFound,
           speech: r.speechToken ? { speechToken: r.speechToken } : null,
         });
@@ -229,7 +287,7 @@ export default function ShopkeeperSheet({
       addItem({ id: l.id, name: l.name, price: l.price, imageUrl: l.imageUrl, providerId: l.providerId, itemType: "grocery" });
       if (l.quantity > 1) updateQuantity(l.id, l.quantity - 1);
     }
-    setPicks(undecidedPicks); // products still waiting for a size check stay in the list
+    setPicks({});
     onOpenChange(false);
     toast({
       title: `🛒 ${lines.reduce((n, l) => n + l.quantity, 0)} items cart madhe takle`,
@@ -242,9 +300,9 @@ export default function ShopkeeperSheet({
     });
   };
 
-  // "Add all to cart": validate on the server first, then add exactly what it returns.
+  // "Add to cart" (the customer's own tap): validate on the server first, then add exactly what it returns.
   const addAll = async () => {
-    const asked = readyPicks(picks).map((p) => ({ id: p.product.id, quantity: p.quantity }));
+    const asked = Object.values(picks).map((p) => ({ id: p.product.id, quantity: p.quantity }));
     if (!asked.length || busy) return;
     setBusy("adding");
     try {
@@ -254,7 +312,7 @@ export default function ShopkeeperSheet({
       const priceChanged = changedPrices(picks, lines).length;
       if (!lines.length) {
         toast({ title: "Hya vastu ata uplabdh nahit / These items are no longer available", variant: "destructive" });
-        setPicks(undecidedPicks);
+        setPicks({});
         return;
       }
       if (cartHasOtherShop(cart, validated.providerId) || removed > 0 || priceChanged > 0) {
@@ -269,15 +327,7 @@ export default function ShopkeeperSheet({
     }
   };
 
-  // A tapped suggestion joins this reply's cards (and the basket) like a proposed product.
-  const addSuggestion = (messageId: number, product: GroceryProduct) => {
-    setPicks((ps) => mergePicks(ps, [{ product, quantity: 1, alternativeFor: null }]));
-    setMessages((ms) =>
-      ms.map((m) => (m.id === messageId ? { ...m, itemIds: [...(m.itemIds || []).filter((id) => id !== product.id), product.id] } : m)),
-    );
-  };
-
-  const pickList = readyPicks(picks);
+  const pickList = Object.values(picks);
   const total = picksTotal(picks);
   const otherShop = confirmLines ? cartHasOtherShop(cart, confirmLines.lines[0]?.providerId || "") : false;
 
@@ -300,8 +350,8 @@ export default function ShopkeeperSheet({
 
           <div ref={listRef} className="flex-1 overflow-y-auto px-3 py-3 space-y-3 bg-[#FAFAF7]" data-testid="gmart-ai-messages">
             {messages.map((m) => (
-              <div key={m.id} className={m.role === "user" ? "flex justify-end" : "flex justify-start"}>
-                <div className={`max-w-[88%] ${m.role === "user" ? "items-end" : "items-start"} flex flex-col gap-2`}>
+              <div key={m.id} data-message={m.id} className={m.role === "user" ? "flex justify-end" : "flex justify-start"}>
+                <div className={`${m.groups?.length ? "w-full" : "max-w-[88%]"} ${m.role === "user" ? "items-end" : "items-start"} flex flex-col gap-2`}>
                   {m.photo && <img src={m.photo} alt="Your list" className="w-32 rounded-xl border object-cover" />}
                   <div
                     className={
@@ -329,72 +379,16 @@ export default function ShopkeeperSheet({
                       <RotateCcw className="h-3.5 w-3.5" /> Punha prayatna / Try again
                     </button>
                   )}
-                  {m.itemIds?.filter((id) => picks[id]).map((id) => {
-                    const p = picks[id];
-                    return (
-                      <div key={id} className="w-full flex items-center gap-3 rounded-2xl bg-white border p-2.5 shadow-sm" data-testid="gmart-ai-card">
-                        {p.product.imageUrl ? (
-                          <img src={p.product.imageUrl} alt="" className="h-14 w-14 rounded-xl object-contain bg-gray-50 flex-shrink-0" loading="lazy" />
-                        ) : (
-                          <span className="h-14 w-14 rounded-xl bg-gray-100 flex items-center justify-center flex-shrink-0"><Package className="h-6 w-6 text-gray-400" /></span>
-                        )}
-                        <div className="min-w-0 flex-1">
-                          {p.alternativeFor !== null && (
-                            <span className="inline-block mb-0.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
-                              Paryay / Alternative{p.alternativeFor ? ` · ${p.alternativeFor}` : ""}
-                            </span>
-                          )}
-                          <p className="text-[13.5px] font-semibold text-gray-900 leading-tight line-clamp-2">{p.product.name}</p>
-                          {p.product.weight && <p className="text-[11px] text-gray-500">{p.product.weight}</p>}
-                          <p className="text-[14px] font-bold text-gray-900 mt-0.5">{rupees(Number(p.product.price))}</p>
-                          {p.needsCheck && (
-                            <button
-                              onClick={() => setPicks((ps) => confirmPick(ps, id))}
-                              className="mt-1.5 rounded-lg border border-amber-400 bg-amber-50 px-2.5 py-1.5 text-[12px] font-bold text-amber-900"
-                              data-testid="gmart-ai-confirm-size"
-                            >
-                              Size, kimat tapasa · Nivda / OK, select
-                            </button>
-                          )}
-                        </div>
-                        <div className="flex flex-col items-end gap-1.5">
-                          <button aria-label="Remove" onClick={() => setPicks((ps) => removePick(ps, id))} className="h-7 w-7 rounded-full text-gray-400 hover:bg-gray-100 flex items-center justify-center">
-                            <X className="h-4 w-4" />
-                          </button>
-                          <div className="flex items-center rounded-lg bg-[#0C831F] text-white">
-                            <button aria-label="Less" className="h-8 w-8 flex items-center justify-center" onClick={() => setPicks((ps) => changeQuantity(ps, id, -1))}><Minus className="h-3.5 w-3.5" /></button>
-                            <span className="w-6 text-center text-sm font-bold">{p.quantity}</span>
-                            <button aria-label="More" className="h-8 w-8 flex items-center justify-center" onClick={() => setPicks((ps) => changeQuantity(ps, id, 1))}><Plus className="h-3.5 w-3.5" /></button>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                  {m.suggestions && m.suggestions.some((p) => !picks[p.id]) && (
-                    <div className="w-full min-w-0" data-testid="gmart-ai-suggestions">
-                      <p className="px-1 pb-1.5 text-[13px] font-bold text-gray-700">आणखी पर्याय / More options</p>
-                      <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
-                        {m.suggestions.filter((p) => !picks[p.id]).map((p) => (
-                          <div key={p.id} className="w-[116px] flex-shrink-0 flex flex-col rounded-2xl border bg-white p-2 shadow-sm">
-                            {p.imageUrl ? (
-                              <img src={p.imageUrl} alt="" className="h-16 w-full object-contain" loading="lazy" />
-                            ) : (
-                              <span className="h-16 w-full rounded-xl bg-gray-100 flex items-center justify-center"><Package className="h-6 w-6 text-gray-400" /></span>
-                            )}
-                            <p className="mt-1.5 text-[12px] font-semibold leading-tight text-gray-900 line-clamp-2 min-h-[30px]">{p.name}</p>
-                            <p className="mt-0.5 text-[13px] font-bold text-gray-900">{rupees(Number(p.price))}</p>
-                            <button
-                              aria-label={`Add ${p.name}`}
-                              onClick={() => addSuggestion(m.id, p)}
-                              className="mt-1.5 rounded-lg border border-[#0C831F] bg-green-50 py-1.5 text-[12px] font-bold text-[#0C831F]"
-                            >
-                              ADD
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
+                  {m.groups?.map((g, i) => (
+                    <OptionGrid
+                      key={i}
+                      group={g}
+                      collapsed={m.groups!.length > 1}
+                      picks={picks}
+                      onAdd={(p) => setPicks((ps) => addPick(ps, p))}
+                      onChange={(id, delta) => setPicks((ps) => changeQuantity(ps, id, delta))}
+                    />
+                  ))}
                   {m.notFound && m.notFound.length > 0 && (
                     <div className="flex flex-wrap gap-1.5">
                       {m.notFound.map((n) => (
@@ -442,7 +436,7 @@ export default function ShopkeeperSheet({
                 <span>{rupees(total)}</span>
                 <span className="flex items-center gap-2">
                   {busy === "adding" && <Loader2 className="h-4 w-4 animate-spin" />}
-                  Add all to cart ({pickList.length})
+                  Add to cart ({pickList.length})
                 </span>
               </button>
             </div>

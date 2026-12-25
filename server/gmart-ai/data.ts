@@ -5,11 +5,14 @@ import { db } from "../db";
 import { groceryProducts, serviceCategories, serviceProviders, type GroceryProduct } from "@shared/schema";
 import { browseGroceryTile, searchGroceryProducts } from "../grocery-search";
 import { matchOils, sortOils } from "./cooking-oil";
-import { filterValidProducts, pickGmartProvider, MAX_VALIDATE_IDS, type GmartPick } from "./validate";
+import { filterValidProducts, pickGmartProvider, type GmartPick } from "./validate";
+
+/** Enough for every option of a long list; validate-cart limits its own input further. */
+const MAX_LOAD_IDS = 200;
 
 /** Current in-stock rows of this provider for these ids, at customer price. */
 export async function loadValidProducts(providerId: string, ids: string[]): Promise<Map<string, GroceryProduct>> {
-  const unique = Array.from(new Set(ids.filter((id) => typeof id === "string" && id))).slice(0, MAX_VALIDATE_IDS);
+  const unique = Array.from(new Set(ids.filter((id) => typeof id === "string" && id))).slice(0, MAX_LOAD_IDS);
   if (!unique.length) return new Map();
   const rows = await db
     .select()

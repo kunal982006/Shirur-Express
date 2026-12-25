@@ -22,6 +22,9 @@ const item = (product_id: string, asked_for: string, requested_size = "", quanti
 const propose = (args: any) => ({ name: "propose_cart", args: { kind: "items", language: "en", not_found: [], ...args } });
 const search = (query: string) => ({ name: "search_products", args: { query } });
 
+/** Options shown, per group. */
+const options = (r: { groups: { title: string | null; products: GroceryProduct[] }[] }) => r.groups.map((g) => [g.title, g.products.map((p) => p.id)]);
+
 /** Runs scripted model turns; each turn is a list of function calls. Returns the result and what the model was sent. */
 async function run(text: string, turns: any[][], results: Record<string, GroceryProduct[]>) {
   const sent: Content[][] = [];
@@ -69,12 +72,12 @@ test("oil: the model is asked to look for the right size and then picks it", asy
   assert.match(feedback, /Radhuni/);
 });
 
-test("oil: if no size can be confirmed the customer is asked and it is not in the total", async () => {
+test("oil: if no size can be confirmed the reply says to check it", async () => {
   const tin = propose({ requested: ["oil", "sugar"], items: [item("sugar", "sugar", "1 kg"), item("tin", "oil", "1 litre")] });
   const { result } = await run("1 kg sugar and 1 litre oil", [[search("oil"), search("sugar")], [tin], [tin]], { oil: [TIN], sugar: [SUGAR] });
   assert.equal(result.items.find((i) => i.product.id === "tin")!.sizeCheck, true);
-  assert.match(result.reply, /Fortune Soyabean Oil \(₹3275 × 1\): please check the size and price/);
-  assert.match(result.reply, /Ready for you: Sugar 1kg/);
+  assert.match(result.reply, /Fortune Soyabean Oil \(₹3275\): please check the size/);
+  assert.match(result.reply, /options: Sugar 1kg/);
   assert.ok(!result.reply.includes("3345") && !result.reply.includes("Total"));
 });
 
@@ -130,29 +133,29 @@ test("the review happens once, so a stubborn answer still finishes", async () =>
   assert.deepEqual(result.items.map((i) => i.product.id), ["sugar"]);
 });
 
-test("asking for maggi offers one and lists the other Maggi products", async () => {
+test("asking for maggi lists every Maggi product", async () => {
   const { result } = await run("मॅगी मिळेल का मॅगी", [
     [search("maggi")],
     [propose({ kind: "clarify", clarify_item: "मॅगी", language: "mr", requested: ["मॅगी"], items: [item("maggi", "मॅगी")] })],
   ], { maggi: [MAGGI, CUPPA, CUBES] });
   assert.deepEqual(result.items.map((i) => i.product.id), ["maggi"]);
-  assert.deepEqual(result.suggestions.map((p) => p.id), ["cuppa", "cubes"]);
+  assert.deepEqual(options(result), [["मॅगी", ["maggi", "cuppa", "cubes"]]]);
   assert.match(result.reply, /खाली आणखी पर्याय आहेत/);
   assert.ok(!result.reply.includes("कोणत्या प्रकारचं"));
 });
 
-test("suggestions are shared between items, re-checked in the database, and never repeat a chosen product", async () => {
+test("each item has its own options, re-checked in the database, with no product twice", async () => {
   const soldOut = P("old", "Maggi Old Pack", "10"); // found by search, gone from the database
   const { result } = await run("sugar and maggi", [
     [search("sugar"), search("maggi")],
     [propose({ requested: ["sugar", "maggi"], items: [item("sugar", "sugar"), item("maggi", "maggi")] })],
   ], { sugar: [SUGAR, BISCUIT], maggi: [soldOut, MAGGI, CUPPA, SUGAR] });
-  assert.deepEqual(result.suggestions.map((p) => p.id).sort(), ["cuppa", "jim"]);
+  assert.deepEqual(options(result), [["sugar", ["sugar", "jim"]], ["maggi", ["maggi", "cuppa"]]]);
 });
 
-test("off-topic replies carry no suggestions", async () => {
+test("off-topic replies carry no options", async () => {
   const { result } = await run("cricket", [[search("maggi")], [propose({ kind: "off_topic", requested: [], items: [] })]], { maggi: [MAGGI] });
-  assert.deepEqual(result.suggestions, []);
+  assert.deepEqual(result.groups, []);
 });
 
 test("when the reply asks which oil, the oils are shown to pick from", async () => {
@@ -160,7 +163,7 @@ test("when the reply asks which oil, the oils are shown to pick from", async () 
     [search("sugar"), search("oil")],
     [propose({ kind: "clarify", clarify_item: "oil", requested: ["sugar", "oil"], items: [item("sugar", "sugar")] })],
   ], { sugar: [SUGAR], oil: [TIN, OIL] });
-  assert.deepEqual(result.suggestions.map((p) => p.id), ["tin", "oil1"]);
+  assert.deepEqual(options(result), [["sugar", ["sugar"]], ["oil", ["tin", "oil1"]]]);
   assert.match(result.reply, /Which type of oil/);
 });
 
@@ -181,10 +184,19 @@ test("oils are listed nearest to the asked size, about a litre by default, unkno
   assert.equal(sortOils([TIN, OIL, big], "5 litre oil")[0].id, "big");
 });
 
-test("a costly product is never counted without asking when no size was given", async () => {
+test("a costly first choice is sent back once when no size was given", async () => {
   const tin = propose({ requested: ["oil"], items: [item("tin", "oil")] });
   const { result, feedback } = await run("oil", [[search("oil")], [tin], [tin]], { oil: [TIN, OIL] });
-  assert.equal(result.items[0].sizeCheck, true);
   assert.match(feedback, /costs 3275 rupees/);
-  assert.deepEqual(result.suggestions.map((p) => p.id), ["oil1"]);
+  assert.deepEqual(options(result), [["oil", ["tin", "oil1"]]]);
+});
+
+test("all options are shown, past what the model sees, and cheap oil is not called an alternative", async () => {
+  const many = Array.from({ length: 17 }, (_, i) => P(`m${i}`, `Maggi ${i}`, "10"));
+  ALL.push(...many);
+  const { result } = await run("maggi", [[search("maggi")], [propose({ requested: ["maggi"], items: [item("m3", "maggi", "", 2)] })]], { maggi: many });
+  assert.equal(result.groups[0].products.length, 17);
+  assert.equal(result.groups[0].products[0].id, "m3");
+  const oil = await run("ek litre tel", [[search("tel")], [propose({ requested: ["tel"], items: [item("oil1", "tel", "1 litre", 1, "tel")] })]], { tel: [OIL] });
+  assert.equal(oil.result.items[0].alternativeFor, null);
 });

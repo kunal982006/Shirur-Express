@@ -6,15 +6,14 @@ import type { ShopkeeperLanguage } from "@shared/gmart-ai";
 
 export type ShopkeeperStatus = { enabled: boolean; chat: boolean; voiceIn: boolean; voiceOut: boolean };
 
-export type ShopkeeperItem = { product: GroceryProduct; quantity: number; alternativeFor: string | null; sizeCheck?: boolean };
+export type OptionGroup = { title: string | null; products: GroceryProduct[] };
 
 export type ShopkeeperReply = {
   reply: string;
   language: ShopkeeperLanguage;
   kind: "items" | "clarify" | "off_topic" | "blocked" | "retry";
-  items: ShopkeeperItem[];
-  /** Other matching products; absent from older servers. */
-  suggestions?: GroceryProduct[];
+  /** Options to choose from, one group per requested item. Nothing is chosen for the customer. */
+  groups: OptionGroup[];
   notFound: string[];
   providerId: string;
   /** Sealed by the server; send it back to hear the reply. Null when voice replies are off. */
