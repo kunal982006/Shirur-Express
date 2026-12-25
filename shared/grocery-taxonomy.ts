@@ -15,14 +15,14 @@ export type GroceryTile = {
   image: string;
   subs: GrocerySub[];
 };
-/** tabEn/tabMr/tabImage: short names and photo for the section tabs at the top of the shop. */
+/** tabEn/tabMr/tabImage: short names and group photo for the section tabs at the top of the shop. */
 export type GrocerySection = { slug: string; en: string; mr: string; tabEn: string; tabMr: string; tabImage: string; tint: string };
 
 export const GROCERY_SECTIONS: GrocerySection[] = [
-  { slug: "kitchen", en: "Grocery & Kitchen", mr: "किराणा आणि स्वयंपाकघर", tabEn: "Kirana", tabMr: "किराणा", tabImage: "aashirvaad-atta-f35222.webp", tint: "#FFF4E0" },
-  { slug: "snacks", en: "Snacks & Drinks", mr: "स्नॅक्स आणि पेये", tabEn: "Snacks", tabMr: "खाऊ, पेये", tabImage: "lays-spanish-tomato-tango-potato-chips-78g-62303e.webp", tint: "#FDECEC" },
-  { slug: "beauty", en: "Beauty & Personal Care", mr: "सौंदर्य आणि काळजी", tabEn: "Soap & Care", tabMr: "साबण, शाम्पू", tabImage: "head-shoulders-180ml-b3d375.webp", tint: "#F1ECFB" },
-  { slug: "home", en: "Cleaning & Home", mr: "साफसफाई आणि घर", tabEn: "Cleaning", tabMr: "साफसफाई, घर", tabImage: "surf-excel-easy-wash-1-5kg-4b2b5d.webp", tint: "#E8F5EE" },
+  { slug: "kitchen", en: "Grocery & Kitchen", mr: "किराणा आणि स्वयंपाकघर", tabEn: "Kirana", tabMr: "किराणा", tabImage: "tab-kirana.webp", tint: "#FFF4E0" },
+  { slug: "snacks", en: "Snacks & Drinks", mr: "स्नॅक्स आणि पेये", tabEn: "Snacks", tabMr: "खाऊ, पेये", tabImage: "tab-snacks.webp", tint: "#FDECEC" },
+  { slug: "beauty", en: "Beauty & Personal Care", mr: "सौंदर्य आणि काळजी", tabEn: "Soap & Care", tabMr: "साबण, शाम्पू", tabImage: "tab-care.webp", tint: "#F1ECFB" },
+  { slug: "home", en: "Cleaning & Home", mr: "साफसफाई आणि घर", tabEn: "Cleaning", tabMr: "साफसफाई, घर", tabImage: "tab-cleaning.webp", tint: "#E8F5EE" },
 ];
 
 const s = (slug: string, en: string, mr: string): GrocerySub => ({ slug, en, mr });

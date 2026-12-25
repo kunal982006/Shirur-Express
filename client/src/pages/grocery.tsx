@@ -469,9 +469,9 @@ export default function Grocery() {
                   key={section.slug}
                   onClick={() => goToSection(section.slug)}
                   aria-current={active || undefined}
-                  className={`min-w-0 border-b-[3px] px-1 pt-2 pb-2 text-center ${active ? "border-[#0C831F] text-[#0C831F]" : "border-transparent text-gray-900"}`}
+                  className={`min-w-0 border-b-[3px] px-0.5 pt-2 pb-2 text-center ${active ? "border-[#0C831F] text-[#0C831F]" : "border-transparent text-gray-900"}`}
                 >
-                  <img src={`/grocery/${section.tabImage}`} alt="" className="mx-auto mb-1 h-11 w-11 object-contain" />
+                  <img src={`/grocery/${section.tabImage}`} alt="" className="mx-auto mb-1 h-[58px] w-full max-w-[96px] object-contain" />
                   <span className="block truncate text-[13px] font-bold leading-tight">{section.tabEn}</span>
                   <span className={`block truncate text-[11.5px] font-medium leading-snug ${active ? "" : "text-gray-600"}`}>{section.tabMr}</span>
                 </button>
