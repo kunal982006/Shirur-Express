@@ -32,8 +32,8 @@ export default function ShopkeeperButton({ providerId, closed }: { providerId?: 
           <Mic className="h-5 w-5" />
         </span>
         <span className="min-w-0">
-          <span className="block text-[16px] font-extrabold leading-tight">🎤 Bola, kay hava?</span>
-          <span className="block text-[12px] text-white/85">Tell us what you need · type or snap your list</span>
+          <span className="block text-[16px] font-extrabold leading-tight">Say what you want · बोलून सांगा</span>
+          <span className="block mt-0.5 text-[12.5px] leading-snug text-white/90">Or send a photo of your list · यादीचा फोटो</span>
         </span>
       </button>
       {loaded && (

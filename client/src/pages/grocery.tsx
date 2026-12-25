@@ -291,13 +291,14 @@ export default function Grocery() {
 
   const searchBox = (
     <div className="relative">
-      <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+      <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-6 w-6 text-[#0C831F]" strokeWidth={2.75} />
       <input
         type="text"
         inputMode="search"
         enterKeyHint="search"
-        placeholder={`Search "oil", "maggi" or "तेल"...`}
-        className="w-full rounded-xl bg-white pl-10 pr-10 py-3 text-[15px] text-gray-900 shadow-sm outline-none placeholder:text-gray-400 focus:ring-2 focus:ring-amber-400"
+        aria-label="Search for a product"
+        placeholder="Type item name · वस्तूचं नाव लिहा"
+        className="h-14 w-full rounded-2xl border-[2.5px] border-[#0C831F] bg-white pl-[52px] pr-11 text-[16px] font-medium text-gray-900 shadow-md outline-none placeholder:text-gray-500 focus:ring-4 focus:ring-[#0C831F]/20"
         value={searchQuery}
         onChange={(e) => setSearchQuery(e.target.value)}
       />
@@ -434,8 +435,11 @@ export default function Grocery() {
     <div className="pb-36 bg-white min-h-screen">
       <div className="bg-gradient-to-b from-[#FFE27A] to-[#FFF6D6]">
         <div className="max-w-5xl mx-auto px-4 pt-3 pb-3">
-          <p className="text-xs font-semibold text-[#5a4a00]">G-Mart · Shirur Express</p>
-          <h1 className="text-[22px] font-extrabold text-gray-900 leading-tight">Delivery in 20 minutes</h1>
+          <p className="text-[13px] font-bold text-[#5a4a00]">G-Mart · Delivery in 20 minutes</p>
+          <h1 className="mt-1 leading-tight text-gray-900">
+            <span className="block text-[22px] font-extrabold">What would you like to order?</span>
+            <span className="block text-[15px] font-semibold text-gray-700">तुम्हाला काय हवं आहे?</span>
+          </h1>
           <div className="mt-3">{searchBox}</div>
           <ShopkeeperButton providerId={providerId} closed={isGroceryClosed} />
         </div>
