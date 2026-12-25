@@ -314,14 +314,14 @@ async function reviewProposal(
 
 /**
  * Other products to show under the answer: for each chosen product, the rest of the searches
- * that found it, taken in turns so every requested item gets some. When the customer must
- * choose a type and nothing was chosen yet, all searches are used.
+ * that found it, taken in turns so every requested item gets some. When the reply asks which
+ * type the customer wants, the types found for that item are shown too.
  */
 export function suggestionIds(chosen: string[], searches: GroceryProduct[][], kind: OutcomeKind): string[] {
   if (kind === "off_topic") return [];
-  const lists = chosen.length
-    ? chosen.map((id) => searches.filter((list) => list.some((p) => p.id === id)).flat())
-    : kind === "clarify" ? searches : [];
+  const lists = chosen.map((id) => searches.filter((list) => list.some((p) => p.id === id)).flat());
+  // Items the customer still has to choose a type for: searches no chosen product came from.
+  if (kind === "clarify") lists.push(...searches.filter((list) => !list.some((p) => chosen.includes(p.id))));
   const out: string[] = [];
   const longest = Math.max(0, ...lists.map((l) => l.length));
   for (let k = 0; k < longest; k++) {

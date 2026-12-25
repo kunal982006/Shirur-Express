@@ -153,3 +153,12 @@ test("off-topic replies carry no suggestions", async () => {
   const { result } = await run("cricket", [[search("maggi")], [propose({ kind: "off_topic", requested: [], items: [] })]], { maggi: [MAGGI] });
   assert.deepEqual(result.suggestions, []);
 });
+
+test("when the reply asks which oil, the oils are shown to pick from", async () => {
+  const { result } = await run("sugar and oil", [
+    [search("sugar"), search("oil")],
+    [propose({ kind: "clarify", clarify_item: "oil", requested: ["sugar", "oil"], items: [item("sugar", "sugar")] })],
+  ], { sugar: [SUGAR], oil: [TIN, OIL] });
+  assert.deepEqual(result.suggestions.map((p) => p.id), ["tin", "oil1"]);
+  assert.match(result.reply, /Which type of oil/);
+});
