@@ -16,7 +16,7 @@ import type { GroceryProduct } from "@shared/schema";
 import { SYSTEM_PROMPT } from "./prompt";
 import { upstreamCode } from "./google-speech";
 import { clampQuantity } from "./limits";
-import { productSize, sizeUnclear } from "./size";
+import { costlyGuess, productSize, sizeUnclear } from "./size";
 import {
   allowlistCustomerWords, renderReply,
   namesProduct, sameWords,
@@ -296,6 +296,8 @@ async function reviewProposal(
     if (!p) problems.push(`product_id "${String(i?.product_id ?? "").slice(0, 60)}" did not come from search_products.`);
     else if (sizeUnclear(i.requested_size, p, clampQuantity(i.quantity))) {
       problems.push(`"${p.name}" is not known to be ${String(i.requested_size).slice(0, 30)}. Search again with that size and choose a matching pack if there is one; otherwise keep this product.`);
+    } else if (costlyGuess(i.requested_size, p)) {
+      problems.push(`"${p.name}" costs ${p.price} rupees and the customer gave no size. Choose a common household pack (about 1 litre or 1 kg) if there is one, unless they named this product; otherwise keep it.`);
     }
   }
   const hits = await Promise.all(missing.slice(0, 5).map((n) => find(n)));
@@ -369,7 +371,7 @@ export async function buildResult(
   let gone = 0;
   wanted.forEach((w, id) => {
     const product = fresh.get(id);
-    if (product) items.push({ product, quantity: w.quantity, alternativeFor: w.alternativeFor, sizeCheck: sizeUnclear(w.size, product, w.quantity) });
+    if (product) items.push({ product, quantity: w.quantity, alternativeFor: w.alternativeFor, sizeCheck: sizeUnclear(w.size, product, w.quantity) || costlyGuess(w.size, product) });
     else gone += 1; // sold out or moved since the search
   });
 

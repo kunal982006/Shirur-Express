@@ -1,6 +1,7 @@
 // Pack sizes, "found and not found" contradictions, and the one-time review of a proposal.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { matchOils, sortOils } from "../cooking-oil";
 import { parseSize, sizeUnclear } from "../size";
 import { runShopkeeper, type Content } from "../shopkeeper";
 import type { GroceryProduct } from "@shared/schema";
@@ -72,7 +73,7 @@ test("oil: if no size can be confirmed the customer is asked and it is not in th
   const tin = propose({ requested: ["oil", "sugar"], items: [item("sugar", "sugar", "1 kg"), item("tin", "oil", "1 litre")] });
   const { result } = await run("1 kg sugar and 1 litre oil", [[search("oil"), search("sugar")], [tin], [tin]], { oil: [TIN], sugar: [SUGAR] });
   assert.equal(result.items.find((i) => i.product.id === "tin")!.sizeCheck, true);
-  assert.match(result.reply, /Fortune Soyabean Oil \(₹3275 × 1\): I'm not sure of the size/);
+  assert.match(result.reply, /Fortune Soyabean Oil \(₹3275 × 1\): please check the size and price/);
   assert.match(result.reply, /Ready for you: Sugar 1kg/);
   assert.ok(!result.reply.includes("3345") && !result.reply.includes("Total"));
 });
@@ -161,4 +162,29 @@ test("when the reply asks which oil, the oils are shown to pick from", async () 
   ], { sugar: [SUGAR], oil: [TIN, OIL] });
   assert.deepEqual(result.suggestions.map((p) => p.id), ["tin", "oil1"]);
   assert.match(result.reply, /Which type of oil/);
+});
+
+test("oil requests use the cooking oil shelf; hair oil and crayons do not", () => {
+  const shelf = [TIN, OIL, P("gs", "Gemini Soya 840gm", "206"), P("sun", "Fortune Sun Lite 15l", "3500"), P("m", "Fortune Mustard Oil 1l", "300")];
+  const ids = (q: string) => matchOils(shelf, q).map((p) => p.id);
+  for (const q of ["tel", "oil", "1 litre tel", "cooking oil 1l", "तेल", "१ लिटर तेल", "khanyache tel"]) assert.equal(ids(q).length, 5, q);
+  assert.deepEqual(ids("soyabean oil 1 litre"), ["tin", "gs"]);
+  assert.deepEqual(ids("sunflower tel"), ["sun"]);
+  assert.deepEqual(ids("fortune mustard oil"), ["m"]);
+  for (const q of ["hair oil", "coconut oil", "baby oil", "oil pastels", "sugar", "hotel"]) assert.deepEqual(ids(q), [], q);
+});
+
+test("oils are listed nearest to the asked size, about a litre by default, unknown sizes last", () => {
+  const big = P("big", "Groundnut Oil 5ltr", "1420");
+  const small = P("small", "Mustard Oil 250ml", "53");
+  assert.deepEqual(sortOils([TIN, big, small, OIL], "tel").map((p) => p.id), ["oil1", "small", "big", "tin"]);
+  assert.equal(sortOils([TIN, OIL, big], "5 litre oil")[0].id, "big");
+});
+
+test("a costly product is never counted without asking when no size was given", async () => {
+  const tin = propose({ requested: ["oil"], items: [item("tin", "oil")] });
+  const { result, feedback } = await run("oil", [[search("oil")], [tin], [tin]], { oil: [TIN, OIL] });
+  assert.equal(result.items[0].sizeCheck, true);
+  assert.match(feedback, /costs 3275 rupees/);
+  assert.deepEqual(result.suggestions.map((p) => p.id), ["oil1"]);
 });

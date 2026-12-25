@@ -37,3 +37,10 @@ export function sizeUnclear(asked: unknown, product: { name: string; weight: str
   const close = (x: number) => x >= want * 0.65 && x <= want * 1.5;
   return !close(have) && !close(have * quantity);
 }
+
+/** From this price (rupees), a product is never picked for the customer without asking first. */
+export const ASK_FIRST_PRICE = 500;
+
+/** True for a costly product when the customer gave no size: "tel" must not add a ₹3275 tin. */
+export const costlyGuess = (asked: unknown, product: { price: string }) =>
+  parseSize(asked) === null && Number(product.price) >= ASK_FIRST_PRICE;

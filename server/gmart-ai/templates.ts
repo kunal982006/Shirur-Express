@@ -21,7 +21,7 @@ export type OutcomeItem = {
   quantity: number;
   /** When this product replaces something the customer asked for: their words, else "". */
   alternativeFor: string | null;
-  /** The size asked for is not confirmed by the product: ask, do not count it as ready. */
+  /** The size is not confirmed, or it is a costly guess: ask, do not count it as ready. */
   sizeCheck?: boolean;
 };
 
@@ -113,7 +113,7 @@ const STRINGS: Record<ReplyLanguage, Strings> = {
     alternative: (a, i) => `${a} नाही, पण पर्याय आहे: ${i}.`,
     alternativeNoName: (i) => `जवळचा पर्याय: ${i}.`,
     okQuestion: "चालेल का?",
-    sizeCheck: (i) => `${i}: याची साइज नक्की नाही. चालेल तर ती वस्तू निवडा.`,
+    sizeCheck: (i) => `${i}: साइज आणि किंमत तपासा. चालेल तर ती वस्तू निवडा.`,
     more: (n) => `आणि आणखी ${n} वस्तू`,
     total: (t) => `एकूण ${t}.`,
     notFoundList: (l) => `या वस्तू मिळाल्या नाहीत: ${l}.`,
@@ -134,7 +134,7 @@ const STRINGS: Record<ReplyLanguage, Strings> = {
     alternative: (a, i) => `${a} नहीं है, पर विकल्प है: ${i}।`,
     alternativeNoName: (i) => `मिलता-जुलता विकल्प: ${i}।`,
     okQuestion: "चलेगा?",
-    sizeCheck: (i) => `${i}: इसका साइज़ पक्का नहीं है। चलेगा तो इसे चुनें।`,
+    sizeCheck: (i) => `${i}: साइज़ और कीमत देख लें। चलेगा तो इसे चुनें।`,
     more: (n) => `और ${n} सामान`,
     total: (t) => `कुल ${t}।`,
     notFoundList: (l) => `ये नहीं मिले: ${l}।`,
@@ -155,7 +155,7 @@ const STRINGS: Record<ReplyLanguage, Strings> = {
     alternative: (a, i) => `No ${a}, but here is an alternative: ${i}.`,
     alternativeNoName: (i) => `Close alternative: ${i}.`,
     okQuestion: "Is that okay?",
-    sizeCheck: (i) => `${i}: I'm not sure of the size. Select it if it is okay.`,
+    sizeCheck: (i) => `${i}: please check the size and price. Select it if it is okay.`,
     more: (n) => `and ${n} more ${n === 1 ? "item" : "items"}`,
     total: (t) => `Total ${t}.`,
     notFoundList: (l) => `Not available: ${l}.`,

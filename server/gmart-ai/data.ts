@@ -3,7 +3,8 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "../db";
 import { groceryProducts, serviceCategories, serviceProviders, type GroceryProduct } from "@shared/schema";
-import { searchGroceryProducts } from "../grocery-search";
+import { browseGroceryTile, searchGroceryProducts } from "../grocery-search";
+import { matchOils, sortOils } from "./cooking-oil";
 import { filterValidProducts, pickGmartProvider, MAX_VALIDATE_IDS, type GmartPick } from "./validate";
 
 /** Current in-stock rows of this provider for these ids, at customer price. */
@@ -28,4 +29,10 @@ export async function currentGmart(): Promise<GmartPick> {
   return pickGmartProvider(rows, process.env.GMART_PROVIDER_ID || undefined);
 }
 
-export const searchCatalog = (providerId: string, query: string) => searchGroceryProducts(providerId, query);
+export async function searchCatalog(providerId: string, query: string): Promise<GroceryProduct[]> {
+  if (/oil|tel|tail|तेल/i.test(query)) {
+    const oils = matchOils(await browseGroceryTile(providerId, "oil-masala", "oil"), query);
+    if (oils.length) return sortOils(oils, query);
+  }
+  return searchGroceryProducts(providerId, query);
+}
