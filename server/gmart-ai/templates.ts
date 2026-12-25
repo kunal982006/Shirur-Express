@@ -35,6 +35,8 @@ export type Outcome = {
   notFoundOther: number;
   /** For "clarify": the item to ask about, already checked; empty to ask in general. */
   clarifyItem: string;
+  /** More products are shown under the reply, so the customer can pick another type there. */
+  moreOptions?: boolean;
 };
 
 const MAX_NAME_WORDS = 4;
@@ -93,6 +95,7 @@ type Strings = {
   total: (t: string) => string;
   notFoundList: (list: string) => string;
   notFoundCount: (k: number) => string;
+  moreOptions: string;
   checkAndAdd: string;
   noneFound: string;
   clarifyItem: (x: string) => string;
@@ -115,6 +118,7 @@ const STRINGS: Record<ReplyLanguage, Strings> = {
     total: (t) => `एकूण ${t}.`,
     notFoundList: (l) => `या वस्तू मिळाल्या नाहीत: ${l}.`,
     notFoundCount: (k) => `${k} वस्तू मिळाल्या नाहीत.`,
+    moreOptions: "खाली आणखी पर्याय आहेत.",
     checkAndAdd: "यादी तपासा आणि 'Add all to cart' दाबा.",
     noneFound: "माफ करा, या वस्तू आत्ता G-Mart मध्ये मिळाल्या नाहीत.",
     clarifyItem: (x) => `तुम्हाला कोणत्या प्रकारचं ${x} हवं? थोडं स्पष्ट सांगा.`,
@@ -135,6 +139,7 @@ const STRINGS: Record<ReplyLanguage, Strings> = {
     total: (t) => `कुल ${t}।`,
     notFoundList: (l) => `ये नहीं मिले: ${l}।`,
     notFoundCount: (k) => `${k} सामान नहीं मिले।`,
+    moreOptions: "नीचे और विकल्प हैं।",
     checkAndAdd: "लिस्ट देखें और 'Add all to cart' दबाएं।",
     noneFound: "माफ कीजिए, ये सामान अभी G-Mart में नहीं मिले।",
     clarifyItem: (x) => `आपको कौन सा ${x} चाहिए? थोड़ा और बताइए।`,
@@ -155,6 +160,7 @@ const STRINGS: Record<ReplyLanguage, Strings> = {
     total: (t) => `Total ${t}.`,
     notFoundList: (l) => `Not available: ${l}.`,
     notFoundCount: (k) => `${k} ${k === 1 ? "item" : "items"} could not be found.`,
+    moreOptions: "More options are below.",
     checkAndAdd: "Please check the list and tap 'Add all to cart'.",
     noneFound: "Sorry, these items are not available at G-Mart right now.",
     clarifyItem: (x) => `Which type of ${x} would you like? Please tell me a little more.`,
@@ -207,7 +213,9 @@ export function renderReply(o: Outcome, mode: RenderMode = "text"): string {
   if (!o.items.length && anyMissing && o.kind !== "off_topic") parts.push(s.noneFound);
   if (o.notFoundNames.length) parts.push(s.notFoundList(o.notFoundNames.join(", ")));
   if (o.notFoundOther > 0) parts.push(s.notFoundCount(o.notFoundOther));
-  if (o.kind === "clarify") parts.push(o.clarifyItem ? s.clarifyItem(o.clarifyItem) : s.clarify);
+  if (o.moreOptions) parts.push(s.moreOptions);
+  // With other types on show below, a general "tell me more" question adds nothing.
+  if (o.kind === "clarify" && !(o.moreOptions && !o.clarifyItem)) parts.push(o.clarifyItem ? s.clarifyItem(o.clarifyItem) : s.clarify);
   if (o.kind === "off_topic" && !o.items.length) parts.push(s.offTopic);
   if (ready.length) parts.push(s.checkAndAdd);
   if (!parts.length) parts.push(s.clarify);

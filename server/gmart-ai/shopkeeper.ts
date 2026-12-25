@@ -35,11 +35,14 @@ export type ShopkeeperResult = {
   language: ReplyLanguage;
   kind: OutcomeKind;
   items: ShopkeeperItem[];
+  /** Other products our search found for the same requests, for the customer to pick from. */
+  suggestions: GroceryProduct[];
   notFound: string[];
 };
 
 export const MAX_ROUNDS = 6;
 const SEARCH_RESULTS = 12;
+const MAX_SUGGESTIONS = 12;
 
 export const geminiKey = () => process.env.GEMINI_API_KEY || process.env.GOOGLE_CLOUD_API_KEY || "";
 export const geminiModel = () => process.env.GMART_AI_MODEL || "gemini-3.5-flash-lite";
@@ -168,7 +171,7 @@ export function customerTexts(history: Content[]): string[] {
 
 function fixedReply(kind: "blocked" | "retry", language: ReplyLanguage): ShopkeeperResult {
   const o: Outcome = { kind, language, items: [], notFoundNames: [], notFoundOther: 0, clarifyItem: "" };
-  return { reply: renderReply(o, "text"), speech: renderReply(o, "speech"), language, kind, items: [], notFound: [] };
+  return { reply: renderReply(o, "text"), speech: renderReply(o, "speech"), language, kind, items: [], suggestions: [], notFound: [] };
 }
 
 export async function runShopkeeper(providerId: string, history: Content[], deps: ShopkeeperDeps): Promise<ShopkeeperResult> {
@@ -182,10 +185,13 @@ export async function runShopkeeper(providerId: string, history: Content[], deps
   const logUsage = (rounds: number) =>
     console.log(`[gmart-ai] chat rounds=${rounds} promptTokens=${promptTokens} outputTokens=${outputTokens}`);
 
+  const searches: GroceryProduct[][] = []; // full result lists, for the suggestions
   const find = async (q: string) => {
     const query = q.trim().slice(0, 200);
     if (!query) return [];
-    return (await deps.search(providerId, query)).filter((p) => p.inStock === true && p.providerId === providerId).slice(0, SEARCH_RESULTS);
+    const all = (await deps.search(providerId, query)).filter((p) => p.inStock === true && p.providerId === providerId);
+    if (all.length) searches.push(all.slice(0, 24));
+    return all.slice(0, SEARCH_RESULTS);
   };
 
   for (let round = 0; round < MAX_ROUNDS; round++) {
@@ -216,7 +222,7 @@ export async function runShopkeeper(providerId: string, history: Content[], deps
     }
     if (final && !corrections) {
       logUsage(round + 1);
-      return buildResult(proposal, seen, words, (ids) => deps.loadProducts(providerId, ids));
+      return buildResult(proposal, seen, words, (ids) => deps.loadProducts(providerId, ids), searches);
     }
     if (!calls.length) {
       // Plain prose instead of a function call: never shown. Ask the customer to say more.
@@ -252,7 +258,7 @@ export async function runShopkeeper(providerId: string, history: Content[], deps
     contents.push({ role: "user", parts: responses });
   }
   logUsage(MAX_ROUNDS);
-  if (proposal) return buildResult(proposal, seen, words, (ids) => deps.loadProducts(providerId, ids));
+  if (proposal) return buildResult(proposal, seen, words, (ids) => deps.loadProducts(providerId, ids), searches);
   return fixedReply("retry", "mr");
 }
 
@@ -307,6 +313,28 @@ async function reviewProposal(
 }
 
 /**
+ * Other products to show under the answer: for each chosen product, the rest of the searches
+ * that found it, taken in turns so every requested item gets some. When the customer must
+ * choose a type and nothing was chosen yet, all searches are used.
+ */
+export function suggestionIds(chosen: string[], searches: GroceryProduct[][], kind: OutcomeKind): string[] {
+  if (kind === "off_topic") return [];
+  const lists = chosen.length
+    ? chosen.map((id) => searches.filter((list) => list.some((p) => p.id === id)).flat())
+    : kind === "clarify" ? searches : [];
+  const out: string[] = [];
+  const longest = Math.max(0, ...lists.map((l) => l.length));
+  for (let k = 0; k < longest; k++) {
+    for (const list of lists) {
+      const id = list[k]?.id;
+      if (id && !chosen.includes(id) && !out.includes(id)) out.push(id);
+      if (out.length >= MAX_SUGGESTIONS) return out;
+    }
+  }
+  return out;
+}
+
+/**
  * Turns the model's structured outcome into the answer, using fresh database rows only.
  * Invented ids are dropped. Searched products that are no longer G-Mart's or in stock are
  * dropped and counted as not found. Names are allowlisted. The reply is a template.
@@ -316,6 +344,7 @@ export async function buildResult(
   seen: Map<string, GroceryProduct>,
   words: string[],
   loadProducts: (ids: string[]) => Promise<Map<string, GroceryProduct>>,
+  searches: GroceryProduct[][] = [],
 ): Promise<ShopkeeperResult> {
   const language = asLanguage(args.language);
   const kind = asKind(args.kind);
@@ -330,7 +359,12 @@ export async function buildResult(
     wanted.set(id, { quantity: clampQuantity((prev?.quantity || 0) + clampQuantity(i.quantity)), alternativeFor, size: i.requested_size || prev?.size, askedFor: String(i.asked_for ?? "") });
   }
 
-  const fresh = wanted.size ? await loadProducts(Array.from(wanted.keys())) : new Map<string, GroceryProduct>();
+  // Suggestions get the same fresh stock and price check as the chosen products.
+  const chosen = Array.from(wanted.keys());
+  const extra = suggestionIds(chosen, searches, kind);
+  const ids = [...chosen, ...extra];
+  const fresh = ids.length ? await loadProducts(ids) : new Map<string, GroceryProduct>();
+  const suggestions = extra.map((id) => fresh.get(id)).filter((p): p is GroceryProduct => Boolean(p));
   const items: ShopkeeperItem[] = [];
   let gone = 0;
   wanted.forEach((w, id) => {
@@ -355,7 +389,9 @@ export async function buildResult(
     if (ok && !notFoundNames.includes(ok)) notFoundNames.push(ok);
     else if (!ok && typeof n === "string" && n.trim()) notFoundOther += 1;
   }
-  const clarifyItem = kind === "clarify" ? allowlistCustomerWords(args.clarify_item, words) ?? "" : "";
+  let clarifyItem = kind === "clarify" ? allowlistCustomerWords(args.clarify_item, words) ?? "" : "";
+  // Already offered, with other types to pick from below: no need to ask which type.
+  if (clarifyItem && suggestions.length && offered(clarifyItem)) clarifyItem = "";
 
   const outcomeItems: OutcomeItem[] = items.map((i) => ({
     name: i.product.name,
@@ -364,13 +400,14 @@ export async function buildResult(
     alternativeFor: i.alternativeFor,
     sizeCheck: i.sizeCheck,
   }));
-  const outcome: Outcome = { kind, language, items: outcomeItems, notFoundNames, notFoundOther, clarifyItem };
+  const outcome: Outcome = { kind, language, items: outcomeItems, notFoundNames, notFoundOther, clarifyItem, moreOptions: suggestions.length > 0 };
   return {
     reply: renderReply(outcome, "text"),
     speech: renderReply(outcome, "speech"),
     language,
     kind,
     items,
+    suggestions,
     notFound: notFoundNames,
   };
 }

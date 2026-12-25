@@ -15,6 +15,7 @@ import { ToastAction } from "@/components/ui/toast";
 import { useToast } from "@/hooks/use-toast";
 import { useCartStore } from "@/hooks/use-cart-store";
 import { Camera, Loader2, Mic, Minus, Package, Plus, RotateCcw, Send, Square, Volume2, X } from "lucide-react";
+import type { GroceryProduct } from "@shared/schema";
 import { SHOPKEEPER_GREETING, SHOPKEEPER_LIMITS, type ShopkeeperLanguage } from "@shared/gmart-ai";
 import {
   fetchSpeech, sendChat, transcribeAudio, validateCart, ShopkeeperApiError,
@@ -32,6 +33,7 @@ type Message = {
   text: string;
   /** Product ids proposed in this reply (cards read from the basket). */
   itemIds?: string[];
+  suggestions?: GroceryProduct[];
   notFound?: string[];
   speech?: { speechToken: string } | { greeting: ShopkeeperLanguage } | null;
   photo?: string; // object URL for the customer's own thumbnail
@@ -144,6 +146,7 @@ export default function ShopkeeperSheet({
           role: "assistant",
           text: r.reply,
           itemIds: r.items.map((i) => i.product.id),
+          suggestions: r.suggestions,
           notFound: r.notFound,
           speech: r.speechToken ? { speechToken: r.speechToken } : null,
         });
@@ -266,6 +269,14 @@ export default function ShopkeeperSheet({
     }
   };
 
+  // A tapped suggestion joins this reply's cards (and the basket) like a proposed product.
+  const addSuggestion = (messageId: number, product: GroceryProduct) => {
+    setPicks((ps) => mergePicks(ps, [{ product, quantity: 1, alternativeFor: null }]));
+    setMessages((ms) =>
+      ms.map((m) => (m.id === messageId ? { ...m, itemIds: [...(m.itemIds || []).filter((id) => id !== product.id), product.id] } : m)),
+    );
+  };
+
   const pickList = readyPicks(picks);
   const total = picksTotal(picks);
   const otherShop = confirmLines ? cartHasOtherShop(cart, confirmLines.lines[0]?.providerId || "") : false;
@@ -359,6 +370,31 @@ export default function ShopkeeperSheet({
                       </div>
                     );
                   })}
+                  {m.suggestions && m.suggestions.some((p) => !picks[p.id]) && (
+                    <div className="w-full min-w-0" data-testid="gmart-ai-suggestions">
+                      <p className="px-1 pb-1.5 text-[13px] font-bold text-gray-700">आणखी पर्याय / More options</p>
+                      <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
+                        {m.suggestions.filter((p) => !picks[p.id]).map((p) => (
+                          <div key={p.id} className="w-[116px] flex-shrink-0 flex flex-col rounded-2xl border bg-white p-2 shadow-sm">
+                            {p.imageUrl ? (
+                              <img src={p.imageUrl} alt="" className="h-16 w-full object-contain" loading="lazy" />
+                            ) : (
+                              <span className="h-16 w-full rounded-xl bg-gray-100 flex items-center justify-center"><Package className="h-6 w-6 text-gray-400" /></span>
+                            )}
+                            <p className="mt-1.5 text-[12px] font-semibold leading-tight text-gray-900 line-clamp-2 min-h-[30px]">{p.name}</p>
+                            <p className="mt-0.5 text-[13px] font-bold text-gray-900">{rupees(Number(p.price))}</p>
+                            <button
+                              aria-label={`Add ${p.name}`}
+                              onClick={() => addSuggestion(m.id, p)}
+                              className="mt-1.5 rounded-lg border border-[#0C831F] bg-green-50 py-1.5 text-[12px] font-bold text-[#0C831F]"
+                            >
+                              ADD
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   {m.notFound && m.notFound.length > 0 && (
                     <div className="flex flex-wrap gap-1.5">
                       {m.notFound.map((n) => (

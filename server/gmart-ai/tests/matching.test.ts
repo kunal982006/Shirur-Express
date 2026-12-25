@@ -12,7 +12,9 @@ const TIN = P("tin", "Fortune Soyabean Oil", "3275");
 const OIL = P("oil1", "Radhuni Palm Oil 1l", "150");
 const MAGGI = P("maggi", "Maggi 300gm", "60");
 const BISCUIT = P("jim", "Jimjam Biscuits 57 gm", "10");
-const ALL = [SUGAR, TIN, OIL, MAGGI, BISCUIT];
+const CUPPA = P("cuppa", "Maggi Masala Cuppa", "55");
+const CUBES = P("cubes", "Maggi Magic Cubes 40gm", "33");
+const ALL = [CUPPA, CUBES, SUGAR, TIN, OIL, MAGGI, BISCUIT];
 
 const item = (product_id: string, asked_for: string, requested_size = "", quantity = 1, alternative_for = "") =>
   ({ product_id, asked_for, requested_size, quantity, alternative_for });
@@ -125,4 +127,29 @@ test("the review happens once, so a stubborn answer still finishes", async () =>
   const { result, rounds } = await run("sugar and maggi", [[search("sugar")], [bad], [bad]], { sugar: [SUGAR] });
   assert.equal(rounds, 3);
   assert.deepEqual(result.items.map((i) => i.product.id), ["sugar"]);
+});
+
+test("asking for maggi offers one and lists the other Maggi products", async () => {
+  const { result } = await run("मॅगी मिळेल का मॅगी", [
+    [search("maggi")],
+    [propose({ kind: "clarify", clarify_item: "मॅगी", language: "mr", requested: ["मॅगी"], items: [item("maggi", "मॅगी")] })],
+  ], { maggi: [MAGGI, CUPPA, CUBES] });
+  assert.deepEqual(result.items.map((i) => i.product.id), ["maggi"]);
+  assert.deepEqual(result.suggestions.map((p) => p.id), ["cuppa", "cubes"]);
+  assert.match(result.reply, /खाली आणखी पर्याय आहेत/);
+  assert.ok(!result.reply.includes("कोणत्या प्रकारचं"));
+});
+
+test("suggestions are shared between items, re-checked in the database, and never repeat a chosen product", async () => {
+  const soldOut = P("old", "Maggi Old Pack", "10"); // found by search, gone from the database
+  const { result } = await run("sugar and maggi", [
+    [search("sugar"), search("maggi")],
+    [propose({ requested: ["sugar", "maggi"], items: [item("sugar", "sugar"), item("maggi", "maggi")] })],
+  ], { sugar: [SUGAR, BISCUIT], maggi: [soldOut, MAGGI, CUPPA, SUGAR] });
+  assert.deepEqual(result.suggestions.map((p) => p.id).sort(), ["cuppa", "jim"]);
+});
+
+test("off-topic replies carry no suggestions", async () => {
+  const { result } = await run("cricket", [[search("maggi")], [propose({ kind: "off_topic", requested: [], items: [] })]], { maggi: [MAGGI] });
+  assert.deepEqual(result.suggestions, []);
 });

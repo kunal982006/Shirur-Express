@@ -13,6 +13,8 @@ export type ShopkeeperReply = {
   language: ShopkeeperLanguage;
   kind: "items" | "clarify" | "off_topic" | "blocked" | "retry";
   items: ShopkeeperItem[];
+  /** Other matching products; absent from older servers. */
+  suggestions?: GroceryProduct[];
   notFound: string[];
   providerId: string;
   /** Sealed by the server; send it back to hear the reply. Null when voice replies are off. */
