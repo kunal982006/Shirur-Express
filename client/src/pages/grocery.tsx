@@ -188,10 +188,14 @@ export default function Grocery() {
     .filter((section) => section.tiles.length > 0);
   const tabsRef = useRef<HTMLElement>(null);
   const [activeSection, setActiveSection] = useState("");
+  const [tabsStuck, setTabsStuck] = useState(false);
+  // Height of the phone's status bar: the tabs stick just below it.
+  const tabsInset = () => (tabsRef.current ? parseFloat(getComputedStyle(tabsRef.current).top) || 0 : 0);
   const atHome = !tile && !isSearching;
   useEffect(() => {
     if (!atHome) return;
     const update = () => {
+      setTabsStuck((tabsRef.current?.getBoundingClientRect().top ?? Infinity) <= tabsInset() + 1);
       const line = (tabsRef.current?.getBoundingClientRect().bottom ?? 0) + 24;
       const passed = Array.from(document.querySelectorAll<HTMLElement>("[data-grocery-section]")).filter((el) => el.getBoundingClientRect().top <= line);
       setActiveSection(passed.length ? passed[passed.length - 1].dataset.grocerySection! : "");
@@ -203,7 +207,7 @@ export default function Grocery() {
   const goToSection = (slug: string) => {
     const el = document.querySelector<HTMLElement>(`[data-grocery-section="${slug}"]`);
     if (!el) return;
-    const top = window.scrollY + el.getBoundingClientRect().top - (tabsRef.current?.offsetHeight ?? 0);
+    const top = window.scrollY + el.getBoundingClientRect().top - (tabsRef.current?.offsetHeight ?? 0) - tabsInset();
     window.scrollTo({ top, behavior: "smooth" });
   };
 
@@ -455,7 +459,9 @@ export default function Grocery() {
         </div>
       ) : (
         <div className="max-w-5xl mx-auto">
-          <nav ref={tabsRef} aria-label="Shop sections" className="sticky top-0 z-30 grid grid-cols-4 border-b bg-white pt-[env(safe-area-inset-top)]">
+          <nav ref={tabsRef} aria-label="Shop sections" className="sticky top-[env(safe-area-inset-top,0px)] z-30 grid grid-cols-4 border-b bg-white">
+            {/* White behind the phone's status bar, only while the tabs are stuck to the top. */}
+            {tabsStuck && <span aria-hidden className="absolute inset-x-0 bottom-full h-[env(safe-area-inset-top,0px)] bg-white" />}
             {sections.map((section) => {
               const active = activeSection === section.slug;
               return (
@@ -463,8 +469,9 @@ export default function Grocery() {
                   key={section.slug}
                   onClick={() => goToSection(section.slug)}
                   aria-current={active || undefined}
-                  className={`min-w-0 border-b-[3px] px-1 py-2.5 text-center ${active ? "border-[#0C831F] text-[#0C831F]" : "border-transparent text-gray-900"}`}
+                  className={`min-w-0 border-b-[3px] px-1 pt-2 pb-2 text-center ${active ? "border-[#0C831F] text-[#0C831F]" : "border-transparent text-gray-900"}`}
                 >
+                  <img src={`/grocery/${section.tabImage}`} alt="" className="mx-auto mb-1 h-11 w-11 object-contain" />
                   <span className="block truncate text-[13px] font-bold leading-tight">{section.tabEn}</span>
                   <span className={`block truncate text-[11.5px] font-medium leading-snug ${active ? "" : "text-gray-600"}`}>{section.tabMr}</span>
                 </button>
