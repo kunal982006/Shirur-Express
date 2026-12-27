@@ -439,7 +439,7 @@ export default function Grocery() {
     <div className="pb-36 bg-white min-h-screen">
       <div className="bg-gradient-to-b from-[#FFE27A] to-[#FFF6D6]">
         <div className="max-w-5xl mx-auto px-4 pt-3 pb-3">
-          <p className="text-[13px] font-bold text-[#5a4a00]">G-Mart · Delivery in 20 minutes</p>
+          <p className="text-[13px] font-bold text-[#5a4a00]">G-Mart · Delivery in 10 minutes</p>
           <h1 className="mt-1 leading-tight text-gray-900">
             <span className="block text-[22px] font-extrabold">What would you like to order?</span>
             <span className="block text-[15px] font-semibold text-gray-700">तुम्हाला काय हवं आहे?</span>
