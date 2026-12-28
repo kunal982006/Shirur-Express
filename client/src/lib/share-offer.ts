@@ -3,13 +3,14 @@
 // with the 9:16 picture (Android app 1.5.4+), else the share sheet, where Instagram's
 // "Stories" option is listed.
 
-import { offerLink, type ComboOffer } from "@shared/offers";
+import { offerDatesLabel, offerLink, type ComboOffer } from "@shared/offers";
 
 export type OfferShareResult = "shared" | "cancelled" | "downloaded" | "failed";
 
 export function offerShareText(o: ComboOffer): string {
   const items = o.items.map((i) => `${i.quantity} ${i.name}`).join(" + ");
-  return `🍔 ${o.title} at ${o.shopName}: ${items} in just ₹${o.price}!\nOrder on Shirur Express: ${offerLink(o)}`;
+  const dates = offerDatesLabel(o);
+  return `${o.emoji || "🍔"} ${o.title} at ${o.shopName}: ${items} in just ₹${o.price}!${dates ? ` Only on ${dates}.` : ""}\nOrder on Shirur Express: ${offerLink(o)}`;
 }
 
 async function fetchBlob(path: string): Promise<Blob | null> {

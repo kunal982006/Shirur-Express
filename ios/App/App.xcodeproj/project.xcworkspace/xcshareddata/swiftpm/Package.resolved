@@ -1,5 +1,5 @@
 {
-  "originHash" : "f3f9533cbca52c5923dbb7e01845766f80ce2818090ba2518296831e324bd007",
+  "originHash" : "75f4fcb6a434497a423f0ef259fe3bd36289fd74adfe15df194ff3644e32ea63",
   "pins" : [
     {
       "identity" : "capacitor-swift-pm",
@@ -8,6 +8,15 @@
       "state" : {
         "revision" : "1f324fe7bdbdc8c5cc28bea48a231545a8c2e823",
         "version" : "8.1.0"
+      }
+    },
+    {
+      "identity" : "ion-ios-geolocation",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/ionic-team/ion-ios-geolocation.git",
+      "state" : {
+        "revision" : "37e808a624268af58bbd5a804c92fee487449de8",
+        "version" : "3.0.0"
       }
     }
   ],

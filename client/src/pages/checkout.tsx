@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Capacitor } from "@capacitor/core";
 import { Link, useLocation } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -26,6 +27,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { priceOrder, normalizeCouponCode, SMALL_ORDER_FREE_FROM, DELIVERY_FEE, type CouponRules } from "@shared/coupons";
 import { GMART_DELIVERY_FEE } from "@shared/grocery-pricing";
+import { playUiSound } from "@/lib/ui-sound";
 import SmallOrderFeeNudge, { menuPathForCart } from "@/components/SmallOrderFeeNudge";
 import { COINS_FOR_FREE_DELIVERY, coinsEarnedFor, redeemCoinsForDelivery } from "@shared/coins";
 import { COIN_WALLET_KEY, useCoinWallet } from "@/hooks/use-coins";
@@ -460,6 +462,7 @@ export default function Checkout() {
         clearCart();
         queryClient.invalidateQueries({ queryKey: COIN_WALLET_KEY }); // the claim-coins popup picks up this order
         queryClient.invalidateQueries({ queryKey: ["/api/customer/active-orders"] }); // live order bar shows at once
+        playUiSound("place-order");
         const orderTypeQuery = isStreetFood || isRestaurant ? 'orders' : 'grocery';
         setLocation(`/order-success?type=${orderTypeQuery}&orderId=${databaseOrderId}&payment=cod`, { replace: true });
         return;
@@ -488,6 +491,7 @@ export default function Checkout() {
         clearCart();
         queryClient.invalidateQueries({ queryKey: COIN_WALLET_KEY }); // the claim-coins popup picks up this order
         queryClient.invalidateQueries({ queryKey: ["/api/customer/active-orders"] }); // live order bar shows at once
+        playUiSound("place-order");
         const orderTypeQuery = isStreetFood || isRestaurant ? 'orders' : 'grocery';
         setLocation(`/order-success?type=${orderTypeQuery}&orderId=${databaseOrderId}&payment=online`, { replace: true }); // Success page par bhejo
       };
@@ -620,8 +624,11 @@ export default function Checkout() {
         return;
       }
 
-      // 7b. Razorpay Popup Kholo
-      const paymentObject = new (window as any).Razorpay(options);
+      // 7b. Razorpay Popup Kholo. Inside the iPhone app, ask checkout.js to list the
+      // installed UPI apps (GPay, PhonePe…); UPIPlugin.swift opens them when tapped.
+      // Older iPhone builds without that plugin keep the default (UPI ID / QR).
+      const iosUpiIntent = Capacitor.getPlatform() === "ios" && Capacitor.isPluginAvailable("UPIPlugin");
+      const paymentObject = new (window as any).Razorpay(iosUpiIntent ? { ...options, webview_intent: true } : options);
       paymentObject.open();
 
     } catch (error: any) {

@@ -9,7 +9,7 @@ import { FoodItemCard } from "@/components/restaurants/FoodItemCard";
 import { useCartStore } from "@/hooks/use-cart-store";
 import { useToast } from "@/hooks/use-toast";
 import api from "@/lib/api";
-import { EKADASHI_GROUPS } from "@shared/ekadashi";
+import { EKADASHI_GROUPS, UPVAS_DAYS, currentUpvasDay } from "@shared/ekadashi";
 
 export default function UpvasPage() {
   const [, navigate] = useLocation();
@@ -20,6 +20,7 @@ export default function UpvasPage() {
     queryFn: () => api.get("/ekadashi-specials").then((r) => r.data),
   });
   const items = data?.items || [];
+  const day = currentUpvasDay() || UPVAS_DAYS[UPVAS_DAYS.length - 1];
   const quantity = (id: string) => cart.find((c: any) => c.id === id)?.quantity || 0;
   const cartCount = cart.reduce((total: number, c: any) => total + c.quantity, 0);
 
@@ -34,14 +35,14 @@ export default function UpvasPage() {
       <div className="bg-gradient-to-br from-orange-500 via-amber-500 to-yellow-400 px-4 pb-5 pt-4 text-white">
         <p className="text-3xl" aria-hidden>🙏</p>
         <h1 className="mt-1 text-2xl font-extrabold">आज उपवास आहे? काळजी नको!</h1>
-        <p className="text-sm font-medium opacity-95">ताजे उपवासाचे पदार्थ, थेट तुमच्या दारी · Ekadashi Special, फक्त आज रात्री ९ पर्यंत</p>
+        <p className="text-sm font-medium opacity-95">ताजे उपवासाचे पदार्थ, थेट तुमच्या दारी · {day.label}, फक्त आज {day.endsText} पर्यंत</p>
       </div>
 
       {isLoading ? (
         <p className="p-6 text-center text-sm text-muted-foreground">Loading…</p>
       ) : items.length === 0 ? (
         <div className="p-8 text-center">
-          <p className="font-semibold">एकादशी स्पेशल संपले.</p>
+          <p className="font-semibold">{day.name} स्पेशल संपले.</p>
           <Button className="mt-4" onClick={() => navigate("/")}>Home</Button>
         </div>
       ) : (

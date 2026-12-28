@@ -11,7 +11,7 @@ import {
   Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
 import {
-  clearPrinter, formatAmount, getSavedPrinter, isOldAppVersion, isPrinterAvailable,
+  clearPrinter, formatAmount, getSavedPrinter, isIosPrinterApp, isOldAppVersion, isPrinterAvailable,
   listPairedPrinters, openBluetoothSettings, printBillOnPrinter, PrinterError,
   receiptAsText, savePrinter, type PrintableBill, type PrinterDevice,
 } from "@/lib/thermal-printer";
@@ -85,13 +85,17 @@ export function PrinterPickerDialog({
         <DialogHeader>
           <DialogTitle>Select printer</DialogTitle>
           <DialogDescription>
-            Switch the printer on. If it's not listed, pair it first in Bluetooth settings (PIN is usually 0000 or 1234).
+            {isIosPrinterApp()
+              ? "Switch the printer on and keep it near this iPhone. Don't pair it in iPhone Bluetooth settings, just pick it here. If it was connected to another phone, turn that phone's Bluetooth off."
+              : "Switch the printer on. If it's not listed, pair it first in Bluetooth settings (PIN is usually 0000 or 1234)."}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-2 max-h-72 overflow-y-auto">
           {loading && <Loader2 className="h-5 w-5 animate-spin mx-auto" />}
           {!loading && devices.length === 0 && (
-            <p className="text-sm text-gray-500 text-center py-3">No paired Bluetooth devices</p>
+            <p className="text-sm text-gray-500 text-center py-3">
+              {isIosPrinterApp() ? "No printer found nearby. Switch it on and tap Search again." : "No paired Bluetooth devices"}
+            </p>
           )}
           {devices.map((d) => (
             <button key={d.address} onClick={() => choose(d)}
@@ -100,16 +104,18 @@ export function PrinterPickerDialog({
                 {d.likelyPrinter && <Printer className="h-4 w-4 text-green-600" />}
                 {d.name}
               </p>
-              <p className="text-xs text-gray-500">{d.address}</p>
+              {!isIosPrinterApp() && <p className="text-xs text-gray-500">{d.address}</p>}
             </button>
           ))}
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" className="flex-1" onClick={() => openBluetoothSettings()}>
-            <Bluetooth className="h-4 w-4 mr-1" /> Pair new
-          </Button>
+          {!isIosPrinterApp() && (
+            <Button variant="outline" className="flex-1" onClick={() => openBluetoothSettings()}>
+              <Bluetooth className="h-4 w-4 mr-1" /> Pair new
+            </Button>
+          )}
           <Button variant="outline" className="flex-1" onClick={load} disabled={loading}>
-            <RefreshCw className="h-4 w-4 mr-1" /> Refresh
+            <RefreshCw className="h-4 w-4 mr-1" /> {isIosPrinterApp() ? "Search again" : "Refresh"}
           </Button>
         </div>
         {saved && onForget && (
@@ -235,8 +241,8 @@ export function PrintOrderBillButton({
             <DialogTitle>Bill {previewBill?.billNo}</DialogTitle>
             <DialogDescription>
               {isOldAppVersion()
-                ? "Update the Shirur Express app from the Play Store to print on the Bluetooth printer."
-                : "Printing works in the Shirur Express Android app. You can share this bill on WhatsApp."}
+                ? "Update the Shirur Express app to print on the Bluetooth printer."
+                : "Printing works in the latest Shirur Express app (Android or iPhone). You can share this bill on WhatsApp."}
             </DialogDescription>
           </DialogHeader>
           {previewBill && (

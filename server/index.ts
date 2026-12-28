@@ -10,6 +10,8 @@ import { registerRoutes } from "./routes"; // registerRoutes from server/routes.
 import { runDataMigrations } from "./data-migrations";
 import { cloudinaryDeliveryMiddleware } from "./cloudinary-delivery";
 import { setupVite, serveStatic, log } from "./vite";
+import { rateLimit } from "./rate-limit";
+import { gmartAiGuard } from "./gmart-ai/http-guard";
 
 const app = express();
 app.set("trust proxy", 1);
@@ -28,32 +30,12 @@ const trustedOrigins = new Set([
   "http://localhost",
   "http://localhost:5173",
   "http://localhost:5000",
+  "http://localhost:3000",
+  "http://127.0.0.1:3000",
 ]);
 
 function isTrustedOrigin(origin: string | undefined): boolean {
   return Boolean(origin && trustedOrigins.has(origin));
-}
-
-type RateLimitBucket = { count: number; resetAt: number };
-const rateLimitBuckets = new Map<string, RateLimitBucket>();
-
-function rateLimit(windowMs: number, maxRequests: number) {
-  return (req: Request, res: Response, next: NextFunction) => {
-    const now = Date.now();
-    const key = `${req.path}:${req.ip}`;
-    const bucket = rateLimitBuckets.get(key);
-
-    if (!bucket || bucket.resetAt <= now) {
-      rateLimitBuckets.set(key, { count: 1, resetAt: now + windowMs });
-      return next();
-    }
-    if (bucket.count >= maxRequests) {
-      res.setHeader("Retry-After", Math.ceil((bucket.resetAt - now) / 1000));
-      return res.status(429).json({ message: "Too many requests. Please try again shortly." });
-    }
-    bucket.count += 1;
-    next();
-  };
 }
 
 const PgStore = connectPgSimple(session);
@@ -76,7 +58,7 @@ app.use((_req, res, next) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("X-Frame-Options", "SAMEORIGIN");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
-  res.setHeader("Permissions-Policy", "camera=(self), geolocation=(self), microphone=()");
+  res.setHeader("Permissions-Policy", "camera=(self), geolocation=(self), microphone=(self)");
   res.setHeader("Content-Security-Policy-Report-Only", "default-src 'self'; script-src 'self' 'unsafe-inline' https://checkout.razorpay.com https://connect.facebook.net; connect-src 'self' https://*.razorpay.com https://*.facebook.com https://graph.facebook.com; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com");
   if (isProduction) res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
   next();
@@ -101,6 +83,11 @@ declare module 'http' {
     rawBody: unknown;
   }
 }
+
+// G-Mart AI shopkeeper: endpoint check, rate limit (30 per 10 minutes per endpoint and IP)
+// and an 8 MB JSON body limit for audio/photos, all before the app-wide JSON parser (which
+// then skips the already-parsed body). See server/gmart-ai/http-guard.ts.
+app.use("/api/gmart-ai", ...gmartAiGuard());
 
 app.use(express.json({
   verify: (req, _res, buf) => {

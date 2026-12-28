@@ -1,6 +1,8 @@
 // client/src/lib/thermal-printer.ts
 // Talks to the Bluetooth thermal printer through the Android app bridge
-// (window.AndroidApp, see PrinterManager.kt) and lays out the 58mm receipt.
+// (window.AndroidApp, see PrinterManager.kt) or the iOS app's ThermalPrinter plugin
+// (ios/App/App/ThermalPrinterPlugin.swift, Bluetooth LE), and lays out the 58mm receipt.
+import { Capacitor, registerPlugin } from "@capacitor/core";
 
 export const RECEIPT_WIDTH = 32; // characters per line on 58mm paper (normal font)
 
@@ -57,8 +59,72 @@ export class PrinterError extends Error {
   }
 }
 
+// ---- iOS: same interface as window.AndroidApp, backed by the native Capacitor plugin ----
+type IosPrinterPlugin = {
+  listPrinters(): Promise<{ devices: PrinterDevice[] }>;
+  printReceipt(options: { address: string; payload: string }): Promise<void>;
+  openSettings(): Promise<void>;
+};
+const IosPrinter = registerPlugin<IosPrinterPlugin>("ThermalPrinter");
+const IOS_PRINTER_KEY = "shirur_ios_printer";
+
+/** True inside an iPhone/iPad app build that includes the printer plugin. */
+export function isIosPrinterApp(): boolean {
+  try {
+    return Capacitor.getPlatform() === "ios" && Capacitor.isPluginAvailable("ThermalPrinter");
+  } catch {
+    return false;
+  }
+}
+
+function reportResult(id: string, result: any) {
+  (window as any).__onPrinterResult?.(id, result);
+}
+function reportError(id: string, e: any) {
+  reportResult(id, { ok: false, code: e?.code || "PRINT_FAILED", message: e?.message || "Printing failed." });
+}
+
+const iosBridge = {
+  isPrinterSupported: () => true,
+  printerSupportsImages: () => true,
+  listPairedPrinters(id: string) {
+    IosPrinter.listPrinters().then((r) => reportResult(id, { ok: true, devices: r.devices || [] }), (e) => reportError(id, e));
+  },
+  getSavedPrinter(): string | null {
+    try {
+      return localStorage.getItem(IOS_PRINTER_KEY);
+    } catch {
+      return null;
+    }
+  },
+  savePrinter(address: string, name: string) {
+    try {
+      localStorage.setItem(IOS_PRINTER_KEY, JSON.stringify({ address, name }));
+    } catch { /* private mode: printer must be picked each time */ }
+  },
+  clearPrinter() {
+    try {
+      localStorage.removeItem(IOS_PRINTER_KEY);
+    } catch { /* ignore */ }
+  },
+  openBluetoothSettings() {
+    IosPrinter.openSettings().catch(() => {});
+  },
+  printReceipt(id: string, payload: string) {
+    const saved = iosBridge.getSavedPrinter();
+    const address = saved ? JSON.parse(saved).address : null;
+    if (!address) {
+      reportResult(id, { ok: false, code: "NO_PRINTER", message: "No printer selected. Please select your printer first." });
+      return;
+    }
+    IosPrinter.printReceipt({ address, payload }).then(() => reportResult(id, { ok: true }), (e) => reportError(id, e));
+  },
+};
+
 function bridge(): any {
-  return typeof window !== "undefined" ? (window as any).AndroidApp : undefined;
+  if (typeof window === "undefined") return undefined;
+  if ((window as any).AndroidApp) return (window as any).AndroidApp;
+  return isIosPrinterApp() ? iosBridge : undefined;
 }
 
 /** True only inside an Android app version that has the printer code. */
@@ -104,7 +170,7 @@ function ensureResultHandler() {
 function callAsync(method: string, args: string[], timeoutMs: number): Promise<any> {
   const b = bridge();
   if (!b?.[method]) {
-    return Promise.reject(new PrinterError("NOT_SUPPORTED", "Printing works only in the latest Shirur Express Android app."));
+    return Promise.reject(new PrinterError("NOT_SUPPORTED", "Printing works only in the latest Shirur Express app."));
   }
   ensureResultHandler();
   const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;

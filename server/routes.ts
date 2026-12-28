@@ -9,9 +9,10 @@ import { registerSnapShareRoutes } from "./snap-share";
 import { registerQrLandingRoutes } from "./qr-landing";
 import { registerTechnicianApplicationRoutes } from "./technician-applications";
 import { registerGroceryCatalogSync } from "./grocery-catalog-sync";
+import { registerGmartAiRoutes } from "./gmart-ai/routes";
 import { gmartCustomerPrice, withCustomerPrice, GMART_DELIVERY_FEE } from "@shared/grocery-pricing";
 import { priceOrder } from "@shared/coupons";
-import { searchGroceryProducts, browseGroceryTile, searchGroceryShelf, groceryShelfCounts, groceryHomeRows } from "./grocery-search";
+import { searchGroceryProducts, browseGroceryTile, searchGroceryShelf, groceryShelfCounts } from "./grocery-search";
 import { attachSettlements, registerSettlementRoutes } from "./rider-settlement";
 // server/routes.ts (FIXED FOR DATE BUG)
 
@@ -25,7 +26,7 @@ import multer from 'multer';
 const upload = multer({ storage: multer.memoryStorage() });
 
 import { storage } from "./storage";
-import { EKADASHI_ENDS_AT, EKADASHI_ITEMS, isEkadashiLive } from "@shared/ekadashi";
+import { EKADASHI_ENDS_AT, EKADASHI_ITEMS, currentUpvasDay, isEkadashiLive } from "@shared/ekadashi";
 import { locationFromMapsLink } from "./maps-link";
 import { registerSharePages } from "./share-pages";
 import { arrivalMinutesForOrder, markLiveStatusCapable, pushOrderStatusToCustomer, refreshArrivalTimesForRider } from "./order-status-push";
@@ -70,6 +71,7 @@ import {
   phoneListings, // PHONE LISTINGS
   type User,
 } from "@shared/schema";
+import { isComboDishOffNow } from "@shared/offers";
 import { displayDeliveryAddress } from "@shared/delivery-address";
 
 import { razorpayInstance, verifyPaymentSignature, verifyWebhookSignature } from "./razorpay-client";
@@ -2193,7 +2195,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   const EKADASHI_GROUP: Record<string, string> = Object.fromEntries(EKADASHI_ITEMS.map((item) => [item.id, item.group]));
   app.get("/api/ekadashi-specials", async (_req: Request, res: Response) => {
     try {
-      if (!isEkadashiLive()) return res.json({ endsAt: EKADASHI_ENDS_AT, items: [] });
+      const day = currentUpvasDay();
+      const endsAt = day?.endsAt ?? EKADASHI_ENDS_AT;
+      if (!day) return res.json({ endsAt, items: [] });
       const rows = await db.query.restaurantMenuItems.findMany({
         where: inArray(restaurantMenuItems.id, EKADASHI_ITEM_IDS),
         with: { provider: true },
@@ -2212,7 +2216,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           providerId: r.providerId,
           provider: { id: r.provider.id, businessName: r.provider.businessName, isAvailable: r.provider.isAvailable, rating: r.provider.rating },
         }));
-      res.json({ endsAt: EKADASHI_ENDS_AT, items });
+      res.json({ endsAt, day: day.key, items });
     } catch (error: any) {
       console.error("Ekadashi specials error:", error);
       res.json({ endsAt: EKADASHI_ENDS_AT, items: [] });
@@ -3257,6 +3261,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(503).json({ code: "FOOD_PAUSED", message: FOOD_PAUSE_MESSAGE, until: FOOD_PAUSE_UNTIL.toISOString() });
       }
       const orderData = insertRestaurantOrderSchema.parse(req.body);
+      const offDish = (Array.isArray(orderData.items) ? orderData.items : [])
+        .find((item: any) => isComboDishOffNow(orderData.providerId, String(item?.name || "")));
+      if (offDish) {
+        return res.status(400).json({ message: `${(offDish as any).name} can only be ordered on its offer days. Please remove it from your cart.` });
+      }
 
       // Assign a static rider ID for MVP (e.g., "rider-1") if needed, or leave null
       // For now, let's leave riderId as null until a rider accepts it (if that's the flow)
@@ -3677,7 +3686,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const { providerId } = req.query;
       const items = await storage.getRestaurantMenuItems(providerId as string);
-      res.json(items);
+      // Dated combo offers (e.g. Christmas combos) only show on their days.
+      res.json(items.filter((item: any) => !isComboDishOffNow(item.providerId, item.name || "")));
     } catch (error: any) {
       console.error("Get restaurant menu items error:", error);
       res.status(500).json({ message: error.message || "Error fetching menu items" });
@@ -3822,19 +3832,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error: any) {
       console.error("Get grocery products error:", error);
       res.status(500).json({ message: error.message || "Error fetching grocery products" });
-    }
-  });
-
-  // Products for the G-Mart home rows (Kitchen Needs, Snack Time, Nashta, Instant Food).
-  app.get("/api/grocery-home-rows", async (req: Request, res: Response) => {
-    try {
-      const { providerId } = req.query;
-      if (!providerId) return res.status(400).json({ message: "Provider ID is required" });
-      const rows = await groceryHomeRows(providerId as string);
-      res.json(Object.fromEntries(Object.entries(rows).map(([k, list]) => [k, list.map(withCustomerPrice)])));
-    } catch (error: any) {
-      console.error("Get grocery home rows error:", error);
-      res.status(500).json({ message: error.message || "Error fetching grocery rows" });
     }
   });
 
@@ -6046,11 +6043,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Ekadashi: the fasting list, most-ordered first, with today's figures (until 9 pm IST).
   const ekadashiInsights = () => {
-    if (!isEkadashiLive()) return [];
+    const day = currentUpvasDay();
+    if (!day) return [];
     return EKADASHI_ITEMS
       .map(({ id, figure }) => {
         const dish = dishById.get(id);
-        return dish && dish.provider.isAvailable !== false ? { ...dish, orderCount: (dish.orderCount || 0) + figure, badge: "Ekadashi Special" } : null;
+        // The extra figures were Ekadashi day's counts; other fasting days use real orders.
+        const extra = day.key === "ekadashi" ? figure : 0;
+        return dish && dish.provider.isAvailable !== false ? { ...dish, orderCount: (dish.orderCount || 0) + extra, badge: day.label } : null;
       })
       .filter(Boolean)
       .sort((a: any, b: any) => b.orderCount - a.orderCount);
@@ -7258,6 +7258,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerSnapShareRoutes(app, isLoggedIn as any);
   registerCouponRoutes(app, isLoggedIn, isAdmin);
   registerCoinRoutes(app, isLoggedIn);
+  registerGmartAiRoutes(app, { isGroceryEnabled: () => groceryEnabled });
 
   return httpServer;
 }

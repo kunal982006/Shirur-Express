@@ -13,7 +13,7 @@ import { isEkadashiLive } from "@shared/ekadashi";
 
 // Tabs of the Banner Insights view. Lunch and dinner share one list on the server.
 const TABS = [
-    { key: "upvas", label: "🙏 उपवास" }, // Ekadashi only (until 9 pm)
+    { key: "upvas", label: "🙏 उपवास" }, // fasting days only (shared/ekadashi.ts)
     { key: "all", label: "All" },
     { key: "breakfast", label: "Breakfast" },
     { key: "lunch", label: "Lunch" },

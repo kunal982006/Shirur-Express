@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input"; // Import Input
 import { Separator } from "@/components/ui/separator"; // Import Separator
 import { ArrowLeft, Star, MapPin, Search, Clock, ShieldCheck, Share2, Heart, Info, X, UtensilsCrossed, SlidersHorizontal, Check, ChevronDown } from "lucide-react";
 import { FoodItemCard } from "@/components/restaurants/FoodItemCard";
+import { MenuOfferCard, MenuOfferPeek, useMenuOffers } from "@/components/offers/MenuOffers";
 import { ProviderReviews } from "@/components/restaurants/ProviderReviews";
 import { useCartStore } from "@/hooks/use-cart-store";
 import { useDeliveryEstimate } from "@/hooks/use-delivery-address";
@@ -81,6 +82,8 @@ export default function RestaurantDetail() {
 
     const deliveryEstimate = useDeliveryEstimate(restaurant);
 
+    // Combo offers shown as ads in the menu (this restaurant's own offer first).
+    const menuOffers = useMenuOffers(id);
     const { data: menuItems, isLoading: loadingMenu } = useQuery<RestaurantMenuItem[]>({
         queryKey: ["restaurantMenu", id],
         queryFn: () => apiRequest("GET", `/api/restaurant-menu-items?providerId=${id}`).then(res => res.json()),
@@ -541,7 +544,7 @@ export default function RestaurantDetail() {
                                         <p>No menu items found.</p>
                                     </div>
                                 ) : (
-                                    sortedCategoryEntries.map(([category, catItems]) => (
+                                    sortedCategoryEntries.map(([category, catItems], catIndex) => (
                                         <div key={category} id={`cat-${category}`} className="scroll-mt-44">
                                             <div className="flex items-center justify-between px-4 py-5 border-b bg-muted/5">
                                                 <h3 className="font-extrabold text-lg flex items-center gap-2">
@@ -551,7 +554,12 @@ export default function RestaurantDetail() {
                                                     </Badge>
                                                 </h3>
                                             </div>
-                                            {catItems.map(item => (
+                                            {catItems.map((item, itemIndex) => (
+                                                <div key={item.id} className="contents">
+                                                {/* Offer ad after the 3rd dish of the first category (after the category if it has fewer) */}
+                                                {catIndex === 0 && !searchQuery && menuOffers[0] && catItems.length >= 4 && itemIndex === 3 && (
+                                                    <MenuOfferCard offer={menuOffers[0]} ownShop={menuOffers[0].providerId === id} />
+                                                )}
                                                 <FoodItemCard
                                                     key={item.id}
                                                     item={item}
@@ -565,13 +573,22 @@ export default function RestaurantDetail() {
                                                     shareKind="food"
                                                     shopName={restaurant?.businessName}
                                                 />
+                                                </div>
                                             ))}
+                                            {catIndex === 0 && !searchQuery && menuOffers[0] && catItems.length < 4 && (
+                                                <MenuOfferCard offer={menuOffers[0]} ownShop={menuOffers[0].providerId === id} />
+                                            )}
                                             <div className="h-3 bg-muted/10" />
                                         </div>
                                     ))
                                 )}
                             </div>
                         </div>
+
+                        {/* Offer bar that slides up once the customer has scrolled down the menu */}
+                        {sortedCategoryEntries.length > 0 && items.length === 0 && (menuOffers[1] || menuOffers[0]) && (
+                            <MenuOfferPeek offer={menuOffers[1] || menuOffers[0]} />
+                        )}
 
                         {/* Floating Mobile Quick Menu Button */}
                         {sortedCategoryEntries.length > 0 && items.length === 0 && (
