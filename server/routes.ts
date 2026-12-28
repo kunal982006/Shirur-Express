@@ -1,3 +1,4 @@
+import { gstPercentOf } from "@shared/gst";
 import { registerAnalyticsRoutes } from "./analytics-routes";
 import { registerBillRoutes } from "./bill-routes";
 import { CouponError, couponCodeFrom, itemsSubtotal, placeOrderWithCoupon, registerCouponRoutes } from "./coupon-routes";
@@ -3278,16 +3279,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const couponCode = couponCodeFrom(req.body);
       const useCoins = req.body?.useCoins === true;
       const subtotal = itemsSubtotal(orderData.items);
+      // Only some shops (Sangram Palace) charge GST; for them the server prices the order itself.
+      const gstShop = await db.query.serviceProviders.findFirst({
+        where: eq(serviceProviders.id, orderData.providerId), columns: { gstPercent: true },
+      });
+      const gstPercent = gstPercentOf(gstShop);
       let itemDiscount = 0;
       let order;
-      if (couponCode || useCoins) {
+      if (couponCode || useCoins || gstPercent > 0) {
         const placed = await placeFoodOrder({
-          userId, orderType: "restaurant", subtotal, couponCode, useCoins,
+          userId, orderType: "restaurant", subtotal, couponCode, useCoins, gstPercent,
           insertOrder: async (tx, pricing, extras) => {
             const [created] = await tx.insert(restaurantOrders).values({
               ...(orderData as any), userId, status: initialStatus,
               totalAmount: pricing.total.toFixed(2), couponCode: extras.couponCode, discountAmount: pricing.discount.toFixed(2),
-              coinsRedeemed: extras.coinsRedeemed,
+              coinsRedeemed: extras.coinsRedeemed, gstAmount: pricing.gst.toFixed(2),
             }).returning();
             return created;
           },
@@ -4677,6 +4683,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           couponCode: restaurantOrders.couponCode,
           discountAmount: restaurantOrders.discountAmount,
           coinsRedeemed: restaurantOrders.coinsRedeemed,
+          gstAmount: restaurantOrders.gstAmount,
           deliveryAddress: restaurantOrders.deliveryAddress,
           createdAt: restaurantOrders.createdAt,
           items: restaurantOrders.items,

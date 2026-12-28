@@ -58,6 +58,8 @@ export interface OrderPricing {
   deliveryDiscount: number;
   /** itemDiscount + deliveryDiscount. */
   discount: number;
+  /** GST on the food after the item discount (only shops that charge GST). */
+  gst: number;
   total: number;
 }
 
@@ -72,7 +74,7 @@ export const COUPON_CODE_PATTERN = /^[A-Z0-9_-]{3,30}$/;
 
 /** Price an order, with or without a coupon. Does not check whether the coupon may be used. */
 /** `deliveryFee` defaults to DELIVERY_FEE; G-Mart grocery orders pass GMART_DELIVERY_FEE. */
-export function priceOrder(subtotalIn: number, coupon?: CouponRules | null, deliveryFeeIn: number = DELIVERY_FEE): OrderPricing {
+export function priceOrder(subtotalIn: number, coupon?: CouponRules | null, deliveryFeeIn: number = DELIVERY_FEE, gstPercent = 0): OrderPricing {
   const subtotal = round2(Math.max(0, subtotalIn));
   const deliveryFee = deliveryFeeIn;
   const convenienceFee = CONVENIENCE_FEE;
@@ -93,8 +95,9 @@ export function priceOrder(subtotalIn: number, coupon?: CouponRules | null, deli
   }
 
   const discount = round2(itemDiscount + deliveryDiscount);
-  const total = round2(subtotal + deliveryFee + convenienceFee + smallOrderFee - discount);
-  return { subtotal, deliveryFee, convenienceFee, smallOrderFee, itemDiscount, deliveryDiscount, discount, total };
+  const gst = gstPercent > 0 ? round2(((subtotal - itemDiscount) * gstPercent) / 100) : 0;
+  const total = round2(subtotal + gst + deliveryFee + convenienceFee + smallOrderFee - discount);
+  return { subtotal, deliveryFee, convenienceFee, smallOrderFee, itemDiscount, deliveryDiscount, discount, gst, total };
 }
 
 const rupee = (n: number) => `₹${Number.isInteger(n) ? n : n.toFixed(2)}`;

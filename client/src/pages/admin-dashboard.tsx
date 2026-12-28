@@ -140,6 +140,7 @@ interface Order {
     couponCode?: string | null;
     discountAmount?: string | null;
     coinsRedeemed?: number | null; // Express Coins spent on free delivery
+    gstAmount?: string | null; // GST in the total (only shops that charge GST)
 }
 
 /** The assigned delivery partner's progress on an order, for the admin's order list. */
@@ -1449,6 +1450,11 @@ export default function AdminDashboard() {
                                                     <p className="text-[11px] font-semibold text-pink-300" title="Coupon used on this order">
                                                         {/* discountAmount also holds the delivery fee paid for with coins */}
                                                         🎟️ {o.couponCode} −₹{Math.max(0, parseFloat(o.discountAmount || "0") - (o.coinsRedeemed ? DELIVERY_FEE : 0)).toFixed(0)}
+                                                    </p>
+                                                )}
+                                                {parseFloat(o.gstAmount || "0") > 0 && (
+                                                    <p className="text-[11px] font-semibold text-orange-300" title="GST charged by the restaurant, included in the total">
+                                                        🧾 GST ₹{parseFloat(o.gstAmount || "0").toFixed(2)} incl.
                                                     </p>
                                                 )}
                                                 {!!o.coinsRedeemed && (

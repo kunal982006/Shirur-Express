@@ -3,6 +3,7 @@ import { MapPin, Star } from "lucide-react";
 import type { ServiceProvider } from "@shared/schema";
 import { useDeliveryEstimate } from "@/hooks/use-delivery-address";
 import { formatDistance } from "@/lib/location";
+import { gstPercentOf } from "@shared/gst";
 
 interface RestaurantCardProps {
     restaurant: ServiceProvider;
@@ -50,6 +51,11 @@ export function RestaurantCard({ restaurant, onClick }: RestaurantCardProps) {
                     <p className="truncate w-2/3">{specializations.slice(0, 2).join(", ")}</p>
                     {(restaurant as any).costForTwo ? <p className="shrink-0">₹{(restaurant as any).costForTwo} for two</p> : null}
                 </div>
+                {gstPercentOf(restaurant) > 0 && (
+                    <span className="mt-1 inline-block rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] sm:text-xs font-semibold text-amber-800 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-300">
+                        +{gstPercentOf(restaurant)}% GST on bill
+                    </span>
+                )}
                 {estimate && (
                     <p className="mt-1 flex items-center gap-1 text-[10px] sm:text-xs font-medium text-muted-foreground">
                         <MapPin className="h-2.5 w-2.5 sm:h-3 sm:w-3" /> {formatDistance(estimate.distanceKm)} away

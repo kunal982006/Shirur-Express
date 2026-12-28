@@ -82,13 +82,15 @@ export async function placeFoodOrder<T extends { id: string }>(opts: {
   subtotal: number;
   couponCode: string | null;
   useCoins: boolean;
+  /** GST % the shop charges (0 for most shops). */
+  gstPercent?: number;
   insertOrder: (tx: Tx, pricing: OrderPricing, extras: { couponCode: string | null; coinsRedeemed: number }) => Promise<T>;
 }): Promise<{ order: T; pricing: OrderPricing }> {
   return db.transaction(async (tx) => {
     const coupon = opts.couponCode
       ? await lockAndCheckCoupon(tx, opts.couponCode, opts.userId, "food", opts.subtotal)
       : null;
-    let pricing = priceOrder(opts.subtotal, coupon?.rules);
+    let pricing = priceOrder(opts.subtotal, coupon?.rules, undefined, opts.gstPercent ?? 0);
     const couponDiscount = pricing.discount;
 
     let coinsRedeemed = 0;

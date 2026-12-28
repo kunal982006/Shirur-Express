@@ -68,6 +68,7 @@ export const serviceProviders = pgTable("service_providers", {
   // Number admins/riders/customers call for this shop. Separate from the owner's login phone
   // (users.phone), so it need not be unique. Empty → fall back to the login phone.
   contactPhone: varchar("contact_phone"),
+  gstPercent: integer("gst_percent"), // GST % this shop charges on food (null = none). See shared/gst.ts
   avgCostPerPerson: integer("avg_cost_per_person"), // Street food: average cost for one person (₹)
   createdAt: timestamp("created_at").defaultNow(),
 });
@@ -705,6 +706,7 @@ export const restaurantOrders = pgTable("restaurant_orders", {
   couponCode: text("coupon_code"), // Set by the server when a coupon was applied
   discountAmount: decimal("discount_amount", { precision: 10, scale: 2 }).default("0"), // Coupon discount (items + delivery), plus delivery paid for with coins
   coinsRedeemed: integer("coins_redeemed").default(0), // Express Coins spent on free delivery
+  gstAmount: decimal("gst_amount", { precision: 10, scale: 2 }).default("0"), // GST charged by the shop (only GST shops)
   createdAt: timestamp("created_at").defaultNow(),
 });
 

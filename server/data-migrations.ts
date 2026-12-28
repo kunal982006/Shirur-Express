@@ -478,6 +478,18 @@ async function renamePokketAndElite() {
   }
 }
 
+// Sangram Palace & Banquet Hall charges 5% GST on food (the only shop that does).
+async function sangramPalaceGst() {
+  const found = await db.select({ id: serviceProviders.id, businessName: serviceProviders.businessName })
+    .from(serviceProviders).where(ilike(serviceProviders.businessName, "%sangram%"));
+  if (found.length !== 1) {
+    console.warn(`[migration] Sangram GST: ${found.length} shops match, skipped`, found.map(f => f.businessName));
+    return;
+  }
+  await db.update(serviceProviders).set({ gstPercent: 5 }).where(eq(serviceProviders.id, found[0].id));
+  console.log(`[migration] 5% GST on for "${found[0].businessName}"`);
+}
+
 const MIGRATIONS: Migration[] = [
   { name: "2026-11-rudra-new-menu-card-plus-15pct", run: updateRudraMenu },
   // Applied again (Nov 21): the live menu didn't match the card. Makes it exactly the card +15%.
@@ -496,6 +508,7 @@ const MIGRATIONS: Migration[] = [
   { name: "2026-12-23-woodland-christmas-combos", run: addWoodlandChristmasCombos },
   { name: "2026-12-27-sadguru-menu-card-plus-15pct", run: updateSadguruMenuCard },
   { name: "2026-12-28-rename-pokket-cafe-elite-juice", run: renamePokketAndElite },
+  { name: "2026-12-28-sangram-palace-gst-5pct", run: sangramPalaceGst },
 ];
 
 export async function runDataMigrations() {
