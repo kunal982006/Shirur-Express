@@ -490,6 +490,19 @@ async function sangramPalaceGst() {
   console.log(`[migration] 5% GST on for "${found[0].businessName}"`);
 }
 
+// Hotel Radhika's logo as its profile photo (restaurant cards and menu page).
+async function hotelRadhikaLogo() {
+  const found = await db.select({ id: serviceProviders.id, businessName: serviceProviders.businessName })
+    .from(serviceProviders).where(ilike(serviceProviders.businessName, "%radhika%"));
+  if (found.length !== 1) {
+    console.warn(`[migration] Hotel Radhika logo: ${found.length} shops match, skipped`, found.map(f => f.businessName));
+    return;
+  }
+  await db.update(serviceProviders)
+    .set({ profileImageUrl: "https://shirur-express.onrender.com/images/providers/hotel-radhika.jpg" })
+    .where(eq(serviceProviders.id, found[0].id));
+}
+
 const MIGRATIONS: Migration[] = [
   { name: "2026-11-rudra-new-menu-card-plus-15pct", run: updateRudraMenu },
   // Applied again (Nov 21): the live menu didn't match the card. Makes it exactly the card +15%.
@@ -509,6 +522,7 @@ const MIGRATIONS: Migration[] = [
   { name: "2026-12-27-sadguru-menu-card-plus-15pct", run: updateSadguruMenuCard },
   { name: "2026-12-28-rename-pokket-cafe-elite-juice", run: renamePokketAndElite },
   { name: "2026-12-28-sangram-palace-gst-5pct", run: sangramPalaceGst },
+  { name: "2026-12-28-hotel-radhika-logo", run: hotelRadhikaLogo },
 ];
 
 export async function runDataMigrations() {
