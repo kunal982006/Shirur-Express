@@ -18,6 +18,10 @@ import { attachSettlements, registerSettlementRoutes } from "./rider-settlement"
 
 import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
+import {
+  ensureManagerTables, isActiveManager, managerContact, notifyManagers, refreshManagerContact, registerManagerRoutes,
+} from "./manager-routes";
+import { isManagedService } from "@shared/manager";
 import bcrypt from "bcrypt";
 import { randomBytes } from "crypto";
 import { uploadToCloudinary } from './cloudinary';
@@ -110,6 +114,12 @@ async function notifyAdmin(payload: {
 }) {
   // Open admin panels refresh their order and booking lists right away.
   broadcastAdminRefresh();
+  // The manager is rung for new deliveries and for the bookings he handles, nothing else.
+  const { orderType, type, serviceType } = payload.data || {};
+  if (payload.pushType !== 'ORDER_UPDATE' && !type &&
+    (isCommerceOrderType(orderType) || (orderType === 'service' && isManagedService(serviceType)))) {
+    void notifyManagers({ title: payload.title, body: payload.body, data: payload.data });
+  }
   try {
     const adminUser = await storage.getUserByUsername('main_branch');
     if (!adminUser) return;
@@ -266,6 +276,35 @@ const isAdmin = async (req: AuthRequest, res: Response, next: NextFunction) => {
   next();
 };
 
+// Middleware: the Shirur Express manager (account switched on by the admin)
+const isManager = async (req: AuthRequest, res: Response, next: NextFunction) => {
+  if (!req.session.userId) {
+    return res.status(401).json({ message: "Not logged in." });
+  }
+  const user = await storage.getUser(req.session.userId);
+  if (!user || !(await isActiveManager(user))) {
+    return res.status(403).json({ message: "Manager access required." });
+  }
+  req.userId = user.id;
+  req.user = user;
+  next();
+};
+
+// Vendor tools shared by the admin and the manager.
+const isAdminOrManager = async (req: AuthRequest, res: Response, next: NextFunction) => {
+  const user = req.session.userId ? await storage.getUser(req.session.userId) : undefined;
+  return user?.role === "manager" ? isManager(req, res, next) : isAdmin(req, res, next);
+};
+
+// While a manager is working, he runs electrician / plumber jobs: the technician can't
+// confirm, cancel or bill them from their own app.
+const technicianRunsJob = async (req: Request, res: Response, next: NextFunction) => {
+  if (!managerContact()) return next();
+  const booking = await storage.getBooking(req.params.id).catch(() => undefined);
+  if (!booking || !isManagedService(booking.serviceType)) return next();
+  res.status(409).json({ message: "The Shirur Express manager is handling this job. Please call the manager." });
+};
+
 const commerceOrderTypes = ["grocery", "restaurant", "street_food"] as const;
 type CommerceOrderType = typeof commerceOrderTypes[number];
 
@@ -359,6 +398,10 @@ const hidePhoneNumbers = (text: string | null | undefined) => (text ? text.repla
 // Many usernames are the customer's phone number or email.
 const customerDisplayName = (name: string | null | undefined) =>
   !name || /\d{6,}|@/.test(name) ? "Customer" : name;
+/** The number a technician calls: the manager for the jobs he runs, otherwise Shirur Express. */
+const technicianCallNumber = (serviceType: string | null | undefined) =>
+  (isManagedService(serviceType) && managerContact()?.phone) || SHIRUR_EXPRESS_CALL_NUMBER;
+
 function bookingForTechnician<T extends Record<string, any>>(booking: T) {
   const { userPhone, user, ...rest } = booking as any;
   return {
@@ -366,7 +409,9 @@ function bookingForTechnician<T extends Record<string, any>>(booking: T) {
     userAddress: hidePhoneNumbers(rest.userAddress),
     notes: hidePhoneNumbers(rest.notes),
     user: user ? { id: user.id, username: customerDisplayName(user.username) } : user,
-    callNumber: SHIRUR_EXPRESS_CALL_NUMBER,
+    callNumber: technicianCallNumber(rest.serviceType),
+    // Set while a manager is working: he talks to the customer and makes the bill.
+    managerName: isManagedService(rest.serviceType) ? managerContact()?.name ?? null : null,
   };
 }
 
@@ -665,6 +710,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   const establishSession = async (req: Request, res: Response, user: User, status: number, message: string) => {
     const deliveryPartner = await storage.getDeliveryPartnerByUserId(user.id);
+    if (user.role === "manager" && deliveryPartner?.isActive === false) {
+      return res.status(403).json({ message: "This account is switched off. Please contact the admin." });
+    }
     req.session.userId = user.id;
     req.session.userRole = user.role || 'customer';
     delete req.session.verifiedPhone;
@@ -878,6 +926,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const user = validUser;
+      if (user.role === "manager" && !(await isActiveManager(user))) {
+        return res.status(403).json({ message: "This account is switched off. Please contact the admin." });
+      }
 
       // Check for delivery partner profile
       const deliveryPartner = await storage.getDeliveryPartnerByUserId(user.id);
@@ -1465,6 +1516,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const providerId = req.provider!.id;
       const bookings = await storage.getProviderBookings(providerId);
       // No customer phone numbers (or full account details) for the technician.
+      await refreshManagerContact();
       res.json(bookings.map(bookingForTechnician));
     } catch (error: any) {
       console.error("Get provider bookings error:", error);
@@ -1475,8 +1527,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/customer/my-bookings", isLoggedIn, async (req: AuthRequest, res: Response) => {
     try {
       const userId = req.userId!;
-      const bookings = await storage.getUserBookings(userId);
-      res.json(bookings);
+      const bookings: any[] = await storage.getUserBookings(userId);
+      // No technician / shop account details (phone, login) for the customer.
+      res.json(bookings.map((b) => (b.provider ? { ...b, provider: { ...b.provider, user: undefined } } : b)));
     } catch (error: any) {
       console.error("Get customer bookings error:", error);
       res.status(500).json({ message: error.message || "Error fetching customer bookings" });
@@ -2380,6 +2433,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           data: {
             orderId: booking.id,
             orderType: 'service',
+            serviceType: booking.serviceType,
             providerName,
             amount: booking.estimatedCost || 'Check App',
             itemsSummary: `${booking.serviceType} service booking`,
@@ -2450,7 +2504,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // (Provider) Provider booking cancel karna - allowed before job starts (pending or accepted)
-  app.patch("/api/bookings/:id/provider-cancel", isProvider, async (req: CustomRequest, res: Response) => {
+  app.patch("/api/bookings/:id/provider-cancel", isProvider, technicianRunsJob, async (req: CustomRequest, res: Response) => {
     try {
       const providerId = req.provider!.id;
       const { id: bookingId } = req.params;
@@ -2495,7 +2549,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // (Provider) Booking accept karna
-  app.patch("/api/bookings/:id/accept", isProvider, async (req: CustomRequest, res: Response) => {
+  app.patch("/api/bookings/:id/accept", isProvider, technicianRunsJob, async (req: CustomRequest, res: Response) => {
     try {
       const providerId = req.provider!.id;
       const { id: bookingId } = req.params;
@@ -2541,7 +2595,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // (Provider) Booking decline karna
-  app.patch("/api/bookings/:id/decline", isProvider, async (req: CustomRequest, res: Response) => {
+  app.patch("/api/bookings/:id/decline", isProvider, technicianRunsJob, async (req: CustomRequest, res: Response) => {
     try {
       const providerId = req.provider!.id;
       const { id: bookingId } = req.params;
@@ -2588,7 +2642,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // --- NAYE ELECTRICIAN FLOW KE API ENDPOINTS ---
 
   // (Provider) Job start karna (status = 'in_progress')
-  app.patch("/api/bookings/:id/start-job", isProvider, async (req: CustomRequest, res: Response) => {
+  app.patch("/api/bookings/:id/start-job", isProvider, technicianRunsJob, async (req: CustomRequest, res: Response) => {
     try {
       const providerId = req.provider!.id;
       const { id: bookingId } = req.params;
@@ -2610,7 +2664,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // (Provider) Job done, mark as done (status = 'awaiting_billing' or 'pending_payment')
-  app.post("/api/bookings/:id/mark-done", isProvider, async (req: CustomRequest, res: Response) => {
+  app.post("/api/bookings/:id/mark-done", isProvider, technicianRunsJob, async (req: CustomRequest, res: Response) => {
     try {
       const providerId = req.provider!.id;
       const { id: bookingId } = req.params;
@@ -2629,7 +2683,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // (Provider) Final bill/invoice create karna (status = 'pending_payment')
-  app.post("/api/bookings/:id/create-invoice", isProvider, async (req: CustomRequest, res: Response) => {
+  app.post("/api/bookings/:id/create-invoice", isProvider, technicianRunsJob, async (req: CustomRequest, res: Response) => {
     try {
       const providerId = req.provider!.id;
       const userId = req.provider!.userId; // Provider ka user ID nahi, customer ka ID chahiye
@@ -3660,7 +3714,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // --- ADMIN BULK TOGGLE ROUTE ---
-  app.post("/api/admin/toggle-category-status", async (req: Request, res: Response) => {
+  app.post("/api/admin/toggle-category-status", isAdmin, async (req: Request, res: Response) => {
     try {
       const { categorySlug, isAvailable } = req.body;
       if (!categorySlug) return res.status(400).json({ message: "categorySlug required" });
@@ -5190,18 +5244,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // PATCH /api/admin/bookings/:id/assign — Admin assigns a provider to an unassigned booking
   app.patch("/api/admin/bookings/:id/assign", isAdmin, async (req: AuthRequest, res: Response) => {
-    try {
-      const { id } = req.params;
-      const { providerId } = req.body;
+    const result = await assignTechnician(req.params.id, req.body?.providerId);
+    res.status(result.status).json(result.body);
+  });
 
+  // Used by the admin's Assign Provider and by the manager.
+  async function assignTechnician(id: string, providerId: string): Promise<{ status: number; body: any }> {
+    try {
       if (!providerId) {
-        return res.status(400).json({ message: "providerId is required." });
+        return { status: 400, body: { message: "providerId is required." } };
       }
 
       // Verify the provider exists
       const provider = await storage.getServiceProvider(providerId);
       if (!provider) {
-        return res.status(404).json({ message: "Provider not found." });
+        return { status: 404, body: { message: "Provider not found." } };
       }
 
       // Update the booking with the assigned provider
@@ -5212,7 +5269,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         .returning();
 
       if (!updatedBooking) {
-        return res.status(404).json({ message: "Booking not found." });
+        return { status: 404, body: { message: "Booking not found." } };
       }
 
       console.log(`[Admin Assign] Booking ${id} assigned to provider ${provider.businessName} (${providerId})`);
@@ -5230,8 +5287,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
           // Fetch customer info for notification
           const bookingCustomer = await storage.getUser(updatedBooking.userId);
-          // The technician calls Shirur Express, never the customer directly.
-          const customerPhone = SHIRUR_EXPRESS_CALL_NUMBER;
+          // The technician calls the manager or Shirur Express, never the customer directly.
+          const customerPhone = technicianCallNumber(updatedBooking.serviceType);
           const customerName = customerDisplayName(bookingCustomer?.username);
 
           for (const deviceToken of uniqueTokens) {
@@ -5260,11 +5317,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
         console.error('[FCM Assign Error]', fcmError?.message || fcmError);
       }
 
-      res.json({ message: `Booking assigned to ${provider.businessName}.`, booking: updatedBooking });
+      return { status: 200, body: { message: `Booking assigned to ${provider.businessName}.`, booking: updatedBooking } };
     } catch (error: any) {
       console.error("Admin assign booking error:", error);
-      res.status(500).json({ message: error.message || "Error assigning booking" });
+      return { status: 500, body: { message: error.message || "Error assigning booking" } };
     }
+  }
+
+  await ensureManagerTables().catch((e: any) => console.error("[Manager] Table setup failed:", e?.message));
+  await refreshManagerContact();
+  registerManagerRoutes(app, {
+    isAdmin, isManager, assignTechnician, broadcastOrderUpdate, broadcastAdminRefresh, notifyAdminOfRiderResponse,
+    clearVendorCaches: () => ["homepage_popular", "food_collections", "menu_cost_for_two"].forEach((key) => apiCache.delete(key)),
   });
 
   // POST /api/admin/orders/mark-all-delivered — Mark ALL non-delivered/non-cancelled orders as delivered
@@ -5318,7 +5382,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // GET /api/admin/providers — All providers with category
-  app.get("/api/admin/providers", isAdmin, async (_req: AuthRequest, res: Response) => {
+  app.get("/api/admin/providers", isAdminOrManager, async (_req: AuthRequest, res: Response) => {
     try {
       const allProviders = await db.select({
         id: serviceProviders.id,
@@ -5357,7 +5421,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Set a provider's map location (used for distance & delivery time estimates)
   // Reads the exact position from a pasted Google Maps link; the admin then checks it on the map and saves.
-  app.post("/api/admin/maps-link-location", isAdmin, async (req: AuthRequest, res: Response) => {
+  app.post("/api/admin/maps-link-location", isAdminOrManager, async (req: AuthRequest, res: Response) => {
     try {
       res.json(await locationFromMapsLink(String(req.body?.link || "")));
     } catch (error: any) {
@@ -5365,7 +5429,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.patch("/api/admin/providers/:id/location", isAdmin, async (req: AuthRequest, res: Response) => {
+  app.patch("/api/admin/providers/:id/location", isAdminOrManager, async (req: AuthRequest, res: Response) => {
     try {
       const latitude = Number(req.body.latitude);
       const longitude = Number(req.body.longitude);
@@ -5387,7 +5451,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Change a provider's phone number. It lives on the owner's user account, so it
   // is also their login phone — must stay unique across users.
-  app.patch("/api/admin/providers/:id/phone", isAdmin, async (req: AuthRequest, res: Response) => {
+  app.patch("/api/admin/providers/:id/phone", isAdminOrManager, async (req: AuthRequest, res: Response) => {
     try {
       const phone = String(req.body.phone ?? "").replace(/\D/g, "");
       if (!/^\d{10}$/.test(phone)) {
@@ -5395,6 +5459,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       const provider = await db.query.serviceProviders.findFirst({ where: eq(serviceProviders.id, req.params.id) });
       if (!provider) return res.status(404).json({ message: "Provider not found" });
+
+      // The phone is a login: a manager may only change it on ordinary vendor accounts.
+      if (req.user?.role === "manager") {
+        const owner = await storage.getUser(provider.userId);
+        if (owner?.role !== "provider") return res.status(403).json({ message: "Only the admin can change this number." });
+      }
 
       const existing = await storage.getUserByPhone(phone);
       if (existing && existing.id !== provider.userId) {
@@ -5460,12 +5530,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // POST /api/admin/create-provider — Admin creates a provider account
-  app.post("/api/admin/create-provider", isAdmin, async (req: AuthRequest, res: Response) => {
+  app.post("/api/admin/create-provider", isAdminOrManager, async (req: AuthRequest, res: Response) => {
     try {
       const { phone, email, password, businessName, categoryId, address } = req.body;
 
       if (!phone || !email || !password || !businessName || !categoryId || !address) {
         return res.status(400).json({ message: "All fields are required: phone, email, password, businessName, categoryId, address." });
+      }
+
+      // A second grocery shop would clash with G-Mart, so only the admin may add one.
+      if (req.user?.role === "manager") {
+        const category = await db.query.serviceCategories.findFirst({ where: eq(serviceCategories.id, categoryId) });
+        if (!category || ["grocery", "delivery-partner"].includes(category.slug)) {
+          return res.status(403).json({ message: "Only the admin can add this type." });
+        }
       }
 
       // Check if phone already has 5 accounts (allow up to 5 per phone)

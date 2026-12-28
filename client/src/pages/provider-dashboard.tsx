@@ -1416,10 +1416,10 @@ const BookingList: React.FC<{
               {/* Technicians never see the customer's number: the call goes to Shirur Express,
                   which connects them to the customer. */}
               <a
-                href={`tel:${SHIRUR_EXPRESS_CALL_NUMBER}`}
+                href={`tel:${(booking as any).callNumber || SHIRUR_EXPRESS_CALL_NUMBER}`}
                 className="inline-flex items-center gap-1.5 rounded-full bg-green-600 px-3 py-1 text-xs font-semibold text-white hover:bg-green-700"
               >
-                <Phone className="h-3.5 w-3.5" /> Call customer
+                <Phone className="h-3.5 w-3.5" /> {(booking as any).managerName ? "Call manager" : "Call customer"}
               </a>
             </CardDescription>
           </CardHeader>
@@ -1450,7 +1450,9 @@ const BookingList: React.FC<{
                   <strong>Customer:</strong> {booking.user?.username || "Customer"}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  "Call customer" connects you through Shirur Express ({SHIRUR_EXPRESS_CALL_NUMBER}).
+                  {(booking as any).managerName
+                    ? `The manager (${(booking as any).managerName}) talks to the customer and takes you to the place.`
+                    : `"Call customer" connects you through Shirur Express (${SHIRUR_EXPRESS_CALL_NUMBER}).`}
                 </p>
                 <p className="text-sm">
                   <strong>Address:</strong> {booking.userAddress}
@@ -1571,6 +1573,11 @@ const ProviderBookingActions: React.FC<{
       cancelBookingMutation.mutate(booking.id);
     }
   };
+
+  // The manager confirms, shows the work and makes the bill for these jobs.
+  if ((booking as any).managerName && !["completed", "cancelled", "declined"].includes(booking.status || "")) {
+    return <Badge variant="secondary">Manager is handling this job</Badge>;
+  }
 
   // --- Logic ke hisaab se button dikhao ---
   if (booking.status === "pending" || booking.status === "accepted") {

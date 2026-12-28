@@ -213,7 +213,9 @@ export default function Header() {
     staleTime: 1000 * 60 * 5, // Cache for 5 minutes
   });
 
-  const isDeliveryPartner = !!deliveryPartnerProfile;
+  // The manager also has a delivery profile, but works from his own panel.
+  const isManager = user?.role === "manager";
+  const isDeliveryPartner = !!deliveryPartnerProfile && !isManager;
 
   const handleLogout = async () => {
     try {
@@ -238,17 +240,20 @@ export default function Header() {
   const isCheckout = location === "/checkout";
   // The technician sign-up form is a standalone page shared by link.
   const isJoinForm = location === "/join-technician";
-  const hideTopHeader = isHomePage || isCheckout || isJoinForm || location.startsWith("/admin") || location.startsWith("/search");
+  const hideTopHeader = isHomePage || isCheckout || isJoinForm || location.startsWith("/admin") || location.startsWith("/manager") || location.startsWith("/search");
   // The admin console has its own bottom bar on phones (Overview, Orders, ...),
   // so the app's bar stays out of the way there. The street food admin's console
   // has no bar of its own and keeps the app's.
-  const pageHasOwnBottomBar = isCheckout || isJoinForm || (location.startsWith("/admin") && user?.role === "admin" && user?.username !== "streetfood_admin");
+  const pageHasOwnBottomBar = isCheckout || isJoinForm || (location.startsWith("/manager") && isManager) || (location.startsWith("/admin") && user?.role === "admin" && user?.username !== "streetfood_admin");
 
   // One list of bottom tabs, drawn either by the website or by the Android app.
   const bottomTabs: NativeNavItem[] = [
     { href: "/", label: "Home", icon: "home" },
     { href: "/my-bookings", label: "Bookings", icon: "bookings" },
   ];
+  if (isManager) {
+    bottomTabs.push({ href: "/manager", label: "Manager", icon: "dashboard" });
+  }
   if (isDeliveryPartner) {
     bottomTabs.push({ href: "/delivery-partner/dashboard", label: "Deliveries", icon: "deliveries" });
   }
@@ -316,6 +321,12 @@ export default function Header() {
                   </Button>
                 ))}
                 {/* Show Dashboard based on user type */}
+                {isManager && (
+                  <Button variant="ghost" onClick={() => setLocation("/manager")} className="text-sm font-medium">
+                    <LayoutDashboard className="mr-2 h-4 w-4" />
+                    Manager Panel
+                  </Button>
+                )}
                 {isDeliveryPartner && (
                   <Button
                     variant="ghost"
@@ -390,13 +401,19 @@ export default function Header() {
                       <Home className="mr-2 h-4 w-4" />
                       <span>My Properties</span>
                     </DropdownMenuItem>
-                    {user.role !== 'admin' && user.role !== 'provider' && user.username !== 'streetfood_admin' && !isDeliveryPartner && (
+                    {user.role !== 'admin' && user.role !== 'provider' && !isManager && user.username !== 'streetfood_admin' && !isDeliveryPartner && (
                       <DropdownMenuItem onClick={() => setLocation("/provider-onboarding")}>
                         <Briefcase className="mr-2 h-4 w-4" />
                         <span>Become a Provider</span>
                       </DropdownMenuItem>
                     )}
                     {/* Desktop Dropdown: Dashboard link based on user type */}
+                    {isManager && (
+                      <DropdownMenuItem onClick={() => setLocation("/manager")}>
+                        <LayoutDashboard className="mr-2 h-4 w-4" />
+                        <span>Manager Panel</span>
+                      </DropdownMenuItem>
+                    )}
                     {isDeliveryPartner && (
                       <DropdownMenuItem onClick={() => setLocation("/delivery-partner/dashboard")}>
                         <Truck className="mr-2 h-4 w-4" />

@@ -24,7 +24,7 @@ interface ActiveOrder {
 
 // Screens where the bar would get in the way (staff dashboards, checkout, the tracking page itself).
 const HIDDEN_PREFIXES = [
-  "/order/", "/checkout", "/order-success", "/admin", "/provider", "/delivery-partner",
+  "/order/", "/checkout", "/order-success", "/admin", "/manager", "/provider", "/delivery-partner",
   "/rider", "/runner", "/print-bill", "/menu/", "/login", "/signup", "/invoice",
   "/restaurants/", // restaurant pages have their own floating menu button
 ];

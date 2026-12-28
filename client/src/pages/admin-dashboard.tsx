@@ -99,6 +99,7 @@ import AdminRestaurantPricing from "@/components/admin/admin-restaurant-pricing"
 import AdminRiderSettlements from "@/components/admin/admin-rider-settlements";
 import AdminQrAgents from "@/components/admin/admin-qr-agents";
 import AdminTechnicianForms from "@/components/admin/admin-technician-forms";
+import { AdminManager } from "@/components/admin/admin-manager";
 import AdminCoupons from "@/components/admin/admin-coupons";
 import AdminGroceryCatalog from "@/components/admin/admin-grocery-catalog";
 import { ProviderLocationDialog } from "@/components/admin/ProviderLocationDialog";
@@ -241,7 +242,7 @@ function statusColor(s: string | null): string {
 const ADMIN_TAB_IDS = [
     "overview", "analytics", "orders", "bookings", "providers", "users", "broadcast", "featured",
     "street_food", "promotions", "display_order", "properties", "phone_listings", "restaurant_pricing",
-    "rider_settlements", "coupons", "qr_people", "technician_forms",
+    "rider_settlements", "coupons", "qr_people", "technician_forms", "manager",
 ] as const;
 type AdminTab = typeof ADMIN_TAB_IDS[number];
 
@@ -268,6 +269,7 @@ const SECTION_META: Record<AdminTab, { title: string; description: string }> = {
     rider_settlements: { title: "Rider Settlements", description: "What each delivery partner collected and is owed" },
     coupons: { title: "Coupons", description: "Discount codes" },
     qr_people: { title: "QR People", description: "Agents who sign customers up with a QR code" },
+    manager: { title: "Manager", description: "Manager login, today's work and removed vendors" },
     technician_forms: { title: "Technician Forms", description: "Technicians, electricians and plumbers who want to join" },
 };
 
@@ -887,6 +889,7 @@ export default function AdminDashboard() {
                 { id: "phone_listings", label: "Phone Listings", icon: Smartphone },
             ] },
             { label: "People", items: [
+                { id: "manager", label: "Manager", icon: ShieldCheck },
                 { id: "users", label: "Users", icon: Users },
                 { id: "qr_people", label: "QR People", icon: QrCode },
                 { id: "technician_forms", label: "Technician Forms", icon: Wrench },
@@ -1220,7 +1223,7 @@ export default function AdminDashboard() {
                 )}
 
                 {/* ═══ NON-OVERVIEW TABS: Search Bar (Exclude Broadcast and Featured) ═══ */}
-                {activeTab !== "overview" && activeTab !== "broadcast" && activeTab !== "featured" && activeTab !== "street_food" && activeTab !== "display_order" && activeTab !== "promotions" && activeTab !== "analytics" && activeTab !== "rider_settlements" && activeTab !== "restaurant_pricing" && activeTab !== "coupons" && activeTab !== "qr_people" && activeTab !== "technician_forms" && (
+                {activeTab !== "overview" && activeTab !== "broadcast" && activeTab !== "featured" && activeTab !== "street_food" && activeTab !== "display_order" && activeTab !== "promotions" && activeTab !== "analytics" && activeTab !== "rider_settlements" && activeTab !== "restaurant_pricing" && activeTab !== "coupons" && activeTab !== "qr_people" && activeTab !== "technician_forms" && activeTab !== "manager" && (
                     <div className="relative max-w-5xl mx-auto">
                         <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-500" />
                         <input
@@ -2718,6 +2721,7 @@ export default function AdminDashboard() {
                 {activeTab === "rider_settlements" && <AdminRiderSettlements />}
                 {activeTab === "qr_people" && <AdminQrAgents />}
                 {activeTab === "technician_forms" && <AdminTechnicianForms />}
+                {activeTab === "manager" && <AdminManager />}
                 {activeTab === "coupons" && <AdminCoupons />}
 
                 {/* ═══ STREET FOOD TAB ═══ */}

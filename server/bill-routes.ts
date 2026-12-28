@@ -13,9 +13,11 @@ import {
   type BillDetails, type BillItem, type DeliveryBill,
 } from "@shared/schema";
 import { displayDeliveryAddress } from "@shared/delivery-address";
+import { isManagedService } from "@shared/manager";
+import { isActiveManager } from "./manager-routes";
 
 interface BillRequest extends Request {
-  billUser?: { id: string; name: string; role: "admin" | "delivery_partner" | "provider" };
+  billUser?: { id: string; name: string; role: "admin" | "manager" | "delivery_partner" | "provider" };
 }
 
 // Admins, registered delivery partners and service providers
@@ -29,6 +31,11 @@ async function canCreateBills(req: BillRequest, res: Response, next: NextFunctio
 
   if (user.role === "admin") {
     req.billUser = { id: user.id, name: user.username, role: "admin" };
+    return next();
+  }
+  if (user.role === "manager") {
+    if (!(await isActiveManager(user))) return res.status(403).json({ message: "This account is switched off." });
+    req.billUser = { id: user.id, name: user.username, role: "manager" };
     return next();
   }
   const partner = await storage.getDeliveryPartnerByUserId(user.id);
@@ -203,7 +210,9 @@ async function draftFromBooking(bookingId: string, user: NonNullable<BillRequest
   });
   if (!booking) throw new BillSourceError(404, "Booking not found.");
 
-  if (user.role !== "admin") {
+  if (user.role === "manager") {
+    if (!isManagedService(booking.serviceType)) throw new BillSourceError(403, "This booking is not handled by the manager.");
+  } else if (user.role !== "admin") {
     const provider = await storage.getProviderByUserId(user.id);
     if (!provider || provider.id !== booking.providerId) {
       throw new BillSourceError(403, "This booking is not assigned to you.");
@@ -234,7 +243,7 @@ async function draftFromBooking(bookingId: string, user: NonNullable<BillRequest
       items.push({ name: String(part.part || "Spare part").slice(0, 60), quantity: 1, price: toNum(part.cost) });
     }
     total = toNum(invoice.totalAmount);
-    paymentMode = invoice.paymentStatus === "paid" ? (cod ? "cash" : "online") : "pending";
+    paymentMode = ["paid", "completed"].includes(invoice.paymentStatus || "") ? (cod ? "cash" : "online") : "pending";
   } else {
     // Completed by an admin without a final bill: fall back to the quoted price.
     const price = toNum(booking.estimatedCost) || toNum((booking.serviceOffering as any)?.price);
@@ -284,6 +293,11 @@ export function registerBillRoutes(app: Express) {
           : await draftFromDeliveryOrder(orderType, orderId, user);
 
       const existing = await findExisting();
+      // A bill first made as "not paid" shows the payment once it has come in.
+      if (existing?.paymentMode === "pending" && draft.paymentMode !== "pending") {
+        const [paid] = await db.update(deliveryBills).set({ paymentMode: draft.paymentMode }).where(eq(deliveryBills.id, existing.id)).returning();
+        return res.json(toResponse(paid));
+      }
       if (existing) return res.json(toResponse(existing));
 
       const items = draft.items.map((i) => ({ name: i.name, quantity: round2(i.quantity), price: round2(i.price) }));

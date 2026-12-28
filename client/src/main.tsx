@@ -24,12 +24,13 @@ window.addEventListener("vite:preloadError", (event) => {
   if (navigator.onLine && reloadForNewVersion()) event.preventDefault();
 });
 
-// An admin opening the app goes straight to the admin panel, before the
+// An admin or the manager opening the app goes straight to their panel, before the
 // customer home screen is ever drawn. The server still checks the session.
 try {
   const lastUser = JSON.parse(localStorage.getItem("shirur_last_user") || "null");
-  if (lastUser?.role === "admin" && window.location.pathname === "/") {
-    window.history.replaceState(window.history.state, "", "/admin");
+  const panel = lastUser?.role === "admin" ? "/admin" : lastUser?.role === "manager" ? "/manager" : null;
+  if (panel && window.location.pathname === "/") {
+    window.history.replaceState(window.history.state, "", panel);
   }
 } catch {
   // Storage unavailable: open normally.

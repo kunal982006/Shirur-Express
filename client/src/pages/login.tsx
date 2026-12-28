@@ -71,6 +71,8 @@ const Login: React.FC = () => {
         // Aur phir redirect karo
         if (loggedInUser.role === 'admin') {
           setLocation("/admin");
+        } else if (loggedInUser.role === 'manager') {
+          setLocation("/manager");
         } else if (loggedInUser.isDeliveryPartner) {
           setLocation("/delivery-partner/dashboard");
         } else if (loggedInUser.role === 'provider') {

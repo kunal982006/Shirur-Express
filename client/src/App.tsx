@@ -71,6 +71,7 @@ const OrderTracking = page(() => import("@/pages/order-tracking"), true);
 const ShareSnap = page(() => import("@/pages/share-snap"));
 const OfferDetailsPage = page(() => import("@/pages/offer-details"));
 const NotificationsPage = page(() => import("@/pages/notifications"), true);
+const ManagerDashboard = page(() => import("@/pages/manager-dashboard"));
 const AdminDashboard = page(() => import("@/pages/admin-dashboard"));
 const SearchResults = page(() => import("@/pages/search-results"), true);
 const CafeOfJoyMenu = page(() => import("@/pages/cafe-of-joy-menu"));
@@ -197,6 +198,7 @@ function RouterComponent() {
         <Route path="/sell-phone" component={SellPhone} />
         
         <Route path="/admin" component={AdminDashboard} />
+        <Route path="/manager" component={ManagerDashboard} />
 
         <Route path="/provider/dashboard" component={ProviderDashboard} />
 

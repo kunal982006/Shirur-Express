@@ -83,6 +83,7 @@ export function PhoneOtpAuth({ mode = "login", initialPhone = "", onSwitchToLogi
     await queryClient.refetchQueries({ queryKey: ["/api/auth/me"] });
 
     if (user.role === "admin") setLocation("/admin");
+    else if (user.role === "manager") setLocation("/manager");
     else if (user.isDeliveryPartner) setLocation("/delivery-partner/dashboard");
     else if (user.role === "provider") setLocation("/provider/dashboard");
     else setLocation("/");

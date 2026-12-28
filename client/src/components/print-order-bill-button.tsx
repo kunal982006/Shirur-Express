@@ -250,7 +250,7 @@ export function PrintOrderBillButton({
               <pre className="bg-white border rounded p-3 text-[11px] leading-snug font-mono max-h-80 overflow-auto whitespace-pre">
                 {receiptAsText(previewBill)}
               </pre>
-              <Button variant="outline" onClick={() => shareOnWhatsApp(previewBill)}>
+              <Button className="bg-green-600 text-white hover:bg-green-700" onClick={() => shareOnWhatsApp(previewBill)}>
                 <Share2 className="h-4 w-4 mr-1" /> Share on WhatsApp
               </Button>
             </>

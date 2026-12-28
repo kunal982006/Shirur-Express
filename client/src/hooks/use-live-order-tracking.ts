@@ -20,6 +20,8 @@ export function useLiveOrderTracking(activeOrderId?: string) {
       queryClient.invalidateQueries({ queryKey: ["/api/admin/stats"] });
       queryClient.invalidateQueries({ queryKey: ["/api/admin/food-pause-attempts"] });
       queryClient.invalidateQueries({ queryKey: ["/api/admin/rider-settlements"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/managers"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/manager"] });
     };
 
     const connect = () => {
