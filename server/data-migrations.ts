@@ -459,6 +459,25 @@ async function addWoodlandChristmasCombos() {
   await addComboDish(WOODLAND_PIZZA_COMBO);
 }
 
+// Rename shops: "Pocket Cafe" → "Pokket Cafe", "Elite Kuice and Snacks" → "Elite Juice and Snacks".
+// Matched by pattern since the exact stored spelling may vary; skipped unless exactly one shop matches.
+async function renamePokketAndElite() {
+  const renames = [
+    { pattern: "%pocket%", name: "Pokket Cafe" },
+    { pattern: "%elite%snacks%", name: "Elite Juice and Snacks" },
+  ];
+  for (const r of renames) {
+    const found = await db.select({ id: serviceProviders.id, businessName: serviceProviders.businessName })
+      .from(serviceProviders).where(ilike(serviceProviders.businessName, r.pattern));
+    if (found.length !== 1) {
+      console.warn(`[migration] rename to "${r.name}": ${found.length} shops match ${r.pattern}, skipped`, found.map(f => f.businessName));
+      continue;
+    }
+    await db.update(serviceProviders).set({ businessName: r.name }).where(eq(serviceProviders.id, found[0].id));
+    console.log(`[migration] renamed "${found[0].businessName}" → "${r.name}"`);
+  }
+}
+
 const MIGRATIONS: Migration[] = [
   { name: "2026-11-rudra-new-menu-card-plus-15pct", run: updateRudraMenu },
   // Applied again (Nov 21): the live menu didn't match the card. Makes it exactly the card +15%.
@@ -476,6 +495,7 @@ const MIGRATIONS: Migration[] = [
   { name: "2026-12-21-cafe-of-joy-joy-meal-combo", run: addCafeOfJoyJoyMeal },
   { name: "2026-12-23-woodland-christmas-combos", run: addWoodlandChristmasCombos },
   { name: "2026-12-27-sadguru-menu-card-plus-15pct", run: updateSadguruMenuCard },
+  { name: "2026-12-28-rename-pokket-cafe-elite-juice", run: renamePokketAndElite },
 ];
 
 export async function runDataMigrations() {
