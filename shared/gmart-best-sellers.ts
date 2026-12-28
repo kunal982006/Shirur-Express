@@ -1,6 +1,6 @@
 // The "G-Mart Best Sellers" row on the home page: hand-picked everyday food and drinks
 // (no soaps or cosmetics). Name and size here are only how the card reads; price, photo and
-// stock always come from the G-Mart product itself.
+// stock come from the G-Mart product itself (a card can bring its own better photo).
 //
 // The mix follows the town: about 70% everyday low-price packs, 25% mid-range, 5% premium.
 // The order matters: well-known brands with clean photos come first, and a mid-range or
@@ -20,15 +20,17 @@ export interface BestSeller {
   name: string;
   size: string;
   group: BestSellerGroup;
+  /** A better photo than the G-Mart one, when we have it. */
+  imageUrl?: string;
 }
 
-const b = (id: string, name: string, size: string, group: BestSellerGroup): BestSeller => ({ id, name, size, group });
+const b = (id: string, name: string, size: string, group: BestSellerGroup, imageUrl?: string): BestSeller => ({ id, name, size, group, imageUrl });
 
 export const GMART_BEST_SELLERS: BestSeller[] = [
   b("zdyiadtc8hthmp3zt41lwrpm", "Lay's Classic Salted", "28 g", "snacks"),
   b("dvg02xyqizevmiyxk7n4j249", "Coca-Cola", "Small bottle", "drinks"),
   b("iu27qoluh9o3gajnrgwqjjz0", "Dairy Milk Silk Mousse", "1 bar", "sweet"), // mid-range
-  b("lw5uzlk41y0atuva47flo1ze", "Maggi Noodles", "150 g", "snacks"),
+  b("lw5uzlk41y0atuva47flo1ze", "Maggi Noodles", "Pack of 2", "snacks", "https://shirur-express.onrender.com/grocery/maggi-2-minute-noodles-pack-of-2.webp"),
   b("f39cq6l5gyrozlpxx14hzogp", "Oreo Chocolate", "Small pack", "sweet"),
   b("qp9nhvi7uscyng8ly6vu3att", "Kurkure Jowar Puffs", "Small pack", "snacks"),
   b("i63qk8hzxdcxm8ho8zsf2asf", "Mixed Dry Fruits", "250 g", "grocery"), // premium

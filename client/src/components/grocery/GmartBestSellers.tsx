@@ -63,7 +63,7 @@ export function GmartBestSellers() {
   const live = new Map((Array.isArray(data) ? data : []).map((p) => [p.id, p]));
   const rows: Row[] = GMART_BEST_SELLERS.flatMap((card) => {
     const product = live.get(card.id);
-    return product ? [{ card, product }] : [];
+    return product ? [{ card, product: card.imageUrl ? { ...product, imageUrl: card.imageUrl } : product }] : [];
   });
   if (rows.length < 3) return null; // closed, or almost everything is out of stock
 
