@@ -497,8 +497,6 @@ export default function Home() {
       </div>
 
       <main className="mx-auto max-w-6xl space-y-2.5 px-3 pt-2 sm:px-6 sm:pt-3">
-        <TrendingBanner />
-
         {/* Fasting day banner (Datta Jayanti), with its own close button */}
         <UpvasDayBanner />
 
@@ -508,17 +506,17 @@ export default function Home() {
         <section aria-labelledby="services-heading">
           <div className="mb-1.5 flex items-center justify-between">
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-wider text-primary">Everything nearby</p>
+              <p className="hidden text-[10px] font-bold uppercase tracking-wider text-primary sm:block">Everything nearby</p>
               <h1 id="services-heading" className="text-sm font-extrabold tracking-tight text-slate-950 sm:text-base">What do you need today?</h1>
             </div>
             <button className="text-xs font-semibold text-primary hover:underline" onClick={() => search("services")}>Browse all</button>
           </div>
-          <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-8 sm:gap-2">
+          <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-8 sm:gap-2 xshort:-mx-3 xshort:flex xshort:overflow-x-auto xshort:px-3 xshort:scrollbar-hide">
             {services.map((service) => {
               const Icon = service.icon;
               return (
-                <button key={service.slug} className="app-service-tile" onClick={() => navigate(`/${service.slug}`)}>
-                  <span className={`grid h-8 w-8 sm:h-9 sm:w-9 place-items-center rounded-lg ${service.tone}`}>
+                <button key={service.slug} className="app-service-tile short:min-h-[52px] short:gap-0.5 short:py-1 xshort:w-[21.5%] xshort:shrink-0" onClick={() => navigate(`/${service.slug}`)}>
+                  <span className={`grid h-8 w-8 sm:h-9 sm:w-9 place-items-center rounded-lg short:h-7 short:w-7 ${service.tone}`}>
                     <Icon className="h-4 w-4 sm:h-4.5 sm:w-4.5" />
                   </span>
                   <span className="truncate w-full px-0.5">{service.name}</span>
@@ -527,6 +525,28 @@ export default function Home() {
             })}
           </div>
         </section>
+
+        {/* Food first, then G-Mart. Everything above is kept short so the top of the G-Mart row
+            already shows on the first screen, before any scrolling. */}
+        <div className="short:[&_.app-product-card_img]:aspect-[2/1]">
+          <HorizontalScrollList
+            title="Local favourites"
+            items={popularData?.menuItems || []}
+            isLoading={isPopularLoading}
+            autoScroll={true}
+            onSeeAll={() => navigate("/restaurants")}
+            renderItem={(item: any) => (
+              <ProductCard
+                item={item}
+                onOpen={() => navigate(`/restaurants/${item.providerId}`)}
+                onAdd={() => addProduct(item, "restaurant")}
+                onUpdate={(change) => updateQuantity(item.id, change)}
+              />
+            )}
+          />
+        </div>
+
+        <GmartBestSellers />
 
         <section>
           <button
@@ -548,23 +568,8 @@ export default function Home() {
           </button>
         </section>
 
-        <GmartBestSellers />
+        <TrendingBanner />
 
-        <HorizontalScrollList
-          title="Local favourites"
-          items={popularData?.menuItems || []}
-          isLoading={isPopularLoading}
-          autoScroll={true}
-          onSeeAll={() => navigate("/restaurants")}
-          renderItem={(item: any) => (
-            <ProductCard
-              item={item}
-              onOpen={() => navigate(`/restaurants/${item.providerId}`)}
-              onAdd={() => addProduct(item, "restaurant")}
-              onUpdate={(change) => updateQuantity(item.id, change)}
-            />
-          )}
-        />
         <LocalFavourites />
         <FoodCollectionRows className="space-y-2.5" />
         <CategoryCarousel className="-mx-3 px-3 sm:-mx-6 sm:px-6" onSelect={(id) => navigate(`/search?term=${id}`)} />
