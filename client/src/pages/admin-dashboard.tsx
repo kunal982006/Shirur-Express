@@ -99,6 +99,7 @@ import AdminRestaurantPricing from "@/components/admin/admin-restaurant-pricing"
 import AdminRiderSettlements from "@/components/admin/admin-rider-settlements";
 import AdminQrAgents from "@/components/admin/admin-qr-agents";
 import AdminTechnicianForms from "@/components/admin/admin-technician-forms";
+import { BookingBill } from "@/components/admin/booking-bill";
 import { AdminManager } from "@/components/admin/admin-manager";
 import AdminCoupons from "@/components/admin/admin-coupons";
 import AdminGroceryCatalog from "@/components/admin/admin-grocery-catalog";
@@ -172,7 +173,7 @@ interface Booking {
     provider?: { businessName: string; address: string };
     serviceOffering?: { name: string | null; price: string; imageUrl?: string | null } | null;
     problem?: { name: string } | null;
-    invoice?: { id: string; totalAmount: string; paymentStatus: string | null } | null;
+    invoice?: { id: string; totalAmount: string; serviceCharge: string; sparePartsTotal: string | null; paymentStatus: string | null } | null;
 }
 
 interface Provider {
@@ -1990,8 +1991,9 @@ export default function AdminDashboard() {
                                                         </div>
                                                         <div className="text-right shrink-0 flex items-center gap-3">
                                                             <div>
-                                                                {b.estimatedCost && <p className="text-lg font-bold text-gray-100">₹{parseFloat(b.estimatedCost).toFixed(0)}</p>}
-                                                                {b.serviceOffering?.price && !b.estimatedCost && <p className="text-lg font-bold text-gray-100">₹{parseFloat(b.serviceOffering.price).toFixed(0)}</p>}
+                                                                {b.invoice && b.status !== 'cancelled' && <BookingBill invoice={b.invoice} />}
+                                                                {!b.invoice && b.estimatedCost && <p className="text-lg font-bold text-gray-100">₹{parseFloat(b.estimatedCost).toFixed(0)}</p>}
+                                                                {!b.invoice && b.serviceOffering?.price && !b.estimatedCost && <p className="text-lg font-bold text-gray-100">₹{parseFloat(b.serviceOffering.price).toFixed(0)}</p>}
                                                                 <p className="text-[11px] text-gray-500 mt-0.5">{timeAgo(b.createdAt)}</p>
                                                             </div>
                                                             {/* Cancel Booking Button — only for active bookings */}

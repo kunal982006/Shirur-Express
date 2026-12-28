@@ -11,6 +11,12 @@ export const CLOSED_BOOKING_STATUSES = ["completed", "cancelled", "declined"];
 
 /** Orders the manager can still take: nobody has picked them up yet. */
 export const TAKEABLE_ORDER_STATUSES = ["pending", "paid", "accepted", "preparing", "ready_for_pickup"];
+/** Kitchen steps the manager can set, and the statuses each one may follow (never backwards). */
+export const KITCHEN_STEPS = [
+  { status: "accepted", label: "Accept", after: ["pending", "paid"] },
+  { status: "preparing", label: "Start preparing", after: ["pending", "paid", "accepted", "assigned"] },
+  { status: "ready_for_pickup", label: "Ready for pickup", after: ["pending", "paid", "accepted", "assigned", "preparing"] },
+] as const;
 export const FINISHED_ORDER_STATUSES = ["delivered", "completed", "cancelled", "declined"];
 
 /** What the manager ticks off on a booking, in this order (after a technician is assigned). */

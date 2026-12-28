@@ -37,8 +37,10 @@ export function settleOrder(input: {
   restaurantBill: number;
   missingPrices: number;
   restaurantName: string | null | undefined;
+  /** The manager gets a fixed salary, so nothing per order. */
+  fixedSalary?: boolean;
 }): OrderSettlement {
-  const partnerEarning = partnerEarningFor(input.restaurantName);
+  const partnerEarning = input.fixedSalary ? 0 : partnerEarningFor(input.restaurantName);
   const collectFromCustomer = input.isCod ? input.customerTotal : 0;
   return {
     customerTotal: input.customerTotal,

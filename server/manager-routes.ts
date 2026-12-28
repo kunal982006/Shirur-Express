@@ -17,7 +17,7 @@ import {
   serviceCategories, serviceProviders, streetFoodOrders, users, type User,
 } from "@shared/schema";
 import {
-  BOOKING_STEPS, CLOSED_BOOKING_STATUSES, FINISHED_ORDER_STATUSES, MANAGED_SERVICE_TYPES,
+  BOOKING_STEPS, KITCHEN_STEPS, CLOSED_BOOKING_STATUSES, FINISHED_ORDER_STATUSES, MANAGED_SERVICE_TYPES,
   TAKEABLE_ORDER_STATUSES, isManagedService, nextBookingStep, type BookingStep, type BookingVisit,
 } from "@shared/manager";
 
@@ -317,11 +317,12 @@ export function registerManagerRoutes(app: Express, deps: {
     if (!isOrderType(type)) throw new ManagerError(400, "Unknown order type.");
     const table: any = ORDER_TABLES[type];
     const [order]: any[] = await db.update(table)
-      .set({ riderId: req.userId, status: "assigned", riderAcceptedAt: new Date() } as any)
+      // A new order becomes accepted; one already being prepared keeps its place.
+      .set({ riderId: req.userId, status: sql`case when ${table.status} in ('pending', 'paid') then 'accepted' else ${table.status} end`, riderAcceptedAt: new Date() } as any)
       .where(and(eq(table.id, id), isNull(table.riderId), inArray(table.status, TAKEABLE_ORDER_STATUSES)))
       .returning();
     if (!order) throw new ManagerError(409, "This order is already taken or finished.");
-    deps.broadcastOrderUpdate({ orderId: id, status: "assigned", orderType: type, riderId: req.userId, userId: order.userId });
+    deps.broadcastOrderUpdate({ orderId: id, status: order.status, orderType: type, riderId: req.userId, userId: order.userId });
     void deps.notifyAdminOfRiderResponse(type, order, req.userId!, true);
     res.json({ message: "Order is yours. Go and pick it up." });
   }));
@@ -332,13 +333,28 @@ export function registerManagerRoutes(app: Express, deps: {
     if (!isOrderType(type)) throw new ManagerError(400, "Unknown order type.");
     const table: any = ORDER_TABLES[type];
     const [order]: any[] = await db.update(table)
-      .set({ riderId: null, riderAcceptedAt: null, status: "ready_for_pickup" } as any)
+      .set({ riderId: null, riderAcceptedAt: null, status: sql`case when ${table.status} in ('assigned', 'arrived_at_pickup') then 'ready_for_pickup' else ${table.status} end` } as any)
       .where(and(eq(table.id, id), eq(table.riderId, req.userId!), inArray(table.status, ["assigned", "arrived_at_pickup", ...TAKEABLE_ORDER_STATUSES])))
       .returning();
     if (!order) throw new ManagerError(409, "This order can't be handed back now.");
-    deps.broadcastOrderUpdate({ orderId: id, status: "ready_for_pickup", orderType: type, userId: order.userId });
+    deps.broadcastOrderUpdate({ orderId: id, status: order.status, orderType: type, userId: order.userId });
     await deps.notifyAdminOfRiderResponse(type, order, req.userId!, false);
     res.json({ message: "Handed back. The admin will give it to another partner." });
+  }));
+
+  // Accept / Start preparing / Ready for pickup, like the admin's order controls.
+  app.post("/api/manager/orders/:type/:id/status", isManager, handle(async (req, res) => {
+    const { type, id } = req.params;
+    if (!isOrderType(type)) throw new ManagerError(400, "Unknown order type.");
+    const step = KITCHEN_STEPS.find((s) => s.status === req.body?.status);
+    if (!step) throw new ManagerError(400, "Unknown order step.");
+    const table: any = ORDER_TABLES[type];
+    const [order]: any[] = await db.update(table).set({ status: step.status } as any)
+      .where(and(eq(table.id, id), inArray(table.status, [...step.after]))).returning();
+    if (!order) throw new ManagerError(409, "This order has already moved ahead.");
+    deps.broadcastOrderUpdate({ orderId: id, status: step.status, orderType: type, riderId: order.riderId || undefined, userId: order.userId });
+    deps.broadcastAdminRefresh();
+    res.json({ message: `${step.label}: saved.` });
   }));
 
   // ----- bookings -----

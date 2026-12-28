@@ -68,7 +68,7 @@ export default function AdminRiderSettlements() {
             <div>
               <h2 className="text-xl font-bold">Rider Settlements</h2>
               <p className="text-sm text-gray-400">
-                Restaurant and street food orders picked up by delivery partners. Partners earn ₹40 per order, ₹50 for Yash Biryani.
+                Restaurant and street food orders picked up by delivery partners. Partners earn ₹40 per order, ₹50 for Yash Biryani. The manager has a fixed salary, so only the cash is counted.
               </p>
             </div>
             <div className="flex items-center gap-2">

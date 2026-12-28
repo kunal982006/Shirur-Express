@@ -1662,6 +1662,7 @@ const ProviderBookingActions: React.FC<{
   }
 
   if (booking.status === "completed") {
+    if ((booking as any).managerName) return <Badge variant="secondary">Completed. The manager prints the bill.</Badge>;
     return <PrintOrderBillButton orderType="booking" orderId={booking.id} variant="outline" />;
   }
 

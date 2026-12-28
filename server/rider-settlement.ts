@@ -7,7 +7,7 @@
 import type { Express, Response, NextFunction } from "express";
 import { and, asc, desc, eq, gte, inArray, isNotNull, lt, sql } from "drizzle-orm";
 import { db } from "./db";
-import { menuItemRestaurantPrices, restaurantMenuItems, restaurantOrders, serviceProviders, streetFoodItems, streetFoodOrders } from "@shared/schema";
+import { menuItemRestaurantPrices, restaurantMenuItems, restaurantOrders, serviceProviders, streetFoodItems, streetFoodOrders, users } from "@shared/schema";
 import { addUpSettlements, istToday, settleOrder, type OrderSettlement } from "@shared/rider-settlement";
 
 type Middleware = (req: any, res: Response, next: NextFunction) => unknown;
@@ -66,7 +66,12 @@ function orderTotal(order: any): number {
 export async function attachSettlements<T extends Record<string, any>>(orders: T[]): Promise<Array<T & { settlement?: OrderSettlement }>> {
   const relevant = orders.filter((o) => SETTLED_TYPES.has(o.orderType));
   const ids = relevant.flatMap((o) => (Array.isArray(o.items) ? o.items : []).map(itemIdOf)).filter(Boolean) as string[];
-  const history = await loadPriceHistory(ids);
+  const riderIds = Array.from(new Set(relevant.map((o) => o.riderId).filter(Boolean))) as string[];
+  const [history, managers] = await Promise.all([
+    loadPriceHistory(ids),
+    riderIds.length ? db.select({ id: users.id }).from(users).where(and(inArray(users.id, riderIds), eq(users.role, "manager"))) : [],
+  ]);
+  const salaried = new Set(managers.map((m) => m.id));
 
   return orders.map((order) => {
     if (!SETTLED_TYPES.has(order.orderType)) return order;
@@ -87,6 +92,7 @@ export async function attachSettlements<T extends Record<string, any>>(orders: T
       restaurantBill: Math.round(restaurantBill * 100) / 100,
       missingPrices,
       restaurantName: order.provider?.businessName,
+      fixedSalary: salaried.has(order.riderId),
     });
     return { ...order, items: Array.isArray(order.items) ? items : order.items, settlement };
   });

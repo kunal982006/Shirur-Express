@@ -16,7 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { deliveryDirectionsUrl, displayDeliveryAddress } from "@shared/delivery-address";
 import { isCallRequest } from "@shared/call-request";
-import { TAKEABLE_ORDER_STATUSES, type BookingStep, type BookingVisit } from "@shared/manager";
+import { KITCHEN_STEPS, TAKEABLE_ORDER_STATUSES, type BookingStep, type BookingVisit } from "@shared/manager";
 
 type Person = { name: string; phone: string | null; email?: string | null };
 type Order = {
@@ -103,6 +103,7 @@ function OrderCard({ order, history }: { order: Order; history?: boolean }) {
   const mine = !!order.rider?.isMe;
   const waitingAtShop = [...TAKEABLE_ORDER_STATUSES, "assigned"].includes(order.status);
   const beforePickup = waitingAtShop || order.status === "arrived_at_pickup";
+  const kitchen = KITCHEN_STEPS.filter((s) => (s.after as readonly string[]).includes(order.status));
   const rider = (path: string) => action.mutate(() => api.post(`/rider/orders/${order.id}/${path}`, { orderType: order.orderType }));
   const manager = (path: string) => action.mutate(() => api.post(`/manager/orders/${order.orderType}/${order.id}/${path}`));
 
@@ -133,6 +134,17 @@ function OrderCard({ order, history }: { order: Order; history?: boolean }) {
       <CustomerBox person={order.customer} address={displayDeliveryAddress(order.deliveryAddress)} link={deliveryDirectionsUrl(order.deliveryAddress)} />
       {order.rider && !mine && <p className="mt-3 text-sm text-gray-300">Delivery partner: <b>{order.rider.name}</b></p>}
 
+      {!history && kitchen.length > 0 && (
+        <div className="mt-3">
+          <p className="mb-1.5 text-xs text-gray-400">Order status</p>
+          <div className="flex flex-wrap gap-2">
+            {kitchen.map((s) => (
+              <Button key={s.status} variant="outline" className="min-h-[40px] border-violet-500/40 bg-violet-500/15 px-3 text-sm text-violet-200 hover:bg-violet-500/25 hover:text-white" disabled={action.isPending}
+                onClick={() => action.mutate(() => api.post(`/manager/orders/${order.orderType}/${order.id}/status`, { status: s.status }))}>{s.label}</Button>
+            ))}
+          </div>
+        </div>
+      )}
       {!history && (
         <div className="mt-3 flex flex-wrap gap-2">
           <CallButton phone={order.shop.phone} label="Call shop" />

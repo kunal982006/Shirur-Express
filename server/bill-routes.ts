@@ -14,7 +14,7 @@ import {
 } from "@shared/schema";
 import { displayDeliveryAddress } from "@shared/delivery-address";
 import { isManagedService } from "@shared/manager";
-import { isActiveManager } from "./manager-routes";
+import { isActiveManager, managerContact } from "./manager-routes";
 
 interface BillRequest extends Request {
   billUser?: { id: string; name: string; role: "admin" | "manager" | "delivery_partner" | "provider" };
@@ -213,6 +213,9 @@ async function draftFromBooking(bookingId: string, user: NonNullable<BillRequest
   if (user.role === "manager") {
     if (!isManagedService(booking.serviceType)) throw new BillSourceError(403, "This booking is not handled by the manager.");
   } else if (user.role !== "admin") {
+    if (isManagedService(booking.serviceType) && managerContact()) {
+      throw new BillSourceError(403, "The manager prints the bill for this job.");
+    }
     const provider = await storage.getProviderByUserId(user.id);
     if (!provider || provider.id !== booking.providerId) {
       throw new BillSourceError(403, "This booking is not assigned to you.");
