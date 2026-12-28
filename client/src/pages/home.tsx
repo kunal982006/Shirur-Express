@@ -1,7 +1,7 @@
 import { ShareItemButton } from "@/components/ShareItemButton";
 import { isLowEndDevice } from "@/lib/device";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { badgeText, orderCountText } from "@/components/restaurants/dish-highlights";
+import { badgeText, cardDescription, orderCountText } from "@/components/restaurants/dish-highlights";
 import { useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import api from "@/lib/api";
@@ -230,13 +230,16 @@ function ProductCard({ item, onOpen, onAdd, onUpdate }: { item: any; onOpen: () 
         />
       </div>
       <div className="app-product-card__body">
-        <p className="line-clamp-2 min-h-[2.6em] text-xs sm:text-sm font-bold leading-snug text-slate-900 break-words">{item.name}</p>
+        <p className="line-clamp-2 text-xs sm:text-sm font-bold leading-snug text-slate-900 break-words">{item.name}</p>
         <p className="truncate text-[10.5px] text-slate-500">
           {item.provider?.businessName || item.category || "Local favourite"}
           {orderCountText(item.orderCount) && <span className="font-semibold text-orange-600"> · {orderCountText(item.orderCount)}</span>}
         </p>
+        {item.showDescription && cardDescription(item.description) && (
+          <p className="mt-0.5 line-clamp-3 text-[9.5px] leading-[1.25] tracking-tight text-slate-500">{cardDescription(item.description)}</p>
+        )}
         <div className="app-product-card__footer">
-          <span className="truncate text-xs sm:text-sm font-extrabold text-slate-900">₹{item.price}</span>
+          <span className="truncate text-xs sm:text-sm font-extrabold text-slate-900">₹{Number(item.price)}</span>
           <QuantityControl item={item} add={onAdd} update={onUpdate} />
         </div>
       </div>

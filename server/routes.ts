@@ -5830,7 +5830,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const swapId = HOME_ROW_SWAPS.get(item.id);
         if (!swapId) return [item];
         const swap = dishById.get(swapId);
-        return swap && !data.menuItems.some((other: any) => other.id === swapId) ? [swap] : [];
+        return swap && !data.menuItems.some((other: any) => other.id === swapId) ? [{ ...swap, showDescription: true }] : [];
       });
       res.json({ ...data, streetFood: data.streetFood.map(withCounter), menuItems: menuItems.map(withCounter) });
     } catch (error: any) {
@@ -6017,7 +6017,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     const byId = new Map<string, any>();
     for (const { _slugs, _extras, _popularOrder, _displayOrder, _realOrders, _tag, _rotation, ...dish } of dishes) {
       byId.set(dish.id, dish);
-      for (const slug of _slugs) grouped.get(slug)?.push(dish);
+      // What is on the plate matters most for a thali, so that row shows the menu description.
+      for (const slug of _slugs) grouped.get(slug)?.push(slug === "veg-thali" ? { ...dish, showDescription: true } : dish);
     }
     dishById = byId;
     const isOpen = (dish: any) => dish.provider.isAvailable !== false;
@@ -6089,9 +6090,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         if (fav.untilMinute != null && minute >= fav.untilMinute) return [];
         const portions = fav.ids.map((id) => dishById.get(id)).filter(Boolean);
         if (!portions.length || portions[0].provider.isAvailable === false) return [];
-        const [first] = portions.map((dish: any) => fav.description
-          ? { ...dish, description: fav.description, showDescription: true }
-          : dish);
+        const [first] = portions.map((dish: any) => (
+          { ...dish, description: fav.description || dish.description, showDescription: true }));
         if (portions.length === 1) return [first];
         return [{
           ...first,

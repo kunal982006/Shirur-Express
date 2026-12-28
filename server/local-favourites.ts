@@ -33,7 +33,7 @@ export const LOCAL_FAVOURITES: Record<"veg" | "non-veg", LocalFavourite[]> = {
     // From "What Shirur is Ordering" (no bhajis)
     { ids: ["yravcau3vhum9fou2sd0klsi"], figure: 38, description: "Soft, buttery Davangere dosa with potato masala" }, // Loni Masala Spanje Dosa · Davangiri
     { ids: ["belf4hlcqgjayec1mhrynzrb"], figure: 28, description: "Soft idli and crispy wada with sambar & chutney", untilMinute: 13 * 60 }, // Idli Wada Mix · Tumkur (until 1 PM)
-    { ids: ["qt5tdkx73mfb4e2wa9plyds0"], figure: 28, description: "Complete meal: sabzi, dal, rice, chapati & more" }, // Veg Thali · Annapurna
+    { ids: ["qt5tdkx73mfb4e2wa9plyds0"], figure: 28 }, // Veg Thali · Annapurna (shows its menu description)
     { ids: ["ppkb339cfj7guao65ef44t6r"], figure: 24, description: "Plain, soft Davangere dosa with loni butter" }, // Sadha Loni Dosa · Davangiri
     { ids: ["z5l2rfu8v2n0jemrwzo0dwwj"], figure: 24, description: "Complete meal: sabzi, dal, rice, chapati & more" }, // Veg Thali · Ganga Grand
     { ids: ["bfag2evgyd9ubepturj6hiuk"], figure: 21, description: "Spicy potato wada in pav with chutney" }, // Vada Pav · Sadguru

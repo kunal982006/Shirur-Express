@@ -3,7 +3,7 @@ import type { ShareableItem } from "@/lib/share-item";
 import { Minus, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { CollectionDish } from "./use-collection-cart";
-import { badgeText, orderCountText } from "./dish-highlights";
+import { badgeText, cardDescription, orderCountText } from "./dish-highlights";
 
 const FALLBACK_IMAGE = "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=500&auto=format&fit=crop&q=60";
 
@@ -75,10 +75,10 @@ export function CollectionDishCard({ dish, onOpen, priceLabel, control: customCo
                     <span className="app-card-badge">{badgeText(dish) || "Trending in Shirur"}</span>
                     <ShareItemButton className="absolute bottom-1.5 right-1.5" item={dishShareItem(dish)} />
                 </div>
-                <div className="flex min-w-0 flex-1 flex-col gap-1 p-2.5">
+                <div className="flex min-w-0 flex-1 flex-col justify-between gap-1 p-2.5">
                     <div className="flex min-w-0 items-start gap-1.5">
-                        <span className="mt-[3px]"><VegMark isVeg={dish.isVeg} /></span>
-                        <p className="min-w-0 flex-1 break-words text-xs sm:text-sm font-bold leading-snug text-slate-900">{dish.name}</p>
+                        <span className="mt-px flex shrink-0"><VegMark isVeg={dish.isVeg} /></span>
+                        <p className="line-clamp-2 min-w-0 flex-1 break-words text-xs sm:text-sm font-bold leading-snug text-slate-900">{dish.name}</p>
                     </div>
                     <p className="truncate text-[10.5px] text-slate-500">{dish.provider.businessName}</p>
                     {ordered > 0 && (
@@ -87,10 +87,10 @@ export function CollectionDishCard({ dish, onOpen, priceLabel, control: customCo
                             <span className="whitespace-nowrap font-medium">in last 24 hrs</span>
                         </p>
                     )}
-                    {dish.showDescription && dish.description && (
-                        <p className="line-clamp-2 text-[10.5px] leading-snug text-slate-500">{dish.description}</p>
+                    {dish.showDescription && cardDescription(dish.description) && (
+                        <p className="line-clamp-3 text-[10.5px] leading-snug text-slate-500">{cardDescription(dish.description)}</p>
                     )}
-                    <div className="mt-auto flex items-center justify-between gap-1.5 pt-1.5">
+                    <div className="flex items-center justify-between gap-1.5 pt-1">
                         <span className="truncate text-xs sm:text-sm font-extrabold text-slate-900">{priceLabel || `₹${Number(dish.price)}`}</span>
                         {customControl ?? <DishQuantityControl dish={dish} {...control} />}
                     </div>
@@ -112,15 +112,15 @@ export function CollectionDishCard({ dish, onOpen, priceLabel, control: customCo
             </div>
             <div className="app-product-card__body">
                 <div className="flex min-w-0 items-start gap-1.5">
-                    <span className="mt-[3px]"><VegMark isVeg={dish.isVeg} /></span>
-                    <p className="line-clamp-2 min-h-[2.6em] min-w-0 flex-1 break-words text-xs sm:text-sm font-bold leading-snug text-slate-900">{dish.name}</p>
+                    <span className="mt-px flex shrink-0"><VegMark isVeg={dish.isVeg} /></span>
+                    <p className="line-clamp-2 min-w-0 flex-1 break-words text-xs sm:text-sm font-bold leading-snug text-slate-900">{dish.name}</p>
                 </div>
                 <p className="truncate text-[10.5px] text-slate-500">
                     {dish.provider.businessName}
                     {orderCountText(dish.orderCount) && <span className="font-semibold text-orange-600"> · {orderCountText(dish.orderCount)}</span>}
                 </p>
-                {dish.showDescription && dish.description && (
-                    <p className="mt-0.5 line-clamp-3 text-[10px] leading-snug text-slate-500">{dish.description}</p>
+                {dish.showDescription && cardDescription(dish.description) && (
+                    <p className="mt-0.5 line-clamp-3 text-[10px] leading-snug text-slate-500">{cardDescription(dish.description)}</p>
                 )}
                 <div className="app-product-card__footer">
                     <span className="truncate text-xs sm:text-sm font-extrabold text-slate-900">{priceLabel || `₹${Number(dish.price)}`}</span>

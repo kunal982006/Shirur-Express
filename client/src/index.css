@@ -160,11 +160,11 @@
   }
 
   .app-product-card__body {
-    @apply flex min-w-0 flex-1 flex-col p-2.5;
+    @apply flex min-w-0 flex-1 flex-col justify-between p-2.5;
   }
 
   .app-product-card__footer {
-    @apply mt-auto flex items-center justify-between gap-1.5 pt-2;
+    @apply flex items-center justify-between gap-1.5 pt-2;
   }
 
   .app-card-badge {

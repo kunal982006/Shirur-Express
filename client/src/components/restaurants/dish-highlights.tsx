@@ -110,3 +110,16 @@ export function DishExtrasDialog({ dish, onClose }: DishExtrasDialogProps) {
         </Dialog>
     );
 }
+
+// A menu description as a home card shows it: what's in the dish, without the packing note,
+// and "A + B ( C)" tidied to "A, B (C)" so more of it fits. One-word ones ("Momos") add nothing.
+export function cardDescription(description: string | null | undefined): string {
+    const text = (description || "")
+        .split("\n")
+        .filter((line) => !/^\s*packing charges/i.test(line))
+        .join(" ")
+        .replace(/\s*\+\s*/g, ", ")
+        .replace(/\(\s+/g, "(")
+        .trim();
+    return text.length > 12 ? text : "";
+}
