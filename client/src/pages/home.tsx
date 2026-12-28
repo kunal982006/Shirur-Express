@@ -32,6 +32,7 @@ import { LocalFavourites } from "@/components/restaurants/LocalFavourites";
 import { useDeliveryEstimate } from "@/hooks/use-delivery-address";
 import { formatDistance } from "@/lib/location";
 import { FAST_DELIVERY_MINUTES } from "@shared/fast-delivery";
+import { GmartBestSellers } from "@/components/grocery/GmartBestSellers";
 import CoinBalanceChip from "@/components/coins/CoinBalanceChip";
 import ExpressCoin from "@/components/coins/ExpressCoin";
 
@@ -546,6 +547,8 @@ export default function Home() {
             </div>
           </button>
         </section>
+
+        <GmartBestSellers />
 
         <HorizontalScrollList
           title="Local favourites"

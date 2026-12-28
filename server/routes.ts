@@ -12,6 +12,7 @@ import { registerTechnicianApplicationRoutes } from "./technician-applications";
 import { registerGroceryCatalogSync } from "./grocery-catalog-sync";
 import { registerGmartAiRoutes } from "./gmart-ai/routes";
 import { gmartCustomerPrice, withCustomerPrice, GMART_DELIVERY_FEE } from "@shared/grocery-pricing";
+import { GMART_BEST_SELLERS } from "@shared/gmart-best-sellers";
 import { priceOrder } from "@shared/coupons";
 import { searchGroceryProducts, browseGroceryTile, searchGroceryShelf, groceryShelfCounts } from "./grocery-search";
 import { attachSettlements, registerSettlementRoutes } from "./rider-settlement";
@@ -3892,6 +3893,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error: any) {
       console.error("Get grocery products error:", error);
       res.status(500).json({ message: error.message || "Error fetching grocery products" });
+    }
+  });
+
+  // "G-Mart Best Sellers" on the home page: the hand-picked products that are in stock right now.
+  // Empty while groceries or the store are closed, which hides the row.
+  app.get("/api/grocery-best-sellers", async (_req: Request, res: Response) => {
+    try {
+      if (!groceryEnabled) return res.json([]);
+      const products = await getCachedOrFetch('grocery_best_sellers', 60 * 1000, async () => {
+        const rows = await db.select({ product: groceryProducts })
+          .from(groceryProducts)
+          .innerJoin(serviceProviders, eq(serviceProviders.id, groceryProducts.providerId))
+          .where(and(
+            inArray(groceryProducts.id, GMART_BEST_SELLERS.map((p) => p.id)),
+            eq(groceryProducts.inStock, true),
+            eq(serviceProviders.isAvailable, true),
+          ));
+        return rows.filter((r) => r.product.imageUrl).map((r) => withCustomerPrice(r.product))
+          .map(({ id, name, price, imageUrl, providerId }) => ({ id, name, price, imageUrl, providerId }));
+      });
+      res.json(products);
+    } catch (error: any) {
+      console.error("Get grocery best sellers error:", error);
+      res.status(500).json({ message: "Error fetching best sellers" });
     }
   });
 
