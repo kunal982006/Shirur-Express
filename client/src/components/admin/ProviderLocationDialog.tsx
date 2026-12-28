@@ -7,6 +7,8 @@ import { Input } from "@/components/ui/input";
 import { LocationPicker } from "@/components/location-picker";
 import { useToast } from "@/hooks/use-toast";
 import { getProviderCoordinates } from "@/lib/location";
+import { findPlacePosition } from "@/lib/google-maps";
+import { inShirurArea } from "@shared/maps-area";
 import api from "@/lib/api";
 
 interface ProviderLocationDialogProps {
@@ -39,11 +41,21 @@ export function ProviderLocationDialog({ provider }: ProviderLocationDialogProps
 
     // Paste a Google Maps "Share" link: the server reads the exact place position from it.
     const readLink = useMutation({
-        mutationFn: (value: string) => api.post("/admin/maps-link-location", { link: value }).then((r) => r.data as { lat: number; lng: number }),
-        onSuccess: (coords) => {
-            setPin(coords);
+        // iPhone links only name the place, so Google Maps is asked where it is.
+        mutationFn: async (value: string) => {
+            const { data } = await api.post<{ lat: number; lng: number } | { placeId: string; name: string | null }>("/admin/maps-link-location", { link: value });
+            if (!("placeId" in data)) return { ...data, exact: true };
+            const found = await findPlacePosition(data);
+            if (!found) throw new Error("Google Maps couldn't find this place. Search its name below, or move the map to put the pin on it.");
+            inShirurArea(found);
+            return found;
+        },
+        onSuccess: ({ lat, lng, exact }) => {
+            setPin({ lat, lng });
             setMapKey((k) => k + 1);
-            toast({ title: "Location found", description: "Check the pin on the map, then tap Save." });
+            toast(exact
+                ? { title: "Location found", description: "Check the pin on the map, then tap Save." }
+                : { title: "Found by name", description: "This may be a different place with the same name. Check the pin carefully before you save." });
         },
         onError: (error: any) => {
             toast({ title: "Couldn't read the link", description: error.response?.data?.message || error.message, variant: "destructive" });

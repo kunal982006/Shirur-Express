@@ -128,3 +128,37 @@ export function getAccuratePosition(
     );
   });
 }
+
+/**
+ * Position of a place from a Google Maps share link: its exact place id first,
+ * then (exact: false) the best match for its name.
+ */
+export async function findPlacePosition(place: { placeId: string; name: string | null }): Promise<{ lat: number; lng: number; exact: boolean } | null> {
+  await loadGoogleMaps();
+  const geocoder = new window.google.maps.Geocoder();
+  const places = new window.google.maps.places.PlacesService(document.createElement("div"));
+  const statuses: string[] = [];
+  type Found = { geometry?: { location?: google.maps.LatLng } } | null | undefined;
+  const lookUp = (exact: boolean, ask: (done: (found: Found, status: string) => void) => void) =>
+    new Promise<{ lat: number; lng: number; exact: boolean } | null>((resolve) => {
+      ask((found, status) => {
+        statuses.push(status);
+        const at = found?.geometry?.location;
+        resolve(at ? { lat: at.lat(), lng: at.lng(), exact } : null);
+      });
+    });
+
+  const found =
+    (await lookUp(true, (done) => { geocoder.geocode({ placeId: place.placeId }, (r, s) => done(r?.[0], s)).catch(() => {}); })) ||
+    (await lookUp(true, (done) => places.getDetails({ placeId: place.placeId, fields: ["geometry"] }, (r, s) => done(r, s)))) ||
+    (place.name &&
+      (await lookUp(false, (done) =>
+        places.findPlaceFromQuery(
+          { query: place.name!, fields: ["geometry"], locationBias: { center: { lat: 18.8262, lng: 74.3789 }, radius: 15000 } },
+          (r, s) => done(r?.[0], s),
+        ))));
+  if (!found && statuses.every((s) => s === "REQUEST_DENIED")) {
+    throw new Error("This iPhone link needs the Geocoding API, which is switched off for our Google Maps key. For now: in Google Maps press and hold on the shop to drop a pin, copy the numbers shown (like 18.82403, 74.37692) and paste them here.");
+  }
+  return found || null;
+}

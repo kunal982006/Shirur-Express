@@ -2,10 +2,11 @@
 // "Share" link instead of dropping a pin by hand. Works with short links from the phone app
 // (maps.app.goo.gl/…, goo.gl/maps/…) and full links from a browser.
 
-// Shirur and the villages around it. A link outside this box is almost always the wrong place.
-const AREA = { minLat: 18.4, maxLat: 19.3, minLng: 73.9, maxLng: 74.9 };
+import { inShirurArea } from "@shared/maps-area";
 
 export type LinkLocation = { lat: number; lng: number };
+/** iPhone share links name the place but not its position; the app looks the place id up on Google Maps. */
+export type LinkPlace = { placeId: string; name: string | null };
 
 const valid = (lat: number, lng: number) =>
   Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat === 0 && lng === 0);
@@ -28,24 +29,45 @@ export function coordinatesInText(text: string): LinkLocation | null {
   return null;
 }
 
+/** Google's place id (ChIJ…) for the "0x…:0x…" feature id found in Maps links: the same two numbers, repacked. */
+export function placeInUrl(url: string): LinkPlace | null {
+  const decoded = (() => { try { return decodeURIComponent(url); } catch { return url; } })();
+  const m = decoded.match(/0x([0-9a-f]{1,16}):0x([0-9a-f]{1,16})/i);
+  if (!m) return null;
+  const bytes = Buffer.alloc(20);
+  bytes.set([0x0a, 0x12, 0x09]);
+  bytes.writeBigUInt64LE(BigInt(`0x${m[1]}`), 3);
+  bytes[11] = 0x11;
+  bytes.writeBigUInt64LE(BigInt(`0x${m[2]}`), 12);
+  let name: string | null = null;
+  try {
+    const u = new URL(url);
+    const inPath = u.pathname.match(/\/place\/([^/@]+)/)?.[1];
+    name = u.searchParams.get("q") || (inPath ? decodeURIComponent(inPath.replace(/\+/g, " ")) : null);
+  } catch { /* the id is enough */ }
+  return { placeId: bytes.toString("base64url"), name };
+}
+
 const GOOGLE_HOST = /(^|\.)(google\.[a-z.]+|goo\.gl|app\.goo\.gl|g\.co)$/i;
 
-/** Follows a Google Maps link (short links redirect) and returns the place's coordinates. */
-export async function locationFromMapsLink(input: string): Promise<LinkLocation> {
+/** Follows a Google Maps link (short links redirect) and returns the place's coordinates, or its place id. */
+export async function locationFromMapsLink(input: string): Promise<LinkLocation | LinkPlace> {
   const text = String(input || "").trim();
   const direct = coordinatesInText(text);
-  if (direct) return inArea(direct);
+  if (direct) return inShirurArea(direct);
 
   const urlMatch = text.match(/https?:\/\/\S+/);
   if (!urlMatch) throw new Error("Paste the link from Google Maps (Share → Copy link).");
   let url = urlMatch[0];
+  let place: LinkPlace | null = null;
 
   // Follow redirects ourselves, only within Google, so the link can't send the server elsewhere.
   for (let hop = 0; hop < 6; hop++) {
     const host = new URL(url).hostname;
     if (!GOOGLE_HOST.test(host)) throw new Error("That is not a Google Maps link.");
     const found = coordinatesInText(url);
-    if (found) return inArea(found);
+    if (found) return inShirurArea(found);
+    place = placeInUrl(url) || place;
     const res = await fetch(url, {
       redirect: "manual",
       headers: { "User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36", "Accept-Language": "en-IN,en" },
@@ -56,19 +78,13 @@ export async function locationFromMapsLink(input: string): Promise<LinkLocation>
       url = new URL(next, url).toString();
       continue;
     }
-    // Some links only carry a place id; the page itself still names the coordinates.
+    if (place) return place;
+    // The page itself may still name the coordinates.
     const body = await res.text();
     const inPage = coordinatesInText(body);
-    if (inPage) return inArea(inPage);
+    if (inPage) return inShirurArea(inPage);
     break;
   }
-  // iPhone "Share" links of a place carry only its name and id, not its position.
+  if (place) return place;
   throw new Error("This link has no map position. In Google Maps, press and hold exactly on the shop to drop a pin, copy the numbers shown (like 18.82403, 74.37692) and paste them here.");
-}
-
-function inArea(loc: LinkLocation): LinkLocation {
-  if (loc.lat < AREA.minLat || loc.lat > AREA.maxLat || loc.lng < AREA.minLng || loc.lng > AREA.maxLng) {
-    throw new Error(`That link points outside Shirur (${loc.lat.toFixed(5)}, ${loc.lng.toFixed(5)}). Check it's the right place.`);
-  }
-  return loc;
 }
