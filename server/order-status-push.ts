@@ -15,6 +15,7 @@ import { isApnsToken } from "./apns";
 import { scheduleSnapPrompt } from "./snap-share";
 import { groceryOrders, restaurantOrders, streetFoodOrders } from "@shared/schema";
 import { parseDeliveryAddress } from "@shared/delivery-address";
+import { groceryStage } from "@shared/grocery-status";
 
 type OrderType = "grocery" | "restaurant" | "street_food";
 const TABLES = { grocery: groceryOrders, restaurant: restaurantOrders, street_food: streetFoodOrders } as const;
@@ -70,13 +71,19 @@ export async function arrivalMinutesForOrder(order: any): Promise<number | null>
 
 const STEPS = ["accepted", "preparing", "ready_for_pickup", "out_for_delivery", "delivered"] as const;
 
-function stepOf(status: string): number {
+const GROCERY_STEPS = ["accepted", "packaging", "out_for_delivery", "delivered"];
+
+function stepOf(status: string, orderType: OrderType): number {
+  if (orderType === "grocery") return GROCERY_STEPS.indexOf(groceryStage(status)) + 1;
   if (status === "assigned" || status === "arrived_at_pickup") return 3; // still "ready", rider on the way to the shop
   const i = STEPS.indexOf(status as any);
   return i >= 0 ? i + 1 : 0;
 }
 
-function describe(status: string, shop: string, eta: number | null): { title: string; body: string } | null {
+function describe(status: string, shop: string, eta: number | null, orderType: OrderType): { title: string; body: string } | null {
+  if (orderType === "grocery" && groceryStage(status) === "packaging") {
+    return { title: "Packaging your order", body: "Your groceries are being packed." };
+  }
   switch (status) {
     case "accepted":
       return { title: `${shop} accepted your order`, body: "Your order is confirmed." };
@@ -130,7 +137,7 @@ async function send(order: any, orderType: OrderType, status: string, eta: numbe
 
   const provider = order.providerId ? await storage.getServiceProvider(order.providerId) : null;
   const shop = orderType === "grocery" ? (provider?.businessName || "The store") : (provider?.businessName || "The restaurant");
-  const text = describe(status, shop, eta);
+  const text = describe(status, shop, eta, orderType);
   if (!text) return;
 
   const final = ["delivered", "cancelled", "declined"].includes(status);
@@ -159,8 +166,8 @@ async function send(order: any, orderType: OrderType, status: string, eta: numbe
         orderId: order.id,
         orderType,
         status,
-        step: String(stepOf(status)),
-        steps: String(STEPS.length),
+        step: String(stepOf(status, orderType)),
+        steps: String(orderType === "grocery" ? GROCERY_STEPS.length : STEPS.length),
         etaMinutes: eta ? String(eta) : "",
         shopName: shop,
         shopPhone,
@@ -182,7 +189,7 @@ export async function pushOrderStatusToCustomer(p: { orderId: string; orderType?
     const [order] = await db.select().from(table).where(eq(table.id, p.orderId)).limit(1);
     if (!order) return;
     const status = (order as any).status || p.status;
-    const stepKey = ["cancelled", "declined"].includes(status) ? "cancelled" : String(stepOf(status));
+    const stepKey = ["cancelled", "declined"].includes(status) ? "cancelled" : String(stepOf(status, p.orderType));
     if (stepKey === "0" || lastStepSent.get(p.orderId) === stepKey) return;
     lastStepSent.set(p.orderId, stepKey);
     if (lastStepSent.size > 5000) lastStepSent.delete(lastStepSent.keys().next().value as string);

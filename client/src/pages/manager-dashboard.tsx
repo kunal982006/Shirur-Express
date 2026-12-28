@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { deliveryDirectionsUrl, displayDeliveryAddress } from "@shared/delivery-address";
 import { isCallRequest } from "@shared/call-request";
+import { GROCERY_ACTION_LABEL, groceryStaffLabel } from "@shared/grocery-status";
 import { KITCHEN_STEPS, TAKEABLE_ORDER_STATUSES, type BookingStep, type BookingVisit } from "@shared/manager";
 
 type Person = { name: string; phone: string | null; email?: string | null };
@@ -114,7 +115,7 @@ function OrderCard({ order, history }: { order: Order; history?: boolean }) {
           <p className="font-bold text-gray-100">{order.shop.name}</p>
           <p className="text-xs text-gray-400">{TYPE_LABEL[order.orderType]} · #{order.id.slice(0, 8)} · {when(order.createdAt)}</p>
         </div>
-        <span className="shrink-0 rounded-full bg-white/10 px-2.5 py-1 text-xs font-semibold text-gray-200">{pretty(order.status)}</span>
+        <span className="shrink-0 rounded-full bg-white/10 px-2.5 py-1 text-xs font-semibold text-gray-200">{order.orderType === "grocery" ? groceryStaffLabel(order.status) : pretty(order.status)}</span>
       </div>
       {order.deliveryMode === "scheduled" && order.scheduledDeliveryTime && (
         <p className="mt-2 text-sm font-semibold text-amber-300">Deliver at {order.scheduledDeliveryTime}</p>
@@ -140,7 +141,7 @@ function OrderCard({ order, history }: { order: Order; history?: boolean }) {
           <div className="flex flex-wrap gap-2">
             {kitchen.map((s) => (
               <Button key={s.status} variant="outline" className="min-h-[40px] border-violet-500/40 bg-violet-500/15 px-3 text-sm text-violet-200 hover:bg-violet-500/25 hover:text-white" disabled={action.isPending}
-                onClick={() => action.mutate(() => api.post(`/manager/orders/${order.orderType}/${order.id}/status`, { status: s.status }))}>{s.label}</Button>
+                onClick={() => action.mutate(() => api.post(`/manager/orders/${order.orderType}/${order.id}/status`, { status: s.status }))}>{order.orderType === "grocery" ? GROCERY_ACTION_LABEL[s.status] : s.label}</Button>
             ))}
           </div>
         </div>

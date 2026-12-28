@@ -108,6 +108,7 @@ import { AdminShell, type AdminNavGroup } from "@/components/admin/admin-shell";
 import { ProviderPhoneDialog } from "@/components/admin/ProviderPhoneDialog";
 import { deliveryMapsUrl, displayDeliveryAddress } from "@shared/delivery-address";
 import { DELIVERY_FEE } from "@shared/coupons";
+import { GROCERY_ACTION_LABEL, groceryStaffLabel } from "@shared/grocery-status";
 
 // ─── Types ──────────────────────────────────────────────────────────
 
@@ -1180,7 +1181,7 @@ export default function AdminDashboard() {
                                                 <div className="flex items-center gap-2">
                                                     <span className="text-sm font-medium capitalize">{o.orderType.replace("_", " ")}</span>
                                                     <span className={`text-[10px] px-2 py-0.5 rounded-full border ${statusColor(o.status)}`}>
-                                                        {(o.status || 'pending').replace(/_/g, ' ')}
+                                                        {o.orderType === 'grocery' ? groceryStaffLabel(o.status) : (o.status || 'pending').replace(/_/g, ' ')}
                                                     </span>
                                                 </div>
                                                 <span className="text-xs text-gray-600 font-mono">#{o.id.slice(0, 8)}</span>
@@ -1339,7 +1340,7 @@ export default function AdminDashboard() {
                                                 <span className="font-mono text-sm text-gray-400">#{o.id.slice(0, 10)}</span>
                                                 <span className="text-sm font-medium capitalize text-gray-100">{o.orderType.replace("_", " ")}</span>
                                                 <span className={`text-[11px] px-2.5 py-0.5 rounded-full border font-medium ${statusColor(o.status)}`}>
-                                                    {(o.status || 'pending').replace(/_/g, ' ')}
+                                                    {o.orderType === 'grocery' ? groceryStaffLabel(o.status) : (o.status || 'pending').replace(/_/g, ' ')}
                                                 </span>
                                                 {o.paymentMethod === 'cod' && (
                                                     <span className="text-[10px] px-2 py-0.5 rounded bg-orange-500/20 text-orange-400 border border-orange-500/30 font-bold uppercase tracking-wider">
@@ -1572,7 +1573,7 @@ export default function AdminDashboard() {
                                                                     ) : (
                                                                         btn.icon
                                                                     )}
-                                                                    {btn.label}
+                                                                    {(o.orderType === 'grocery' && GROCERY_ACTION_LABEL[btn.status]) || btn.label}
                                                                 </Button>
                                                             ))}
                                                         </div>

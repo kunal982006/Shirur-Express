@@ -1,3 +1,4 @@
+import { groceryStatusLabel } from "@shared/grocery-status";
 import { SHARE_SNAP_ENABLED } from "@shared/feature-flags";
 import React, { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -17,6 +18,7 @@ const statusIcons: Record<string, React.ReactNode> = {
     pending: <Clock className="h-5 w-5" />,
     accepted: <CheckCircle className="h-5 w-5" />,
     preparing: <ChefHat className="h-5 w-5" />,
+    packaging: <Package className="h-5 w-5" />,
     ready_for_pickup: <Package className="h-5 w-5" />,
     assigned: <User className="h-5 w-5" />,
     out_for_delivery: <Truck className="h-5 w-5" />,
@@ -110,7 +112,7 @@ export default function OrderTracking() {
                                 variant={isDelivered || isStopped ? "default" : "secondary"}
                                 className={`shrink-0 ${isStopped ? "bg-red-500" : isDelivered ? "bg-green-500" : ""}`}
                             >
-                                {order.status?.replace(/_/g, " ").toUpperCase()}
+                                {(order.orderType === "grocery" ? groceryStatusLabel(order.status) : order.status?.replace(/_/g, " "))?.toUpperCase()}
                             </Badge>
                         </div>
                     </CardHeader>

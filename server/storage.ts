@@ -1,5 +1,6 @@
 // server/storage.ts (UPDATED FOR ELECTRICIAN FLOW)
 
+import { groceryStage } from "@shared/grocery-status";
 import {
   users,
   serviceProviders,
@@ -2181,11 +2182,22 @@ export class DatabaseStorage implements IStorage {
     return {
       order: { ...order, orderType },
       riderLocation,
-      statusTimeline: this.getStatusTimeline(order),
+      statusTimeline: this.getStatusTimeline(order, orderType),
     };
   }
 
-  private getStatusTimeline(order: any) {
+  private getStatusTimeline(order: any, orderType: string) {
+    if (orderType === 'grocery') {
+      const steps = ['placed', 'accepted', 'packaging', 'out_for_delivery', 'delivered'] as const;
+      const at = steps.indexOf(groceryStage(order.status) as any);
+      return [
+        { key: 'pending', label: 'Order Placed', completed: true, time: order.createdAt },
+        { key: 'accepted', label: 'Accepted', completed: at >= 1, time: null },
+        { key: 'packaging', label: 'Packaging', completed: at >= 2, time: null },
+        { key: 'out_for_delivery', label: 'Out for Delivery', completed: at >= 3, time: order.pickedUpAt },
+        { key: 'delivered', label: 'Delivered', completed: at >= 4, time: order.deliveredAt },
+      ];
+    }
     const statuses = [
       { key: 'pending', label: 'Order Placed', completed: true, time: order.createdAt },
       { key: 'accepted', label: 'Order Accepted', completed: ['accepted', 'preparing', 'ready_for_pickup', 'assigned', 'out_for_delivery', 'delivered'].includes(order.status || ''), time: null },

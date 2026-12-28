@@ -1,3 +1,4 @@
+import { groceryStatusLabel } from "@shared/grocery-status";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
 import api from "@/lib/api";
@@ -45,7 +46,7 @@ function getIcon(type: string, category: string) {
     return <Package className="h-5 w-5 text-gray-500" />;
 }
 
-function getStatusBadge(status: string) {
+function getStatusBadge(status: string, type: string) {
     const config: Record<string, { label: string; variant: "default" | "secondary" | "outline" | "destructive"; icon: React.ReactNode }> = {
         pending: { label: "Pending", variant: "secondary", icon: <Clock className="h-3 w-3" /> },
         paid: { label: "Paid", variant: "default", icon: <CheckCircle2 className="h-3 w-3" /> },
@@ -67,7 +68,7 @@ function getStatusBadge(status: string) {
     return (
         <Badge variant={s.variant} className="flex items-center gap-1 text-xs">
             {s.icon}
-            {s.label}
+            {type === "grocery_order" ? groceryStatusLabel(status) : s.label}
         </Badge>
     );
 }
@@ -172,7 +173,7 @@ export default function NotificationsPage() {
                                             </div>
 
                                             <div className="flex items-center justify-between mt-2">
-                                                {getStatusBadge(n.status)}
+                                                {getStatusBadge(n.status, n.type)}
                                                 {n.amount && (
                                                     <span className="text-sm font-bold text-foreground">
                                                         ₹{parseFloat(n.amount).toFixed(0)}

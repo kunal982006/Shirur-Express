@@ -1,3 +1,4 @@
+import { groceryStage, groceryStatusLabel } from "@shared/grocery-status";
 import React, { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
@@ -706,12 +707,11 @@ export default function MyBookings() {
                           <Badge variant="default" className={
                             order.status === 'delivered' ? 'bg-green-600' :
                             order.status === 'out_for_delivery' ? 'bg-orange-500' :
-                            order.status === 'assigned' ? 'bg-blue-500' :
-                            order.status === 'ready_for_pickup' ? 'bg-purple-500' :
+                            groceryStage(order.status) === 'packaging' ? 'bg-purple-500' :
                             order.status === 'cancelled' ? 'bg-red-600' :
                             'bg-green-600'
                           }>
-                            {(order.status || 'pending').replace(/_/g, ' ').toUpperCase()}
+                            {groceryStatusLabel(order.status).toUpperCase()}
                           </Badge>
                         </div>
                       </CardHeader>

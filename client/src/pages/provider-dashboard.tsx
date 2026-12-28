@@ -160,6 +160,7 @@ import {
   CommandSeparator,
 } from "@/components/ui/command"
 import { displayDeliveryAddress } from "@shared/delivery-address";
+import { GROCERY_ACTION_LABEL, groceryStaffLabel } from "@shared/grocery-status";
 
 // Technicians call this number; Shirur Express forwards the call to the customer.
 const SHIRUR_EXPRESS_CALL_NUMBER = "7840940113";
@@ -1288,7 +1289,7 @@ const BookingsManager: React.FC<{
                       {order.paymentMethod === 'cod' && <Badge variant="outline" className="text-orange-600 border-orange-600 bg-orange-50 dark:bg-orange-950/30">COD</Badge>}
                       {order.paymentMethod === 'online' && <Badge variant="outline" className="text-blue-600 border-blue-600 bg-blue-50 dark:bg-blue-950/30">PAID Online</Badge>}
                       <Badge className="bg-green-600">
-                        {order.status?.toUpperCase() || "CONFIRMED"}
+                        {groceryStaffLabel(order.status).toUpperCase()}
                       </Badge>
                     </div>
                   </CardTitle>
@@ -1328,7 +1329,7 @@ const BookingsManager: React.FC<{
                     const action = getOrderAction(order.status);
                     if (!action) return (
                       <Badge variant="outline" className="mt-2">
-                        {order.status === 'ready_for_pickup' ? '✅ Ready for Pickup' : order.status === 'delivered' ? '🎉 Delivered' : ''}
+                        {order.status === 'ready_for_pickup' ? '✅ Packed, waiting for delivery partner' : order.status === 'delivered' ? '🎉 Delivered' : ''}
                       </Badge>
                     );
                     return (
@@ -1338,7 +1339,7 @@ const BookingsManager: React.FC<{
                         disabled={updateGroceryOrderMutation.isPending}
                       >
                         {updateGroceryOrderMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
-                        {action.label}
+                        {GROCERY_ACTION_LABEL[action.nextStatus]}
                       </Button>
                     );
                   })()}
@@ -2601,7 +2602,7 @@ const GroceryOrderCard: React.FC<{
             </div>
           </div>
           <Badge variant={isPending ? "destructive" : "outline"}>
-            {(order.status || 'pending').toUpperCase().replace(/_/g, " ")}
+            {groceryStaffLabel(order.status).toUpperCase()}
           </Badge>
         </div>
       </CardHeader>
@@ -2648,19 +2649,19 @@ const GroceryOrderCard: React.FC<{
       {!isHistory && (
         <CardFooter className="flex justify-end gap-2 pt-2">
           {isPending ? (
-            <Button className="bg-blue-600 hover:bg-blue-700" size="sm" onClick={() => onStatusChange(order.id, "preparing")}>
-              Start Preparing
+            <Button className="bg-blue-600 hover:bg-blue-700" size="sm" onClick={() => onStatusChange(order.id, "accepted")}>
+              {GROCERY_ACTION_LABEL.accepted}
             </Button>
           ) : (
             <>
               {(order.status === "accepted") && (
                 <Button className="bg-blue-600 hover:bg-blue-700" size="sm" onClick={() => onStatusChange(order.id, "preparing")}>
-                  Start Preparing
+                  {GROCERY_ACTION_LABEL.preparing}
                 </Button>
               )}
               {order.status === "preparing" && (
                 <Button className="bg-orange-500 hover:bg-orange-600" size="sm" onClick={() => onStatusChange(order.id, "ready_for_pickup")}>
-                  Ready for Pickup
+                  {GROCERY_ACTION_LABEL.ready_for_pickup}
                 </Button>
               )}
               {order.status === "ready_for_pickup" && (

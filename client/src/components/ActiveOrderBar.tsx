@@ -1,6 +1,7 @@
 // Live order bar (like Blinkit / Swiggy): while a customer's order is on its way, a bar sits just
 // above the bottom menu on every screen, showing the current status and, once the rider has
 // picked it up, the arrival time. Tapping it opens the order tracking page.
+import { groceryStage } from "@shared/grocery-status";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { Bike, ChefHat, CheckCircle2, ChevronRight, PackageCheck, Receipt } from "lucide-react";
@@ -62,6 +63,9 @@ function describe(o: ActiveOrder, countdown: Countdown | null) {
     if (o.status === "pending" || o.status === "paid") return { icon: Receipt, title, sub: `Order placed at ${o.shopName}` };
     if (["ready_for_pickup", "assigned", "arrived_at_pickup"].includes(o.status)) return { icon: PackageCheck, title, sub: "Food is ready, being picked up" };
     return { icon: ChefHat, title, sub: `${o.shopName} is preparing your food` };
+  }
+  if (o.orderType === "grocery" && groceryStage(o.status) === "packaging") {
+    return { icon: PackageCheck, title: "Packaging your order", sub: "Your groceries are being packed" };
   }
   switch (o.status) {
     case "pending":
