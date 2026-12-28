@@ -4345,7 +4345,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const order = { ...trackingInfo.order, rider: rider ? { id: rider.id, username: rider.username, phone: rider.phone } : null };
       // Restaurant / store number for the customer's "Call restaurant" button.
       const shop = order.providerId ? await storage.getServiceProvider(order.providerId).catch(() => undefined) : undefined;
-      res.json({ ...trackingInfo, order, etaMinutes, shopPhone: shop?.user?.phone || null, serverNow: Date.now() });
+      res.json({ ...trackingInfo, order, etaMinutes, shopPhone: shop?.contactPhone || shop?.user?.phone || null, serverNow: Date.now() });
     } catch (error: any) {
       console.error("Track order error:", error);
       res.status(400).json({ message: error.message || "Error tracking order" });
@@ -4627,7 +4627,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           username: users.username,
           phone: users.phone,
           businessName: serviceProviders.businessName,
-          providerPhone: providerUsers.phone,
+          providerPhone: sql<string | null>`coalesce(${serviceProviders.contactPhone}, ${providerUsers.phone})`,
           riderId: groceryOrders.riderId,
           riderAcceptedAt: groceryOrders.riderAcceptedAt,
           riderName: riderUsers.username,
@@ -4658,7 +4658,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           username: users.username,
           phone: users.phone,
           businessName: serviceProviders.businessName,
-          providerPhone: providerUsers.phone,
+          providerPhone: sql<string | null>`coalesce(${serviceProviders.contactPhone}, ${providerUsers.phone})`,
           riderId: streetFoodOrders.riderId,
           riderAcceptedAt: streetFoodOrders.riderAcceptedAt,
           riderName: riderUsers.username,
@@ -4689,7 +4689,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           username: users.username,
           phone: users.phone,
           businessName: serviceProviders.businessName,
-          providerPhone: providerUsers.phone,
+          providerPhone: sql<string | null>`coalesce(${serviceProviders.contactPhone}, ${providerUsers.phone})`,
           riderId: restaurantOrders.riderId,
           riderAcceptedAt: restaurantOrders.riderAcceptedAt,
           riderName: riderUsers.username,
@@ -5176,7 +5176,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         rating: p.rating,
         reviewCount: p.reviewCount,
         address: p.address,
-        phone: p.user?.phone || null,
+        phone: p.contactPhone || p.user?.phone || null,
         username: p.user?.username || null,
         experience: p.experience,
         profileImageUrl: p.profileImageUrl,
@@ -5337,7 +5337,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         isAvailable: serviceProviders.isAvailable,
         createdAt: serviceProviders.createdAt,
         profileImageUrl: serviceProviders.profileImageUrl,
-        phone: users.phone,
+        phone: sql<string | null>`coalesce(${serviceProviders.contactPhone}, ${users.phone})`,
+        loginPhone: users.phone,
       }).from(serviceProviders)
         .leftJoin(users, eq(users.id, serviceProviders.userId))
         .orderBy(desc(serviceProviders.createdAt));
@@ -5388,27 +5389,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Change a provider's phone number. It lives on the owner's user account, so it
-  // is also their login phone — must stay unique across users.
+  // Change the number to call a provider on (shown in admin, rider and customer screens).
+  // Stored on the provider, not the owner's login phone, so the same number may also
+  // belong to another account (e.g. the owner's old customer signup).
   app.patch("/api/admin/providers/:id/phone", isAdmin, async (req: AuthRequest, res: Response) => {
     try {
       const phone = String(req.body.phone ?? "").replace(/\D/g, "");
       if (!/^\d{10}$/.test(phone)) {
         return res.status(400).json({ message: "Phone number must be exactly 10 digits" });
       }
-      const provider = await db.query.serviceProviders.findFirst({ where: eq(serviceProviders.id, req.params.id) });
-      if (!provider) return res.status(404).json({ message: "Provider not found" });
-
-      const existing = await storage.getUserByPhone(phone);
-      if (existing && existing.id !== provider.userId) {
-        return res.status(409).json({ message: "This phone number is already used by another account" });
-      }
-      const [updated] = await db.update(users)
-        .set({ phone })
-        .where(eq(users.id, provider.userId))
-        .returning({ id: users.id, phone: users.phone });
-      if (!updated) return res.status(404).json({ message: "Provider's user account not found" });
-      res.json({ id: provider.id, phone: updated.phone });
+      const [updated] = await db.update(serviceProviders)
+        .set({ contactPhone: phone })
+        .where(eq(serviceProviders.id, req.params.id))
+        .returning({ id: serviceProviders.id, contactPhone: serviceProviders.contactPhone });
+      if (!updated) return res.status(404).json({ message: "Provider not found" });
+      res.json({ id: updated.id, phone: updated.contactPhone });
     } catch (error: any) {
       console.error("Update provider phone error:", error);
       res.status(500).json({ message: error.message });

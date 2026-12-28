@@ -135,7 +135,7 @@ async function send(order: any, orderType: OrderType, status: string, eta: numbe
 
   const final = ["delivered", "cancelled", "declined"].includes(status);
   // Numbers for the notification's "Call restaurant" / "Call rider" buttons (only while it's useful).
-  const shopPhone = !final ? (provider?.user?.phone || "") : "";
+  const shopPhone = !final ? (provider?.contactPhone || provider?.user?.phone || "") : "";
   const riderPhone = !final && order.riderId ? ((await storage.getUser(order.riderId))?.phone || "") : "";
   for (const token of tokens) {
     if (isApnsToken(token)) {
