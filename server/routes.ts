@@ -5802,6 +5802,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // --- POPULAR ITEMS ROUTES ---
 
+  const HOME_ROW_SWAPS = new Map<string, string>([
+    // Hotel Saniraje: Mutton Special Thali -> Annapurna Biryani House: Veg Thali
+    ["c9i064d3ns0uth0c4rifxp4w", "qt5tdkx73mfb4e2wa9plyds0"],
+  ]);
+
   // Get all popular items (Public)
   app.get("/api/homepage/popular", async (_req: Request, res: Response) => {
     try {
@@ -5819,7 +5824,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Same order counters and badges as the category rows.
       await getFoodCollectionItems();
       const withCounter = (item: any) => ({ ...item, ...(dishCounters.get(item.id) || { orderCount: 0, isMostlySelling: false, badge: null }) });
-      res.json({ ...data, streetFood: data.streetFood.map(withCounter), menuItems: data.menuItems.map(withCounter) });
+      // The owner's swaps in the first food row: another dish takes this one's place there. The
+      // dish stays on its restaurant's menu; if its replacement is off the menu, it just drops out.
+      const menuItems = data.menuItems.flatMap((item: any) => {
+        const swapId = HOME_ROW_SWAPS.get(item.id);
+        if (!swapId) return [item];
+        const swap = dishById.get(swapId);
+        return swap && !data.menuItems.some((other: any) => other.id === swapId) ? [swap] : [];
+      });
+      res.json({ ...data, streetFood: data.streetFood.map(withCounter), menuItems: menuItems.map(withCounter) });
     } catch (error: any) {
       console.error("Get popular items error:", error);
       res.status(500).json({ message: error.message || "Error fetching popular items" });
