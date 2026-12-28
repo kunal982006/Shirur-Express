@@ -27,7 +27,7 @@ export interface BestSeller {
 const b = (id: string, name: string, size: string, group: BestSellerGroup, imageUrl?: string): BestSeller => ({ id, name, size, group, imageUrl });
 
 export const GMART_BEST_SELLERS: BestSeller[] = [
-  b("zdyiadtc8hthmp3zt41lwrpm", "Lay's Classic Salted", "28 g", "snacks"),
+  b("zdyiadtc8hthmp3zt41lwrpm", "Lay's Salted", "28 g", "snacks"),
   b("dvg02xyqizevmiyxk7n4j249", "Coca-Cola", "Small bottle", "drinks"),
   b("iu27qoluh9o3gajnrgwqjjz0", "Dairy Milk Silk Mousse", "1 bar", "sweet"), // mid-range
   b("lw5uzlk41y0atuva47flo1ze", "Maggi Noodles", "Pack of 2", "snacks", "https://shirur-express.onrender.com/grocery/maggi-2-minute-noodles-pack-of-2.webp"),
