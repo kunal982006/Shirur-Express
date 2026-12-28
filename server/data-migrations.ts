@@ -4,7 +4,7 @@
 
 import { db, pool } from "./db";
 import { menuItemRestaurantPrices, restaurantMenuItems, serviceProviders, streetFoodItems } from "../shared/schema";
-import { and, eq, ilike } from "drizzle-orm";
+import { and, eq, ilike, or } from "drizzle-orm";
 import { updateGangaGrandMenuCard } from "./ganga-menu-card-2026-12";
 import { updateSadguruMenuCard } from "./sadguru-menu-card-2026-12";
 import { JOY_MEAL, WOODLAND_BURGER_COMBO, WOODLAND_PIZZA_COMBO, type ComboOffer } from "../shared/offers";
@@ -459,6 +459,64 @@ async function addWoodlandChristmasCombos() {
   await addComboDish(WOODLAND_PIZZA_COMBO);
 }
 
+// Rename shops: "Pocket Cafe" → "Pokket Cafe", "Elite Kuice and Snacks" → "Elite Juice and Snacks".
+// Matched by pattern since the exact stored spelling may vary; skipped unless exactly one shop matches.
+async function renamePokketAndElite() {
+  const renames = [
+    { pattern: "%pocket%", name: "Pokket Cafe" },
+    { pattern: "%elite%snacks%", name: "Elite Juice and Snacks" },
+  ];
+  for (const r of renames) {
+    const found = await db.select({ id: serviceProviders.id, businessName: serviceProviders.businessName })
+      .from(serviceProviders).where(ilike(serviceProviders.businessName, r.pattern));
+    if (found.length !== 1) {
+      console.warn(`[migration] rename to "${r.name}": ${found.length} shops match ${r.pattern}, skipped`, found.map(f => f.businessName));
+      continue;
+    }
+    await db.update(serviceProviders).set({ businessName: r.name }).where(eq(serviceProviders.id, found[0].id));
+    console.log(`[migration] renamed "${found[0].businessName}" → "${r.name}"`);
+  }
+}
+
+// Sangram Palace & Banquet Hall charges 5% GST on food (the only shop that does).
+async function sangramPalaceGst() {
+  const found = await db.select({ id: serviceProviders.id, businessName: serviceProviders.businessName })
+    .from(serviceProviders).where(ilike(serviceProviders.businessName, "%sangram%"));
+  if (found.length !== 1) {
+    console.warn(`[migration] Sangram GST: ${found.length} shops match, skipped`, found.map(f => f.businessName));
+    return;
+  }
+  await db.update(serviceProviders).set({ gstPercent: 5 }).where(eq(serviceProviders.id, found[0].id));
+  console.log(`[migration] 5% GST on for "${found[0].businessName}"`);
+}
+
+// Hotel Radhika's logo as its profile photo (restaurant cards and menu page).
+async function hotelRadhikaLogo() {
+  const found = await db.select({ id: serviceProviders.id, businessName: serviceProviders.businessName })
+    .from(serviceProviders).where(ilike(serviceProviders.businessName, "%radhika%"));
+  if (found.length !== 1) {
+    console.warn(`[migration] Hotel Radhika logo: ${found.length} shops match, skipped`, found.map(f => f.businessName));
+    return;
+  }
+  await db.update(serviceProviders)
+    .set({ profileImageUrl: "https://shirur-express.onrender.com/images/providers/hotel-radhika.jpg" })
+    .where(eq(serviceProviders.id, found[0].id));
+}
+
+// Hotel Aaichi Recipe (आईची रेसिपी): its logo as the profile photo.
+async function aaichiRecipeLogo() {
+  const found = await db.select({ id: serviceProviders.id, businessName: serviceProviders.businessName })
+    .from(serviceProviders)
+    .where(or(ilike(serviceProviders.businessName, "%आईची%"), ilike(serviceProviders.businessName, "%aaichi%"), ilike(serviceProviders.businessName, "%aai chi%")));
+  if (found.length !== 1) {
+    console.warn(`[migration] Aaichi Recipe logo: ${found.length} shops match, skipped`, found.map(f => f.businessName));
+    return;
+  }
+  await db.update(serviceProviders)
+    .set({ profileImageUrl: "https://shirur-express.onrender.com/images/providers/aaichi-recipe.jpg" })
+    .where(eq(serviceProviders.id, found[0].id));
+}
+
 const MIGRATIONS: Migration[] = [
   { name: "2026-11-rudra-new-menu-card-plus-15pct", run: updateRudraMenu },
   // Applied again (Nov 21): the live menu didn't match the card. Makes it exactly the card +15%.
@@ -476,6 +534,10 @@ const MIGRATIONS: Migration[] = [
   { name: "2026-12-21-cafe-of-joy-joy-meal-combo", run: addCafeOfJoyJoyMeal },
   { name: "2026-12-23-woodland-christmas-combos", run: addWoodlandChristmasCombos },
   { name: "2026-12-27-sadguru-menu-card-plus-15pct", run: updateSadguruMenuCard },
+  { name: "2026-12-28-rename-pokket-cafe-elite-juice", run: renamePokketAndElite },
+  { name: "2026-12-28-sangram-palace-gst-5pct", run: sangramPalaceGst },
+  { name: "2026-12-28-hotel-radhika-logo", run: hotelRadhikaLogo },
+  { name: "2026-12-28-aaichi-recipe-logo", run: aaichiRecipeLogo },
 ];
 
 export async function runDataMigrations() {

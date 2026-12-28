@@ -1,3 +1,4 @@
+import { gstPercentOf } from "@shared/gst";
 import { useEffect, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { Link, useLocation } from "wouter";
@@ -227,7 +228,10 @@ export default function Checkout() {
   // G-Mart grocery orders have their own delivery fee (items without a type come from G-Mart).
   const isGmartCart = items.length > 0 && items.every(item => !item.itemType || item.itemType === 'grocery');
   const orderDeliveryFee = isGmartCart ? GMART_DELIVERY_FEE : DELIVERY_FEE;
-  const couponPricing = priceOrder(subtotal, activeCoupon, orderDeliveryFee);
+  // GST: only restaurant orders from a shop that charges it (Sangram Palace, 5%).
+  const isRestaurantCart = items.length > 0 && items.every(item => item.itemType === 'restaurant');
+  const gstPercent = isRestaurantCart ? gstPercentOf(provider) : 0;
+  const couponPricing = priceOrder(subtotal, activeCoupon, orderDeliveryFee, gstPercent);
 
   // --- EXPRESS COINS (restaurant & street food only) ---
   const { data: coinWallet } = useCoinWallet();
@@ -952,6 +956,15 @@ export default function Checkout() {
                   <span className="text-muted-foreground">Item total</span>
                   <span className="font-medium">₹{subtotal.toFixed(0)}</span>
                 </div>
+                {pricing.gst > 0 && (
+                  <div>
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">GST {gstPercent}% <span className="text-xs">({provider?.businessName})</span></span>
+                      <span className="font-medium">₹{pricing.gst.toFixed(2)}</span>
+                    </div>
+                    <p className="text-[11px] leading-snug text-amber-700 dark:text-amber-400">ℹ️ Only {provider?.businessName} charges GST. Other restaurants on Shirur Express don't.</p>
+                  </div>
+                )}
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">
                     Delivery fee{distanceInMeters !== null && !savedAddress?.manual && <span className="ml-1 text-xs">({distanceInKm.toFixed(1)} km)</span>}

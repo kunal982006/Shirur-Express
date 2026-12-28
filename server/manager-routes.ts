@@ -120,7 +120,7 @@ const personColumns = { columns: { id: true, username: true, phone: true, email:
 const orderRelations = {
   user: personColumns,
   rider: { columns: { id: true, username: true, phone: true } },
-  provider: { columns: { id: true, businessName: true, address: true }, with: { user: { columns: { phone: true } } } },
+  provider: { columns: { id: true, businessName: true, address: true, contactPhone: true }, with: { user: { columns: { phone: true } } } },
 } as const;
 
 async function ordersForManager(managerId: string, finished: boolean) {
@@ -162,7 +162,7 @@ async function ordersForManager(managerId: string, finished: boolean) {
       name: names.get(i.productId) || i.name || "Item", quantity: i.quantity, price: i.price,
     })),
     customer: { name: o.user?.username || "Customer", phone: o.user?.phone || null, email: realEmail(o.user?.email) },
-    shop: { name: o.provider?.businessName || "Shop", address: o.provider?.address || null, phone: o.provider?.user?.phone || null },
+    shop: { name: o.provider?.businessName || "Shop", address: o.provider?.address || null, phone: o.provider?.contactPhone || o.provider?.user?.phone || null },
     rider: o.rider ? { name: o.rider.username, phone: o.rider.phone, isMe: o.rider.id === managerId, accepted: !!o.riderAcceptedAt } : null,
     // What to pay at the shop's counter. Earnings are deliberately not sent.
     payShop: o.settlement ? { amount: o.settlement.restaurantBill, missingPrices: o.settlement.missingPrices } : null,
@@ -179,7 +179,7 @@ async function bookingsForManager(finished: boolean) {
     ),
     with: {
       user: personColumns,
-      provider: { columns: { id: true, businessName: true, address: true }, with: { user: { columns: { phone: true } } } },
+      provider: { columns: { id: true, businessName: true, address: true, contactPhone: true }, with: { user: { columns: { phone: true } } } },
       problem: true, serviceOffering: true, invoice: true,
     },
     orderBy: [desc(bookings.createdAt)],
@@ -202,7 +202,7 @@ async function bookingsForManager(finished: boolean) {
       estimatedCost: b.estimatedCost,
       providerId: b.providerId,
       customer: { name: b.user?.username || "Customer", phone: b.userPhone || b.user?.phone || null, email: realEmail(b.user?.email) },
-      technician: b.provider ? { id: b.provider.id, name: b.provider.businessName, phone: b.provider.user?.phone || null } : null,
+      technician: b.provider ? { id: b.provider.id, name: b.provider.businessName, phone: b.provider.contactPhone || b.provider.user?.phone || null } : null,
       invoice: b.invoice ? { id: b.invoice.id, total: b.invoice.totalAmount, paymentStatus: b.invoice.paymentStatus } : null,
       visit,
       next: nextBookingStep({ status: b.status, providerId: b.providerId, visit }),
@@ -365,7 +365,7 @@ export function registerManagerRoutes(app: Express, deps: {
   app.get("/api/manager/technicians", isManager, handle(async (_req, res) => {
     const rows = await db.select({
       id: serviceProviders.id, name: serviceProviders.businessName, isAvailable: serviceProviders.isAvailable,
-      address: serviceProviders.address, phone: users.phone, category: serviceCategories.name,
+      address: serviceProviders.address, phone: sql<string | null>`coalesce(${serviceProviders.contactPhone}, ${users.phone})`, category: serviceCategories.name,
     }).from(serviceProviders)
       .innerJoin(serviceCategories, eq(serviceProviders.categoryId, serviceCategories.id))
       .leftJoin(users, eq(serviceProviders.userId, users.id))

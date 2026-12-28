@@ -8,10 +8,11 @@ import { useToast } from "@/hooks/use-toast";
 import api from "@/lib/api";
 
 interface ProviderPhoneDialogProps {
-    provider: { id: string; businessName: string; phone?: string | null };
+    provider: { id: string; businessName: string; phone?: string | null; loginPhone?: string | null };
 }
 
-// Lets admins change a provider's (e.g. restaurant's) phone number.
+// Lets admins change the number used to call a provider (e.g. a restaurant).
+// It does not change the owner's login number.
 export function ProviderPhoneDialog({ provider }: ProviderPhoneDialogProps) {
     const [open, setOpen] = useState(false);
     const [phone, setPhone] = useState("");
@@ -46,7 +47,9 @@ export function ProviderPhoneDialog({ provider }: ProviderPhoneDialogProps) {
                 <DialogHeader>
                     <DialogTitle>Phone number · {provider.businessName}</DialogTitle>
                     <DialogDescription>
-                        This is also the owner's login phone — they will log in with the new number.
+                        The number we, riders and customers call for this shop. It can be any number,
+                        even one already used by another account. Their login number stays
+                        {provider.loginPhone ? ` ${provider.loginPhone}` : " the same"}.
                     </DialogDescription>
                 </DialogHeader>
                 <form

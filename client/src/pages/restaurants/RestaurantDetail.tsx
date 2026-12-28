@@ -1,3 +1,4 @@
+import { gstPercentOf, gstNote } from "@shared/gst";
 import { SharedDishSheet, useSharedDish } from "@/components/restaurants/SharedDishSheet";
 import { badgeText, orderCountText, useDishHighlights } from "@/components/restaurants/dish-highlights";
 import { useShareFocus } from "@/hooks/use-share-focus";
@@ -368,6 +369,11 @@ export default function RestaurantDetail() {
                     </TabsList>
 
                     <TabsContent value="order" className="m-0 min-h-[60vh]">
+                        {gstPercentOf(restaurant) > 0 && (
+                            <div className="mx-4 mt-3 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200">
+                                ℹ️ {gstNote(restaurant.businessName, gstPercentOf(restaurant))}
+                            </div>
+                        )}
                         {/* Sticky Search & Category Navigation Bar (Always Accessible on Mobile) */}
                         <div className="sticky top-[calc(4rem+env(safe-area-inset-top))] z-30 bg-background/95 backdrop-blur-md border-b shadow-sm">
                             {/* Search in Menu + Categories Filter Button */}

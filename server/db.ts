@@ -115,6 +115,9 @@ export async function checkDatabaseConnection(): Promise<boolean> {
           ALTER TABLE delivery_bills ADD COLUMN IF NOT EXISTS source_id TEXT;
           ALTER TABLE delivery_bills ADD COLUMN IF NOT EXISTS details JSONB;
           ALTER TABLE service_providers ADD COLUMN IF NOT EXISTS avg_cost_per_person INTEGER;
+          ALTER TABLE service_providers ADD COLUMN IF NOT EXISTS contact_phone VARCHAR;
+          ALTER TABLE service_providers ADD COLUMN IF NOT EXISTS gst_percent INTEGER;
+          ALTER TABLE restaurant_orders ADD COLUMN IF NOT EXISTS gst_amount DECIMAL(10,2) DEFAULT 0;
           CREATE TABLE IF NOT EXISTS qr_scans (
             id SERIAL PRIMARY KEY,
             code VARCHAR(12) NOT NULL,

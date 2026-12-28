@@ -398,7 +398,7 @@ const OrderCard: React.FC<OrderCardProps> = ({
     const provider = order.provider;
     const pickupName = provider?.businessName || (orderType === 'grocery' ? "Grocery Store" : "Restaurant");
     const pickupAddress = provider?.address || "";
-    const pickupPhone: string | null = provider?.user?.phone || null;
+    const pickupPhone: string | null = provider?.contactPhone || provider?.user?.phone || null;
     // A real link (not window.open): the Android app hands it to Google Maps.
     const dropMapsUrl = deliveryDirectionsUrl(order.deliveryAddress);
     const customerName: string = order.user?.username || "Customer";
