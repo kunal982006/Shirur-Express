@@ -32,6 +32,7 @@ import { LocalFavourites } from "@/components/restaurants/LocalFavourites";
 import { useDeliveryEstimate } from "@/hooks/use-delivery-address";
 import { formatDistance } from "@/lib/location";
 import { FAST_DELIVERY_MINUTES } from "@shared/fast-delivery";
+import { LiveTrackCards } from "@/components/LiveTrackCards";
 import { GmartBestSellers } from "@/components/grocery/GmartBestSellers";
 import CoinBalanceChip from "@/components/coins/CoinBalanceChip";
 import ExpressCoin from "@/components/coins/ExpressCoin";
@@ -500,6 +501,8 @@ export default function Home() {
       </div>
 
       <main className="mx-auto max-w-6xl space-y-2.5 px-3 pt-2 sm:px-6 sm:pt-3">
+        <LiveTrackCards />
+
         {/* Fasting day banner (Datta Jayanti), with its own close button */}
         <UpvasDayBanner />
 
@@ -550,26 +553,6 @@ export default function Home() {
         </div>
 
         <GmartBestSellers />
-
-        <section>
-          <button
-            className="app-home__help w-full"
-            onClick={() => navigate("/my-bookings")}
-          >
-            <span className="grid h-7 w-7 place-items-center rounded-lg bg-primary/10 text-primary shrink-0">
-              <Package className="h-3.5 w-3.5" />
-            </span>
-            <div className="min-w-0 flex-1 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs font-bold text-slate-900">Track an order</span>
-                <span className="text-[10.5px] text-slate-500 hidden sm:inline">• Bookings & live status</span>
-              </div>
-              <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-primary shrink-0">
-                View <ChevronRight className="h-3.5 w-3.5" />
-              </span>
-            </div>
-          </button>
-        </section>
 
         <TrendingBanner />
 

@@ -139,10 +139,6 @@
     @apply flex min-h-20 items-center gap-3 rounded-2xl bg-emerald-700 p-3.5 text-white shadow-sm transition-transform hover:-translate-y-0.5;
   }
 
-  .app-home__help {
-    @apply flex items-center gap-2.5 rounded-xl border border-border bg-card px-3 py-2 text-left shadow-sm transition-shadow hover:shadow-md;
-  }
-
   .app-service-tile {
     @apply flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-xl border border-border bg-card px-1 py-1.5 text-center text-[10.5px] font-semibold text-slate-800 shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary hover:shadow-md sm:min-h-[72px] sm:text-xs;
   }

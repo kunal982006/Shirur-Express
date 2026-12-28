@@ -11,7 +11,7 @@ import api from "@/lib/api";
 import { useDeliveryCountdown } from "@/hooks/use-delivery-countdown";
 import type { Countdown } from "@shared/fast-delivery";
 
-interface ActiveOrder {
+export interface ActiveOrder {
   id: string;
   orderType: string;
   status: string;
@@ -54,7 +54,7 @@ function saveActiveOrders(userId: string | undefined, orders: ActiveOrder[]) {
   try { localStorage.setItem(SAVED_KEY, JSON.stringify({ userId, savedAt: Date.now(), orders })); } catch { /* storage unavailable */ }
 }
 
-function describe(o: ActiveOrder, countdown: Countdown | null) {
+export function describeOrder(o: ActiveOrder, countdown: Countdown | null) {
   // 20-minute delivery: the countdown is the headline, like Blinkit / Zomato.
   if (countdown) {
     const title = countdown.overdue ? "Arriving any moment" : `Arriving in ${countdown.minutesLeft} min`;
@@ -86,13 +86,9 @@ function describe(o: ActiveOrder, countdown: Countdown | null) {
   }
 }
 
-export function ActiveOrderBar() {
+/** The customer's orders on their way right now, newest first. Shared by this bar and the home page. */
+export function useActiveOrders(): ActiveOrder[] | undefined {
   const { user } = useAuth();
-  const [location, setLocation] = useLocation();
-  // A "View cart" bar takes the same spot while the cart has items.
-  const cartCount = useCartStore((s: any) => s.items?.length || 0);
-  const hidden = cartCount > 0 || HIDDEN_PREFIXES.some((p) => location.startsWith(p));
-
   const { data } = useQuery<ActiveOrder[]>({
     queryKey: ["/api/customer/active-orders"],
     queryFn: () => api.get("/customer/active-orders").then((r) => {
@@ -107,11 +103,23 @@ export function ActiveOrderBar() {
     refetchInterval: 30000,
     refetchOnWindowFocus: true,
   });
+  return user?.id ? data : undefined;
+}
+
+export function ActiveOrderBar() {
+  const { user } = useAuth();
+  const [location, setLocation] = useLocation();
+  // A "View cart" bar takes the same spot while the cart has items.
+  const cartCount = useCartStore((s: any) => s.items?.length || 0);
+  // The home page shows live orders in a card at its top instead (LiveTrackCards).
+  const hidden = cartCount > 0 || location === "/" || HIDDEN_PREFIXES.some((p) => location.startsWith(p));
+
+  const data = useActiveOrders();
 
   const order = data?.[0];
   const countdown = useDeliveryCountdown(order, order?.serverNow);
-  if (!user?.id || hidden || !order) return null;
-  const { icon: Icon, title, sub } = describe(order, countdown);
+  if (!user?.id || hidden || !data || !order) return null;
+  const { icon: Icon, title, sub } = describeOrder(order, countdown);
   const more = data.length - 1;
 
   return (
