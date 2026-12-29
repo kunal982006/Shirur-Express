@@ -23,7 +23,7 @@ export function smallOrderFeeFor(subtotal: number): number {
   return Math.min(SMALL_ORDER_FEE_MAX, Math.max(1, Math.ceil(Math.round(fee * 100) / 100)));
 }
 
-export const COUPON_DISCOUNT_TYPES = ["percent", "flat", "free_delivery"] as const;
+export const COUPON_DISCOUNT_TYPES = ["percent", "flat", "free_delivery", "flat_free_delivery"] as const;
 export type CouponDiscountType = typeof COUPON_DISCOUNT_TYPES[number];
 
 /**
@@ -38,7 +38,7 @@ export type OrderScope = Exclude<CouponScope, "all">;
 export interface CouponRules {
   code: string;
   discountType: CouponDiscountType;
-  /** Percent (1–100) for "percent", rupees for "flat", unused for "free_delivery". */
+  /** Percent (1–100) for "percent", rupees for "flat" and "flat_free_delivery", unused for "free_delivery". */
   discountValue: number;
   /** Largest discount a "percent" coupon can give, in rupees. null = no cap. */
   maxDiscount: number | null;
@@ -90,6 +90,9 @@ export function priceOrder(subtotalIn: number, coupon?: CouponRules | null, deli
       itemDiscount = Math.max(coupon.discountValue, 0);
     } else if (coupon.discountType === "free_delivery") {
       deliveryDiscount = deliveryFee;
+    } else if (coupon.discountType === "flat_free_delivery") {
+      itemDiscount = Math.max(coupon.discountValue, 0);
+      deliveryDiscount = deliveryFee;
     }
     itemDiscount = round2(Math.min(itemDiscount, subtotal));
   }
@@ -109,6 +112,8 @@ export function describeCoupon(c: CouponRules): string {
       ? `${c.discountValue}% off${c.maxDiscount ? ` up to ${rupee(c.maxDiscount)}` : ""}`
       : c.discountType === "flat"
         ? `${rupee(c.discountValue)} off`
+        : c.discountType === "flat_free_delivery"
+          ? `${rupee(c.discountValue)} off + free delivery`
         : "Free delivery";
   if (c.minOrderAmount > 0) text += ` on orders of ${rupee(c.minOrderAmount)}+`;
   return text;

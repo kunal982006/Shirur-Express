@@ -237,7 +237,7 @@ type CouponInput = z.infer<z.ZodObject<typeof couponFields>>;
 function couponValues(input: CouponInput): { values: Omit<typeof coupons.$inferInsert, "code"> } | { error: string } {
   const value = input.discountValue ?? 0;
   if (input.discountType === "percent" && (value <= 0 || value > 100)) return { error: "Percent off must be between 1 and 100." };
-  if (input.discountType === "flat" && value <= 0) return { error: "Enter the amount to take off." };
+  if ((input.discountType === "flat" || input.discountType === "flat_free_delivery") && value <= 0) return { error: "Enter the amount to take off." };
   if (input.startsAt && input.endsAt && input.endsAt <= input.startsAt) return { error: "The end time must be after the start time." };
   return {
     values: {

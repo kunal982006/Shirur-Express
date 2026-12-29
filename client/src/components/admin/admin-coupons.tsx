@@ -396,7 +396,7 @@ export default function AdminCoupons() {
               <Segmented
                 value={form.discountType}
                 onChange={(v) => set("discountType", v)}
-                options={[{ value: "percent", label: "% off" }, { value: "flat", label: "₹ off" }, { value: "free_delivery", label: "Free delivery" }]}
+                options={[{ value: "percent", label: "% off" }, { value: "flat", label: "₹ off" }, { value: "free_delivery", label: "Free delivery" }, { value: "flat_free_delivery", label: "₹ off + free delivery" }]}
               />
             </Field>
 
@@ -589,7 +589,7 @@ function Toggle({ label, hint, checked, onChange }: { label: string; hint: strin
 
 function Segmented<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { value: T; label: string }[] }) {
   return (
-    <div className="flex gap-1 p-1 rounded-lg bg-white/5 border border-white/10">
+    <div className={`${options.length > 3 ? "grid grid-cols-2" : "flex"} gap-1 p-1 rounded-lg bg-white/5 border border-white/10`}>
       {options.map((o) => (
         <button key={o.value} type="button" onClick={() => onChange(o.value)}
           className={`flex-1 rounded-md px-2 py-1.5 text-sm font-medium transition-colors ${value === o.value ? "bg-pink-600 text-white" : "text-gray-400 hover:text-white"}`}>

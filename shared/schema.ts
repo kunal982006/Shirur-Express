@@ -903,7 +903,7 @@ export const coupons = pgTable("coupons", {
   id: text("id").$defaultFn(() => createId()).primaryKey(),
   code: text("code").notNull().unique(), // Upper case, no spaces
   description: text("description"),
-  discountType: text("discount_type").notNull().$type<"percent" | "flat" | "free_delivery">(),
+  discountType: text("discount_type").notNull().$type<"percent" | "flat" | "free_delivery" | "flat_free_delivery">(),
   discountValue: decimal("discount_value", { precision: 10, scale: 2 }).notNull().default("0"),
   maxDiscount: decimal("max_discount", { precision: 10, scale: 2 }), // Cap for percent coupons
   minOrderAmount: decimal("min_order_amount", { precision: 10, scale: 2 }).notNull().default("0"),
