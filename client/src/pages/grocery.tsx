@@ -9,6 +9,7 @@ import { API_BASE_URL } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import ProductCard from "@/components/grocery/product-card";
+import { GMART_HOURS_TEXT } from "@shared/gmart-hours";
 import ShopkeeperButton from "@/components/gmart-ai/ShopkeeperButton";
 import { useCartStore } from "@/hooks/use-cart-store";
 import { useToast } from "@/hooks/use-toast";
@@ -100,15 +101,19 @@ export default function Grocery() {
   });
   const providerId = gmartProvider?.id;
 
-  const { data: platformStatus } = useQuery<{ servicesEnabled?: boolean; groceryEnabled?: boolean }>({
+  const { data: platformStatus } = useQuery<{ servicesEnabled?: boolean; groceryEnabled?: boolean; gmartWithinHours?: boolean }>({
     queryKey: ["/api/platform-status"],
     queryFn: async () => {
       const res = await fetch("/api/platform-status");
       if (!res.ok) return { servicesEnabled: true, groceryEnabled: false };
       return res.json();
     },
+    refetchOnMount: "always",
+    refetchInterval: 60 * 1000, // the shop opens and closes by itself while the page is open
   });
   const isGroceryClosed = platformStatus?.groceryEnabled === false || (gmartProvider ? !gmartProvider.isAvailable : true);
+  const closedForNight = platformStatus?.gmartWithinHours === false;
+  const closedText = closedForNight ? `Open every day from ${GMART_HOURS_TEXT}. Please order then.` : "Orders are paused for restocking. Please check back soon.";
 
   // Product counts per tile/sub-category, to hide empty ones, and a photo for each sub-category.
   const { data: shelf } = useQuery<ShelfInfo>({
@@ -220,7 +225,7 @@ export default function Grocery() {
 
   const handleAddToCart = (product: GroceryProduct) => {
     if (isGroceryClosed) {
-      toast({ title: "Grocery is closed right now", description: "Orders are paused for restocking. Please try again soon." });
+      toast({ title: "G-Mart is closed right now", description: closedText });
       return;
     }
     const existingItem = items.find((item) => item.id === product.id);
@@ -287,8 +292,8 @@ export default function Grocery() {
         <AlertTriangle className="h-5 w-5" />
       </div>
       <div>
-        <h4 className="font-bold text-amber-950 text-sm">Grocery Service Temporarily Closed</h4>
-        <p className="text-xs text-amber-800/90">Orders are paused for restocking. Please check back soon.</p>
+        <h4 className="font-bold text-amber-950 text-sm">{closedForNight ? "G-Mart is closed now" : "Grocery Service Temporarily Closed"}</h4>
+        <p className="text-xs text-amber-800/90">{closedText}</p>
       </div>
     </div>
   );

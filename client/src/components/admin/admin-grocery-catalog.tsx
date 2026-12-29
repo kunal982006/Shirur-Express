@@ -1,3 +1,4 @@
+import { GMART_HOURS_TEXT, isWithinGmartHours } from "@shared/gmart-hours";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
@@ -81,6 +82,9 @@ export default function AdminGroceryCatalog() {
             <h3 className="text-base font-bold">Grocery (G-Mart)</h3>
             <p className={`text-sm font-medium ${open ? "text-emerald-400" : "text-red-400"}`}>
               {open ? "🟢 Grocery is OPEN" : "🔴 Grocery is CLOSED"}
+            </p>
+            <p className="text-xs text-gray-400">
+              Orders open and close by themselves: {GMART_HOURS_TEXT} daily.{open && !isWithinGmartHours() ? " Closed for the night now." : ""}
             </p>
           </div>
         </div>

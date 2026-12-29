@@ -1,6 +1,7 @@
 import { gstPercentOf } from "@shared/gst";
 import { registerAnalyticsRoutes } from "./analytics-routes";
 import { registerBillRoutes } from "./bill-routes";
+import { GMART_HOURS_TEXT, isWithinGmartHours } from "@shared/gmart-hours";
 import { CouponError, couponCodeFrom, itemsSubtotal, placeOrderWithCoupon, registerCouponRoutes } from "./coupon-routes";
 import { CoinError, placeFoodOrder, recordCoinEarning, registerCoinRoutes } from "./coin-routes";
 import { isAddOnCategory, ADD_ON_ONLY_MESSAGE } from "@shared/add-ons";
@@ -352,6 +353,8 @@ setOrderStateResolver(async (orderType, orderId) => {
 // ===== PLATFORM SERVICES TOGGLE (in-memory for fast checks) =====
 let servicesEnabled = true;
 let groceryEnabled = false; // Grocery service temporarily closed
+/** The admin's switch is on and it is within G-Mart's daily hours. */
+const isGroceryOpen = () => groceryEnabled && isWithinGmartHours();
 
 // ===== FOOD PAUSE (technical update) =====
 // Food orders (street food + restaurants) are paused until this time and reopen on their own.
@@ -548,6 +551,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const byId = new Map(storeRows.map((p) => [p.id, p]));
       const isGmartOrder = storeRows.length > 0;
       if (isGmartOrder) {
+        // A cart filled earlier must not become an order while the store is closed.
+        if (!isWithinGmartHours()) {
+          return res.status(503).json({ message: `G-Mart is closed right now. It is open every day from ${GMART_HOURS_TEXT}. Your cart is saved.` });
+        }
+        const store = await storage.getServiceProvider(storeRows[0].providerId);
+        if (!groceryEnabled || store?.isAvailable === false) {
+          return res.status(503).json({ message: "G-Mart is closed right now. Please try again later." });
+        }
         orderData.items = (orderData.items as any[]).map((item) => {
           const p = byId.get(item?.productId);
           return p ? { ...item, price: gmartCustomerPrice(p), storePrice: Number(p.price) || 0 } : item;
@@ -3905,7 +3916,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Empty while groceries or the store are closed, which hides the row.
   app.get("/api/grocery-best-sellers", async (_req: Request, res: Response) => {
     try {
-      if (!groceryEnabled) return res.json([]);
+      if (!isGroceryOpen()) return res.json([]);
       const products = await getCachedOrFetch('grocery_best_sellers', 60 * 1000, async () => {
         const rows = await db.select({ product: groceryProducts })
           .from(groceryProducts)
@@ -6923,7 +6934,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/platform-status", (_req: Request, res: Response) => {
     res.json({
       servicesEnabled,
-      groceryEnabled,
+      groceryEnabled: isGroceryOpen(),
+      gmartWithinHours: isWithinGmartHours(),
       foodPause: { active: isFoodPaused(), until: FOOD_PAUSE_UNTIL.toISOString(), message: FOOD_PAUSE_MESSAGE },
     });
   });
@@ -7380,7 +7392,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerSnapShareRoutes(app, isLoggedIn as any);
   registerCouponRoutes(app, isLoggedIn, isAdmin);
   registerCoinRoutes(app, isLoggedIn);
-  registerGmartAiRoutes(app, { isGroceryEnabled: () => groceryEnabled });
+  registerGmartAiRoutes(app, { isGroceryEnabled: isGroceryOpen });
 
   return httpServer;
 }

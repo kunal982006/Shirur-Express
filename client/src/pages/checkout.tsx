@@ -26,6 +26,7 @@ import { withDeliveryPin } from "@shared/delivery-address";
 import { trackEvent, FacebookStandardEvent } from "@/lib/facebook-pixel";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { GMART_HOURS_TEXT } from "@shared/gmart-hours";
 import { priceOrder, normalizeCouponCode, SMALL_ORDER_FREE_FROM, CONVENIENCE_FEE, DELIVERY_FEE, type CouponRules } from "@shared/coupons";
 import { GMART_DELIVERY_FEE } from "@shared/grocery-pricing";
 import { playUiSound } from "@/lib/ui-sound";
@@ -155,7 +156,7 @@ export default function Checkout() {
   });
 
   // --- PLATFORM STATUS CHECK ---
-  const { data: platformStatus } = useQuery<{ servicesEnabled: boolean; foodPause?: { active: boolean; message: string } }>({
+  const { data: platformStatus } = useQuery<{ servicesEnabled: boolean; groceryEnabled?: boolean; gmartWithinHours?: boolean; foodPause?: { active: boolean; message: string } }>({
     queryKey: ['/api/platform-status'],
     queryFn: () => api.get('/platform-status').then(r => r.data),
     refetchInterval: 30000,
@@ -227,6 +228,7 @@ export default function Checkout() {
   const activeCoupon = appliedCoupon && couponNeedsMore === 0 ? appliedCoupon : null;
   // G-Mart grocery orders have their own delivery fee (items without a type come from G-Mart).
   const isGmartCart = items.length > 0 && items.every(item => !item.itemType || item.itemType === 'grocery');
+  const gmartClosed = isGmartCart && platformStatus?.groceryEnabled === false;
   const orderDeliveryFee = isGmartCart ? GMART_DELIVERY_FEE : DELIVERY_FEE;
   // GST: only restaurant orders from a shop that charges it (Sangram Palace, 5%).
   const isRestaurantCart = items.length > 0 && items.every(item => item.itemType === 'restaurant');
@@ -680,11 +682,12 @@ export default function Checkout() {
 
 
   const visibleOffers = couponOffers.filter((o) => o.code !== appliedCoupon?.code);
-  const payDisabled = items.length === 0 || isPlacingOrder || isBelowMinOrder || servicesClosed || !isDeliverable || !userLocation || (paymentMethod === "cod" && !codConfirmed && !nothingToPay);
+  const payDisabled = items.length === 0 || isPlacingOrder || isBelowMinOrder || servicesClosed || gmartClosed || !isDeliverable || !userLocation || (paymentMethod === "cod" && !codConfirmed && !nothingToPay);
   const payLabel = isPlacingOrder
     ? (paymentMethod === "cod" ? "Placing your order…" : "Opening payment…")
     : isBelowMinOrder ? `Add ₹${(GROCERY_MIN_ORDER - subtotal).toFixed(0)} more`
     : servicesClosed ? "Services Closed"
+    : gmartClosed ? "G-Mart is closed"
     : !isDeliverable ? "Not Deliverable"
     : !userLocation ? "Select Address to Pay"
     : nothingToPay ? "Place FREE Order 🎉"
@@ -904,6 +907,15 @@ export default function Checkout() {
           <div className="mb-2 flex items-center gap-3 rounded-2xl border border-red-300 bg-red-50 p-2.5 shadow dark:border-red-700 dark:bg-red-950">
             <Ban className="h-5 w-5 shrink-0 text-red-500" />
             <p className="text-sm font-semibold text-red-700 dark:text-red-400">Services are closed right now. Please try again during business hours.</p>
+          </div>
+        )}
+
+        {gmartClosed && !servicesClosed && (
+          <div className="mb-2 flex items-center gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-2.5 shadow dark:border-amber-700 dark:bg-amber-950">
+            <Clock className="h-5 w-5 shrink-0 text-amber-600" />
+            <p className="text-sm font-semibold text-amber-700 dark:text-amber-400">
+              G-Mart is closed now. {platformStatus?.gmartWithinHours === false ? `Open every day from ${GMART_HOURS_TEXT}. Your cart is saved.` : "Please try again later."}
+            </p>
           </div>
         )}
 
