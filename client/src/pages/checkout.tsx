@@ -26,7 +26,7 @@ import { withDeliveryPin } from "@shared/delivery-address";
 import { trackEvent, FacebookStandardEvent } from "@/lib/facebook-pixel";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { priceOrder, normalizeCouponCode, SMALL_ORDER_FREE_FROM, DELIVERY_FEE, type CouponRules } from "@shared/coupons";
+import { priceOrder, normalizeCouponCode, SMALL_ORDER_FREE_FROM, CONVENIENCE_FEE, DELIVERY_FEE, type CouponRules } from "@shared/coupons";
 import { GMART_DELIVERY_FEE } from "@shared/grocery-pricing";
 import { playUiSound } from "@/lib/ui-sound";
 import SmallOrderFeeNudge, { menuPathForCart } from "@/components/SmallOrderFeeNudge";
@@ -132,7 +132,7 @@ export default function Checkout() {
   };
 
   const timeSlots = generateTimeSlots();
-  const [paymentMethod, setPaymentMethod] = useState<"upi" | "online" | "cod">("upi");
+  const [chosenPaymentMethod, setPaymentMethod] = useState<"upi" | "online" | "cod">("upi");
   // Android app versions before native Razorpay Checkout can't show UPI apps
   const isOutdatedApp = !!(window as any).AndroidApp && !(window as any).AndroidApp.startRazorpayPayment;
   const [codConfirmed, setCodConfirmed] = useState(false);
@@ -264,6 +264,9 @@ export default function Checkout() {
   }
 
   const total = pricing.total;
+  // A coupon covered everything: no payment to choose, the order goes in as cash with ₹0 to collect.
+  const nothingToPay = items.length > 0 && total <= 0;
+  const paymentMethod = nothingToPay ? "cod" : chosenPaymentMethod;
 
   // Form setup
   const form = useForm<CheckoutFormValues>({
@@ -453,7 +456,7 @@ export default function Checkout() {
       if (paymentMethod === "cod") {
         toast({
           title: "✅ Order Placed!",
-          description: "Your Cash on Delivery order has been successfully placed.",
+          description: nothingToPay ? "Your free order is placed. Nothing to pay!" : "Your Cash on Delivery order has been successfully placed.",
         });
         // Track Purchase for Meta Ads (COD)
         trackEvent(FacebookStandardEvent.Purchase, {
@@ -468,7 +471,7 @@ export default function Checkout() {
         queryClient.invalidateQueries({ queryKey: ["/api/customer/active-orders"] }); // live order bar shows at once
         playUiSound("place-order");
         const orderTypeQuery = isStreetFood || isRestaurant ? 'orders' : 'grocery';
-        setLocation(`/order-success?type=${orderTypeQuery}&orderId=${databaseOrderId}&payment=cod`, { replace: true });
+        setLocation(`/order-success?type=${orderTypeQuery}&orderId=${databaseOrderId}&payment=${nothingToPay ? "free" : "cod"}`, { replace: true });
         return;
       }
 
@@ -677,13 +680,14 @@ export default function Checkout() {
 
 
   const visibleOffers = couponOffers.filter((o) => o.code !== appliedCoupon?.code);
-  const payDisabled = items.length === 0 || isPlacingOrder || isBelowMinOrder || servicesClosed || !isDeliverable || !userLocation || (paymentMethod === "cod" && !codConfirmed);
+  const payDisabled = items.length === 0 || isPlacingOrder || isBelowMinOrder || servicesClosed || !isDeliverable || !userLocation || (paymentMethod === "cod" && !codConfirmed && !nothingToPay);
   const payLabel = isPlacingOrder
     ? (paymentMethod === "cod" ? "Placing your order…" : "Opening payment…")
     : isBelowMinOrder ? `Add ₹${(GROCERY_MIN_ORDER - subtotal).toFixed(0)} more`
     : servicesClosed ? "Services Closed"
     : !isDeliverable ? "Not Deliverable"
     : !userLocation ? "Select Address to Pay"
+    : nothingToPay ? "Place FREE Order 🎉"
     : paymentMethod === "cod" && !codConfirmed ? "Tick the COD box above"
     : paymentMethod === "cod" ? "Place COD Order"
     : paymentMethod === "upi" ? "⚡ Pay via UPI"
@@ -980,7 +984,14 @@ export default function Checkout() {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Convenience fee</span>
-                  <span className="font-medium">₹{convenienceFee.toFixed(0)}</span>
+                  {convenienceFee > 0 ? (
+                    <span className="font-medium">₹{convenienceFee.toFixed(0)}</span>
+                  ) : (
+                    <span>
+                      <span className="mr-1.5 text-muted-foreground line-through">₹{CONVENIENCE_FEE}</span>
+                      <span className="font-bold text-green-600">FREE 🎉</span>
+                    </span>
+                  )}
                 </div>
                 {pricing.smallOrderFee > 0 && (
                   <div className="flex justify-between">
@@ -1112,7 +1123,7 @@ export default function Checkout() {
             {/* Pay bar: fixed at the bottom on phones, in place on big screens */}
             <div ref={payBarRef} className="fixed inset-x-0 bottom-0 z-40 rounded-t-3xl bg-card px-4 pt-2.5 shadow-[0_-8px_30px_rgba(15,23,42,0.12)] pb-[calc(0.5rem+env(safe-area-inset-bottom))] lg:static lg:rounded-none lg:bg-transparent lg:p-0 lg:shadow-none">
               {/* Payment method: in the fixed bar so it is always on screen, however long the cart */}
-              <div className="mx-auto mb-2 w-full max-w-lg">
+              <div className={`mx-auto mb-2 w-full max-w-lg ${nothingToPay ? "hidden" : ""}`}>
               <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Payment method">
                 {payOptions.map((option) => {
                   const on = paymentMethod === option.value;

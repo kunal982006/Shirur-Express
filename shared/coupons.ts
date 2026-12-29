@@ -77,7 +77,7 @@ export const COUPON_CODE_PATTERN = /^[A-Z0-9_-]{3,30}$/;
 export function priceOrder(subtotalIn: number, coupon?: CouponRules | null, deliveryFeeIn: number = DELIVERY_FEE, gstPercent = 0): OrderPricing {
   const subtotal = round2(Math.max(0, subtotalIn));
   const deliveryFee = deliveryFeeIn;
-  const convenienceFee = CONVENIENCE_FEE;
+  let convenienceFee = CONVENIENCE_FEE;
   const smallOrderFee = smallOrderFeeFor(subtotal);
   let itemDiscount = 0;
   let deliveryDiscount = 0;
@@ -91,8 +91,10 @@ export function priceOrder(subtotalIn: number, coupon?: CouponRules | null, deli
     } else if (coupon.discountType === "free_delivery") {
       deliveryDiscount = deliveryFee;
     } else if (coupon.discountType === "flat_free_delivery") {
+      // The convenience fee goes too, so an order within the amount costs nothing.
       itemDiscount = Math.max(coupon.discountValue, 0);
       deliveryDiscount = deliveryFee;
+      convenienceFee = 0;
     }
     itemDiscount = round2(Math.min(itemDiscount, subtotal));
   }

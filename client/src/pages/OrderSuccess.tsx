@@ -61,6 +61,8 @@ export default function OrderSuccess() {
               ? "Please keep cash ready for the delivery partner. "
               : payment === "online"
                 ? "Payment received. "
+              : payment === "free"
+                ? "Nothing to pay, enjoy! "
                 : ""}
             We'll notify you as your order moves.
           </p>

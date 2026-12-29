@@ -307,6 +307,11 @@ const technicianRunsJob = async (req: Request, res: Response, next: NextFunction
   res.status(409).json({ message: "The Shirur Express manager is handling this job. Please call the manager." });
 };
 
+/** A coupon can bring an order to ₹0. Razorpay can't take ₹0, so it is placed at once as cash with nothing to collect. */
+function nothingToPay(total: number): { paymentMethod?: "cod"; status?: "pending" } {
+  return total <= 0 ? { paymentMethod: "cod", status: "pending" } : {};
+}
+
 const commerceOrderTypes = ["grocery", "restaurant", "street_food"] as const;
 type CommerceOrderType = typeof commerceOrderTypes[number];
 
@@ -577,7 +582,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
                 scheduledDeliveryTime: orderData.scheduledDeliveryTime, userId, status: initialStatus,
                 subtotal: pricing.subtotal.toFixed(2), platformFee: (pricing.convenienceFee + pricing.smallOrderFee).toFixed(2),
                 deliveryFee: pricing.deliveryFee.toFixed(2), total: pricing.total.toFixed(2),
-                couponCode: code, discountAmount: pricing.discount.toFixed(2),
+                ...nothingToPay(pricing.total), couponCode: code, discountAmount: pricing.discount.toFixed(2),
               }).returning();
               return created;
             },
@@ -596,7 +601,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             userId, status: initialStatus,
           } as any);
       
-      if (orderData.paymentMethod === 'cod') {
+      if (orderData.paymentMethod === 'cod' || order.paymentMethod === 'cod') {
         await sendOrderNotifications(order, 'grocery', order.id);
       }
 
@@ -660,7 +665,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           insertOrder: async (tx, pricing, extras) => {
             const [created] = await tx.insert(streetFoodOrders).values({
               ...(orderWithRunner as any), userId, status: initialStatus,
-              totalAmount: pricing.total.toFixed(2), couponCode: extras.couponCode, discountAmount: pricing.discount.toFixed(2),
+              ...nothingToPay(pricing.total), totalAmount: pricing.total.toFixed(2), couponCode: extras.couponCode, discountAmount: pricing.discount.toFixed(2),
               coinsRedeemed: extras.coinsRedeemed,
             }).returning();
             return created;
@@ -676,7 +681,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       apiCache.delete('food_collections'); // counters pick up the new order on the next fetch
 
       // Ringing system for Street Food Admin and Main Admin
-      if (orderData.paymentMethod === 'cod') {
+      if (orderData.paymentMethod === 'cod' || order.paymentMethod === 'cod') {
         await sendOrderNotifications(order, 'street_food', order.id);
       }
 
@@ -3347,7 +3352,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           insertOrder: async (tx, pricing, extras) => {
             const [created] = await tx.insert(restaurantOrders).values({
               ...(orderData as any), userId, status: initialStatus,
-              totalAmount: pricing.total.toFixed(2), couponCode: extras.couponCode, discountAmount: pricing.discount.toFixed(2),
+              ...nothingToPay(pricing.total), totalAmount: pricing.total.toFixed(2), couponCode: extras.couponCode, discountAmount: pricing.discount.toFixed(2),
               coinsRedeemed: extras.coinsRedeemed, gstAmount: pricing.gst.toFixed(2),
             }).returning();
             return created;
@@ -3362,7 +3367,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       console.log("Created Restaurant Order:", order);
       apiCache.delete('food_collections'); // counters pick up the new order on the next fetch
 
-      if (orderData.paymentMethod === 'cod') {
+      if (orderData.paymentMethod === 'cod' || order.paymentMethod === 'cod') {
         await sendOrderNotifications(order, 'restaurant', order.id);
       }
 
