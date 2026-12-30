@@ -539,7 +539,7 @@ const MIGRATIONS: Migration[] = [
   { name: "2026-12-28-sangram-palace-gst-5pct", run: sangramPalaceGst },
   { name: "2026-12-28-hotel-radhika-logo", run: hotelRadhikaLogo },
   { name: "2026-12-28-aaichi-recipe-logo", run: aaichiRecipeLogo },
-  { name: "2026-12-30-elite-menu-card-plus-12pct", run: updateEliteMenuCard },
+  { name: "2026-12-30-elite-menu-card-plus-15pct", run: updateEliteMenuCard },
 ];
 
 export async function runDataMigrations() {

@@ -1,5 +1,5 @@
 // Elite Juice and Snacks: new prices from the shop's menu card (Dec 30 2026).
-// Customer price = card price x 1.12 (rounded to the whole rupee). What Shirur Express pays
+// Customer price = card price x 1.15 (rounded to the whole rupee). What Shirur Express pays
 // the shop (menu_item_restaurant_prices) = the card price.
 // Dishes are matched by the exact name in the app; dishes not on the card are left as they are.
 
@@ -62,7 +62,7 @@ export const ELITE_CARD: Record<string, number> = {
   "Chocolate Milk Shake": 60, "Cold Coffee": 60, "Oreo Shake": 100, "Oreo Overload Shake": 150, "Cold Brew (frappe)": 140,
 };
 
-export const eliteCustomerPrice = (card: number) => Math.round((card * 112) / 100);
+export const eliteCustomerPrice = (card: number) => Math.round((card * 115) / 100);
 
 /** The dish's name on the card. */
 export const eliteCardName = (name: string) => (name.trim() === OLD_GOOD_NIGHT ? NEW_GOOD_NIGHT : name.trim());
