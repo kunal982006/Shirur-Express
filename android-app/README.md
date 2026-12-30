@@ -98,6 +98,11 @@ The website side of each of these is in `client/src/lib/native-app.ts`.
 
 ## Building Release APK
 
+> **Never send this APK to customers, riders or shops.** Google Play signs its copy with a
+> different key, so a phone with the APK can never update from the Play Store ("Can't install").
+> Those phones must uninstall first. Share the Play Store link, or a Play Console
+> "Internal app sharing" / internal testing link for test builds.
+
 1. **Generate Signing Key** (first time only):
    ```bash
    keytool -genkey -v -keystore shirur-express.keystore -alias shirur -keyalg RSA -keysize 2048 -validity 10000
