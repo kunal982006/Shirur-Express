@@ -22,6 +22,23 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>fb1706645900533885</string>
+			</array>
+		</dict>
+	</array>
+	<key>FBSDKAutoLogProductImprovementEnabled</key>
+	<false/>
+	<key>FacebookAppID</key>
+	<string>1706645900533885</string>
+	<key>FacebookClientToken</key>
+	<string>8a54388703ece27e09a16f46d5535baf</string>
+	<key>FacebookDisplayName</key>
+	<string>Shirur Express</string>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>tez</string>
@@ -62,6 +79,8 @@
 	<string>Shirur Express lets you choose a photo of your shopping list for G-Mart.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>We need your location to calculate delivery distance and show nearby services.</string>
+	<key>NSUserTrackingUsageDescription</key>
+	<string>This helps us show you relevant offers and see which ads bring customers to Shirur Express.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

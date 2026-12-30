@@ -7,5 +7,6 @@ class MainViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(ThermalPrinterPlugin())
         bridge?.registerPluginInstance(UPIPlugin())
+        bridge?.registerPluginInstance(MetaEventsPlugin())
     }
 }

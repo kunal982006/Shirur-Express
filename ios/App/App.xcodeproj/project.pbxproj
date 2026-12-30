@@ -20,6 +20,8 @@
 		A1B2C3D41F00000000000006 /* ThermalPrinterPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D41F00000000000007 /* ThermalPrinterPlugin.swift */; };
 		A1B2C3D41F00000000000008 /* MainViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D41F00000000000009 /* MainViewController.swift */; };
 		A1B2C3D41F0000000000000A /* UPIPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D41F0000000000000B /* UPIPlugin.swift */; };
+		A1B2C3D41F0000000000000C /* MetaEventsPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D41F0000000000000D /* MetaEventsPlugin.swift */; };
+		A1B2C3D41F0000000000000E /* FacebookCore in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D41F0000000000000F /* FacebookCore */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -39,6 +41,7 @@
 		A1B2C3D41F00000000000007 /* ThermalPrinterPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThermalPrinterPlugin.swift; sourceTree = "<group>"; };
 		A1B2C3D41F00000000000009 /* MainViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainViewController.swift; sourceTree = "<group>"; };
 		A1B2C3D41F0000000000000B /* UPIPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UPIPlugin.swift; sourceTree = "<group>"; };
+		A1B2C3D41F0000000000000D /* MetaEventsPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetaEventsPlugin.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -47,6 +50,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */,
+				A1B2C3D41F0000000000000E /* FacebookCore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -79,6 +83,7 @@
 				A1B2C3D41F00000000000009 /* MainViewController.swift */,
 				A1B2C3D41F00000000000007 /* ThermalPrinterPlugin.swift */,
 				A1B2C3D41F0000000000000B /* UPIPlugin.swift */,
+				A1B2C3D41F0000000000000D /* MetaEventsPlugin.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
 				504EC3101FED79650016851F /* LaunchScreen.storyboard */,
@@ -109,6 +114,7 @@
 			name = App;
 			packageProductDependencies = (
 				4D22ABE82AF431CB00220026 /* CapApp-SPM */,
+				A1B2C3D41F0000000000000F /* FacebookCore */,
 			);
 			productName = App;
 			productReference = 504EC3041FED79650016851F /* App.app */;
@@ -140,6 +146,7 @@
 			mainGroup = 504EC2FB1FED79650016851F;
 			packageReferences = (
 				D4C12C0A2AAA248700AAC8A2 /* XCLocalSwiftPackageReference "CapApp-SPM" */,
+				A1B2C3D41F00000000000010 /* XCRemoteSwiftPackageReference "facebook-ios-sdk" */,
 			);
 			productRefGroup = 504EC3051FED79650016851F /* Products */;
 			projectDirPath = "";
@@ -177,6 +184,7 @@
 				A1B2C3D41F00000000000008 /* MainViewController.swift in Sources */,
 				A1B2C3D41F00000000000006 /* ThermalPrinterPlugin.swift in Sources */,
 				A1B2C3D41F0000000000000A /* UPIPlugin.swift in Sources */,
+				A1B2C3D41F0000000000000C /* MetaEventsPlugin.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -393,11 +401,27 @@
 		};
 /* End XCLocalSwiftPackageReference section */
 
+/* Begin XCRemoteSwiftPackageReference section */
+		A1B2C3D41F00000000000010 /* XCRemoteSwiftPackageReference "facebook-ios-sdk" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/meta/facebook-ios-sdk";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 19.1.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
 /* Begin XCSwiftPackageProductDependency section */
 		4D22ABE82AF431CB00220026 /* CapApp-SPM */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = D4C12C0A2AAA248700AAC8A2 /* XCLocalSwiftPackageReference "CapApp-SPM" */;
 			productName = "CapApp-SPM";
+		};
+		A1B2C3D41F0000000000000F /* FacebookCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D41F00000000000010 /* XCRemoteSwiftPackageReference "facebook-ios-sdk" */;
+			productName = FacebookCore;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

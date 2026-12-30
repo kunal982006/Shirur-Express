@@ -10,6 +10,8 @@
  *   trackEvent(FacebookStandardEvent.ViewContent, { content_name: 'Hotel RK' });
  */
 
+import { Capacitor, registerPlugin } from "@capacitor/core";
+
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
@@ -86,6 +88,9 @@ let pixelInitialized = false;
  */
 export function initFacebookPixel(): void {
   if (pixelInitialized) return;
+  // The iPhone app reports through the Meta SDK, which respects the customer's answer to Apple's
+  // tracking question. The web pixel can't see that answer, so it stays off there.
+  if (isIosSdkApp()) return;
   if (!PIXEL_ID || PIXEL_ID === 'YOUR_PIXEL_ID') {
     console.warn('[FacebookPixel] VITE_FACEBOOK_PIXEL_ID not configured — pixel disabled.');
     return;
@@ -116,6 +121,30 @@ export function initFacebookPixel(): void {
 
   pixelInitialized = true;
   console.log('[FacebookPixel] Initialized with Pixel ID:', PIXEL_ID);
+}
+
+// ---------------------------------------------------------------------------
+// Native iOS SDK (ios/App/App/MetaEventsPlugin.swift)
+// ---------------------------------------------------------------------------
+
+const MetaEvents = registerPlugin<{
+  logEvent(options: { name: string; params: Record<string, unknown> }): Promise<void>;
+}>("MetaEvents");
+
+/** True inside an iPhone/iPad app build that includes the Meta SDK (older builds don't). */
+function isIosSdkApp(): boolean {
+  try {
+    return Capacitor.getPlatform() === "ios" && Capacitor.isPluginAvailable("MetaEvents");
+  } catch {
+    return false;
+  }
+}
+
+function forwardToIosSdk(eventName: string, params?: Record<string, unknown>): void {
+  if (!isIosSdkApp()) return;
+  MetaEvents.logEvent({ name: eventName, params: params || {} }).catch((e) => {
+    console.warn('[FacebookPixel] iOS SDK forward failed:', e);
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -183,6 +212,8 @@ export function trackEvent(eventName: FacebookStandardEvent, params?: FacebookEv
   if (isNativeApp()) {
     forwardToNativeSdk(eventName, params as Record<string, unknown>);
   }
+
+  forwardToIosSdk(eventName, params);
 }
 
 /**
@@ -205,6 +236,8 @@ export function trackCustomEvent(eventName: string, params?: Record<string, unkn
   if (isNativeApp()) {
     forwardToNativeSdk(eventName, params);
   }
+
+  forwardToIosSdk(eventName, params);
 }
 
 /**

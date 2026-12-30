@@ -17,7 +17,7 @@ export default function PrivacyPolicy() {
                         Privacy Policy
                     </CardTitle>
                     <p className="text-muted-foreground mt-2">
-                        Effective Date: December 29, 2025
+                        Effective Date: December 29, 2025 · Last updated: December 30, 2026
                     </p>
                 </CardHeader>
                 <CardContent className="p-6 md:p-8">
@@ -91,9 +91,8 @@ export default function PrivacyPolicy() {
                                         you book.
                                     </li>
                                     <li>
-                                        <strong>Exclusive Partnerships:</strong> Grocery data is
-                                        shared exclusively with G-MART for inventory and stock
-                                        updates.
+                                        <strong>Grocery Partner:</strong> Grocery order data is
+                                        shared with G-MART for inventory and stock updates.
                                     </li>
                                     <li>
                                         <strong>No Data Selling:</strong> We do not sell your
@@ -104,7 +103,45 @@ export default function PrivacyPolicy() {
 
                             <section>
                                 <h3 className="text-xl font-semibold mb-3 flex items-center text-primary">
-                                    4. Data Security and Purging
+                                    4. Advertising and Meta
+                                </h3>
+                                <p className="mb-2">
+                                    We advertise on Facebook and Instagram. To measure and improve
+                                    our ads, our website and apps use tools from Meta Platforms:
+                                </p>
+                                <ul className="list-disc pl-5 space-y-2">
+                                    <li>
+                                        <strong>What is shared:</strong> App installs and opens,
+                                        pages and items viewed, searches, items added to cart,
+                                        checkouts and purchases (including the order value), along
+                                        with device information such as your advertising ID.
+                                    </li>
+                                    <li>
+                                        <strong>Why:</strong> To see which ads bring customers to
+                                        Shirur Express and to show ads to people likely to be
+                                        interested. Meta handles this data under its own{" "}
+                                        <a
+                                            href="https://www.facebook.com/privacy/policy/"
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="text-primary hover:underline font-medium"
+                                        >
+                                            Privacy Policy
+                                        </a>
+                                        .
+                                    </li>
+                                    <li>
+                                        <strong>Your choices:</strong> On iPhone, you can refuse
+                                        tracking when asked, or later in Settings &gt; Privacy
+                                        &amp; Security &gt; Tracking. On Android, you can delete
+                                        your advertising ID in your phone&apos;s privacy settings.
+                                    </li>
+                                </ul>
+                            </section>
+
+                            <section>
+                                <h3 className="text-xl font-semibold mb-3 flex items-center text-primary">
+                                    5. Data Security and Purging
                                 </h3>
                                 <p className="mb-2">We prioritize your security:</p>
                                 <ul className="list-disc pl-5 space-y-2">
@@ -123,7 +160,7 @@ export default function PrivacyPolicy() {
 
                             <section>
                                 <h3 className="text-xl font-semibold mb-3 flex items-center text-primary">
-                                    5. Account Deletion
+                                    6. Account Deletion
                                 </h3>
                                 <p>
                                     Users have the right to request the deletion of their account
@@ -141,7 +178,7 @@ export default function PrivacyPolicy() {
 
                             <section>
                                 <h3 className="text-xl font-semibold mb-3 flex items-center text-primary">
-                                    6. Contact Us
+                                    7. Contact Us
                                 </h3>
                                 <p>
                                     For any privacy-related queries, reach out to the Shirur
