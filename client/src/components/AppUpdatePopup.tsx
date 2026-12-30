@@ -109,6 +109,18 @@ export default function AppUpdatePopup() {
               </AlertDialogCancel>
             )}
           </AlertDialogFooter>
+          {/* An app installed from an APK file is signed with a different key than the Play Store
+              version, so Android refuses to update it. Removing it first is the only way. */}
+          <details className="text-center text-[12px] text-slate-600">
+            <summary className="cursor-pointer list-none py-1 font-semibold text-[#0f4ea8] underline [&::-webkit-details-marker]:hidden">
+              Play Store says "Can't install"?
+            </summary>
+            <ol className="mt-1 list-decimal space-y-1 rounded-xl bg-slate-50 py-2.5 pl-7 pr-3 text-left">
+              <li>Uninstall Shirur Express from this phone.</li>
+              <li>Open the Play Store, search "Shirur Express" and install it.</li>
+              <li>Log in with the same account. Your past orders will still be there.</li>
+            </ol>
+          </details>
         </div>
       </AlertDialogContent>
     </AlertDialog>

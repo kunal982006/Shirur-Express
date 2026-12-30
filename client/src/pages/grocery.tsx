@@ -355,6 +355,17 @@ export default function Grocery() {
     </div>
   );
 
+  // Photo credit (CC BY-SA licence of the open product databases)
+  const photoCredit = (
+    <p className="text-center text-[11px] text-muted-foreground px-4 py-4">
+      Some product photos:{" "}
+      <a href="https://world.openfoodfacts.org" target="_blank" rel="noreferrer" className="underline">Open Food Facts</a>,{" "}
+      <a href="https://world.openbeautyfacts.org" target="_blank" rel="noreferrer" className="underline">Open Beauty Facts</a>,{" "}
+      <a href="https://world.openproductsfacts.org" target="_blank" rel="noreferrer" className="underline">Open Products Facts</a>{" "}
+      (CC BY-SA).
+    </p>
+  );
+
   // ── Tile page: sub-categories on the left, products on the right ──
   if (tile) {
     const subs = tile.subs.filter((s) => hasItems(`${tile.slug}/${s.slug}`));
@@ -434,6 +445,7 @@ export default function Grocery() {
           <main className="flex-1 min-w-0 p-2">{renderGrid(2)}</main>
         </div>
         )}
+        {photoCredit}
         {cartBar}
       </div>
     );
@@ -511,6 +523,7 @@ export default function Grocery() {
         </div>
       )}
 
+      {photoCredit}
       {cartBar}
     </div>
   );

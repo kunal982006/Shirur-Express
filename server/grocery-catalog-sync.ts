@@ -18,6 +18,7 @@ import { db } from "./db";
 import { groceryOrders, groceryProducts, serviceCategories, serviceProviders } from "@shared/schema";
 import { correctCategory, formatProductName } from "./import-gmart-products";
 import { clearGrocerySearchCache } from "./grocery-search";
+import { REVIEWED_PHOTO_MARK } from "./grocery-photo-review";
 
 interface CatalogItem {
   name: string;
@@ -70,7 +71,9 @@ async function runSync(dryRun: boolean): Promise<SyncResult> {
   for (const item of catalog) {
     if (!item.name || !(item.price > 0)) continue;
     const match = (item.liveId && byId.get(item.liveId)) || byName.get(nameKey(item.name));
-    const imageUrl = item.imageUrl || (item.image ? `${SITE}/grocery/${item.image}` : match?.imageUrl ?? null);
+    // A photo an admin accepted in the photo review is never replaced by a name card.
+    const keepReviewed = !item.imageUrl && !!match?.imageUrl?.includes(REVIEWED_PHOTO_MARK) && (!item.image || item.image.startsWith("card-"));
+    const imageUrl = keepReviewed ? match!.imageUrl : item.imageUrl || (item.image ? `${SITE}/grocery/${item.image}` : match?.imageUrl ?? null);
     const values = {
       price: String(item.price),
       mrp: String(Math.max(item.mrp || 0, item.price)),

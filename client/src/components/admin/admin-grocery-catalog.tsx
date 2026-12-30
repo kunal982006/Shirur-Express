@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { ShoppingBasket, RefreshCw } from "lucide-react";
+import AdminGroceryPhotoReview from "./admin-grocery-photo-review";
 
 type SyncResult = {
   dryRun: boolean;
@@ -116,6 +117,8 @@ export default function AdminGroceryCatalog() {
           <span>Old products deleted (not in list)</span><b>{preview.removed}</b>
         </div>
       )}
+
+      <AdminGroceryPhotoReview />
     </div>
   );
 }

@@ -16,6 +16,7 @@ import { gmartCustomerPrice, withCustomerPrice, GMART_DELIVERY_FEE } from "@shar
 import { GMART_BEST_SELLERS } from "@shared/gmart-best-sellers";
 import { priceOrder } from "@shared/coupons";
 import { searchGroceryProducts, browseGroceryTile, searchGroceryShelf, groceryShelfCounts } from "./grocery-search";
+import { registerGroceryPhotoReview } from "./grocery-photo-review";
 import { attachSettlements, registerSettlementRoutes } from "./rider-settlement";
 // server/routes.ts (FIXED FOR DATE BUG)
 
@@ -482,6 +483,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerQrLandingRoutes(app, isAdmin as any);
   registerTechnicianApplicationRoutes(app, isAdmin as any, upload);
   registerGroceryCatalogSync(app, isAdmin as any);
+  registerGroceryPhotoReview(app, isAdmin as any);
 
   // --- ANDROID APP UPDATE POPUP ---
   // Set these on Render only AFTER that version is live on the Play Store (0 = popup off).
