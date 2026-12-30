@@ -4,8 +4,8 @@
     <string name="splash_tagline">Everything Shirur needs, at your doorstep</string>
     <string name="default_notification_channel_id">fcm_default_channel</string>
     <string name="incoming_order_channel_id">incoming_orders_channel_v2</string>
-    <!-- Facebook SDK Configuration (Replace with your actual values from developers.facebook.com) -->
-    <string name="facebook_app_id">YOUR_FACEBOOK_APP_ID</string>
-    <string name="fb_login_protocol_scheme">fbYOUR_FACEBOOK_APP_ID</string>
-    <string name="facebook_client_token">YOUR_FACEBOOK_CLIENT_TOKEN</string>
+    <!-- Facebook SDK Configuration (client token: developers.facebook.com > the app > App settings > Advanced > Client token) -->
+    <string name="facebook_app_id">1706645900533885</string>
+    <string name="fb_login_protocol_scheme">fb1706645900533885</string>
+    <string name="facebook_client_token">8a54388703ece27e09a16f46d5535baf</string>
 </resources>

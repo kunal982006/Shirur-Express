@@ -38,6 +38,7 @@ import com.razorpay.PaymentResultWithDataListener
 import org.json.JSONObject
 import androidx.activity.enableEdgeToEdge
 import com.facebook.FacebookSdk
+import com.facebook.appevents.AppEventsConstants
 import com.facebook.appevents.AppEventsLogger
 import com.shirurexpress.app.BuildConfig
 
@@ -1027,46 +1028,65 @@ class MainActivity : AppCompatActivity(), PaymentResultWithDataListener {
         @android.webkit.JavascriptInterface
         fun logFacebookEvent(eventName: String, paramsJson: String) {
             try {
-                val params = Bundle()
-                val jsonObj = org.json.JSONObject(paramsJson)
-                val keys = jsonObj.keys()
-                while (keys.hasNext()) {
-                    val key = keys.next()
-                    val value = jsonObj.get(key)
-                    when (value) {
-                        is String -> params.putString(key, value)
-                        is Int -> params.putInt(key, value)
-                        is Double -> params.putDouble(key, value)
-                        is Boolean -> params.putBoolean(key, value)
-                        else -> params.putString(key, value.toString())
-                    }
-                }
-                if (::fbLogger.isInitialized) {
-                    fbLogger.logEvent(eventName, params)
-                }
-            } catch (e: Exception) { }
+                if (!::fbLogger.isInitialized) return
+                val json = JSONObject(paramsJson)
+                val name = facebookEventNames[eventName] ?: eventName
+                val params = facebookParams(json)
+                val value = json.optDouble("value")
+                if (value.isNaN()) fbLogger.logEvent(name, params) else fbLogger.logEvent(name, value, params)
+            } catch (e: Exception) {
+                Log.e("FacebookSDK", "Failed to log event $eventName", e)
+            }
         }
 
         @android.webkit.JavascriptInterface
         fun logFacebookPurchase(amount: Double, currency: String, paramsJson: String) {
             try {
-                val params = Bundle()
-                val jsonObj = org.json.JSONObject(paramsJson)
-                val keys = jsonObj.keys()
-                while (keys.hasNext()) {
-                    val key = keys.next()
-                    val value = jsonObj.get(key)
-                    when (value) {
-                        is String -> params.putString(key, value)
-                        is Int -> params.putInt(key, value)
-                        is Double -> params.putDouble(key, value)
-                        else -> params.putString(key, value.toString())
-                    }
+                if (!::fbLogger.isInitialized) return
+                fbLogger.logPurchase(
+                    java.math.BigDecimal.valueOf(amount),
+                    java.util.Currency.getInstance(currency),
+                    facebookParams(JSONObject(paramsJson))
+                )
+            } catch (e: Exception) {
+                Log.e("FacebookSDK", "Failed to log purchase", e)
+            }
+        }
+
+        // The website sends Meta Pixel names; the app SDK calls the same standard events and
+        // parameters something else. Untranslated, Meta counts them as custom events.
+        private val facebookEventNames = mapOf(
+            "AddPaymentInfo" to AppEventsConstants.EVENT_NAME_ADDED_PAYMENT_INFO,
+            "AddToCart" to AppEventsConstants.EVENT_NAME_ADDED_TO_CART,
+            "AddToWishlist" to AppEventsConstants.EVENT_NAME_ADDED_TO_WISHLIST,
+            "CompleteRegistration" to AppEventsConstants.EVENT_NAME_COMPLETED_REGISTRATION,
+            "InitiateCheckout" to AppEventsConstants.EVENT_NAME_INITIATED_CHECKOUT,
+            "Search" to AppEventsConstants.EVENT_NAME_SEARCHED,
+            "ViewContent" to AppEventsConstants.EVENT_NAME_VIEWED_CONTENT
+        )
+
+        private val facebookParamNames = mapOf(
+            "content_ids" to AppEventsConstants.EVENT_PARAM_CONTENT_ID,
+            "content_type" to AppEventsConstants.EVENT_PARAM_CONTENT_TYPE,
+            "contents" to AppEventsConstants.EVENT_PARAM_CONTENT,
+            "currency" to AppEventsConstants.EVENT_PARAM_CURRENCY,
+            "num_items" to AppEventsConstants.EVENT_PARAM_NUM_ITEMS,
+            "search_string" to AppEventsConstants.EVENT_PARAM_SEARCH_STRING
+        )
+
+        /** Event parameters for the SDK. "value" is left out: it is passed as the event's own value. */
+        private fun facebookParams(json: JSONObject): Bundle {
+            val params = Bundle()
+            for (key in json.keys()) {
+                if (key == "value" || json.isNull(key)) continue
+                val name = facebookParamNames[key] ?: key
+                when (val value = json.get(key)) {
+                    is Int -> params.putInt(name, value)
+                    is Double -> params.putDouble(name, value)
+                    else -> params.putString(name, value.toString())
                 }
-                if (::fbLogger.isInitialized) {
-                    fbLogger.logPurchase(java.math.BigDecimal(amount), java.util.Currency.getInstance(currency), params)
-                }
-            } catch (e: Exception) { }
+            }
+            return params
         }
     }
 
