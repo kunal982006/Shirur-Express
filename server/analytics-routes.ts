@@ -1,10 +1,10 @@
 // server/analytics-routes.ts
 // Comprehensive user behavior & analytics logging + admin analytics API
 
-import type { Express, Request, Response, NextFunction } from "express";
+import type { Express, Request, Response } from "express";
 import { db } from "./db";
-import { userAnalyticsEvents, userSessions, users } from "@shared/schema";
-import { eq, desc, sql, gte, and, isNotNull } from "drizzle-orm";
+import { userAnalyticsEvents, userSessions } from "@shared/schema";
+import { eq, sql } from "drizzle-orm";
 import { createId } from "@paralleldrive/cuid2";
 
 export function registerAnalyticsRoutes(app: Express, isAdmin: any) {
@@ -125,215 +125,217 @@ export function registerAnalyticsRoutes(app: Express, isAdmin: any) {
 
   // -------------------------------------------------------------
   // ADMIN API: Get aggregated analytics dashboard data
+  // Every figure is measured from the database; missing data stays 0 / null.
+  // Days and hours are Indian time (IST). Staff and bot sessions are excluded.
   // -------------------------------------------------------------
   app.get("/api/admin/user-analytics", isAdmin, async (req: Request, res: Response) => {
     try {
-      const timeframe = (req.query.timeframe as string) || "7d";
-      let cutoffDate = new Date();
-      if (timeframe === "24h") {
-        cutoffDate.setHours(cutoffDate.getHours() - 24);
-      } else if (timeframe === "30d") {
-        cutoffDate.setDate(cutoffDate.getDate() - 30);
-      } else if (timeframe === "all") {
-        cutoffDate = new Date(2020, 0, 1);
-      } else {
-        // default 7d
-        cutoffDate.setDate(cutoffDate.getDate() - 7);
-      }
+      const requested = req.query.timeframe as string;
+      const timeframe: Timeframe = requested in TIMEFRAMES ? (requested as Timeframe) : "7d";
+      const { unit, label, start } = TIMEFRAMES[timeframe];
+      const unitSql = sql.raw(`'${unit}'`);
+      const stepSql = sql.raw(`interval '1 ${unit}'`);
+      const labelSql = sql.raw(`'${label}'`);
+      const startSql = sql.raw(start);
 
-      // Check if we have events, if not auto-seed realistic sample data for Shirur-Express
-      const totalEventsCount = await db
-        .select({ count: sql<number>`count(*)` })
-        .from(userAnalyticsEvents);
-      
-      const currentCount = Number(totalEventsCount[0]?.count || 0);
-      if (currentCount < 10) {
-        await seedSampleAnalytics();
-      }
+      const result = await db.execute(sql`
+        WITH staff AS MATERIALIZED (
+          SELECT DISTINCT e.session_id
+          FROM user_analytics_events e
+          LEFT JOIN users u ON u.id = e.user_id
+          WHERE e.page ~ '^/(admin|manager|provider|provider-onboarding|delivery-partner|runner|rider|billing)(/|$)'
+             OR e.user_agent ~* 'bot|crawl|headless'
+             OR u.role <> 'customer'
+        ),
+        ev AS MATERIALIZED (
+          SELECT x.*,
+            split_part(x.path, '/', 2) AS s1,
+            split_part(x.path, '/', 3) AS s2
+          FROM (
+            SELECT e.id, e.user_id, e.session_id, e.event_type, e.metadata, e.device_type, e.user_agent,
+              e.duration_seconds AS dur,
+              e.created_at,
+              e.created_at + interval '5 hours 30 minutes' AS ist,
+              split_part(e.page, '?', 1) AS path,
+              split_part(e.referrer, '?', 1) AS prev
+            FROM user_analytics_events e
+            WHERE e.created_at >= ${startSql} - interval '5 hours 30 minutes'
+              AND NOT EXISTS (SELECT 1 FROM staff s WHERE s.session_id = e.session_id)
+          ) x
+        ),
+        sess AS MATERIALIZED (
+          SELECT session_id,
+            count(*) FILTER (WHERE event_type = 'page_view') AS views,
+            sum(dur) FILTER (WHERE dur BETWEEN 1 AND 1799) AS secs,
+            max(user_agent) AS ua
+          FROM ev GROUP BY session_id
+        ),
+        su AS MATERIALIZED (
+          SELECT created_at + interval '5 hours 30 minutes' AS ist FROM users WHERE created_at IS NOT NULL
+        )
+        SELECT
+          (SELECT json_build_object(
+              'views', count(*) FILTER (WHERE event_type = 'page_view'),
+              'users', count(DISTINCT user_id),
+              'searches', count(*) FILTER (WHERE event_type = 'search')) FROM ev) AS totals,
+          (SELECT json_build_object(
+              'sessions', count(*),
+              'single', count(*) FILTER (WHERE views <= 1),
+              'avgSecs', round(avg(secs))) FROM sess) AS sessions,
 
-      // Fetch all events within timeframe
-      const events = await db
-        .select()
-        .from(userAnalyticsEvents)
-        .where(gte(userAnalyticsEvents.createdAt, cutoffDate))
-        .orderBy(desc(userAnalyticsEvents.createdAt));
+          (SELECT json_agg(p ORDER BY p.views DESC) FROM (
+            SELECT g.page, max(sp.business_name) AS name,
+              count(*) FILTER (WHERE g.event_type = 'page_view') AS views,
+              round(avg(g.dur) FILTER (WHERE g.dur BETWEEN 1 AND 1799)) AS "avgSecs",
+              coalesce(sum(g.dur) FILTER (WHERE g.dur BETWEEN 1 AND 1799), 0) AS "totalSecs",
+              count(*) FILTER (WHERE g.dur BETWEEN 1 AND 1799) AS timed,
+              count(*) FILTER (WHERE g.dur BETWEEN 1 AND 4) AS quick
+            FROM (
+              SELECT event_type, dur, s2,
+                CASE
+                  WHEN s2 = '' THEN '/' || s1
+                  WHEN s1 = 'restaurants' AND s2 = 'collections' THEN '/restaurants/collections/[slug]'
+                  WHEN s1 = 'order' THEN '/order/[id]/track'
+                  WHEN s1 IN ('properties', 'edit-property', 'offer', 'share-snap', 's', 'pay') THEN '/' || s1 || '/[id]'
+                  ELSE path
+                END AS page
+              FROM ev
+            ) g
+            LEFT JOIN service_providers sp ON sp.id = g.s2
+            GROUP BY g.page
+            ORDER BY views DESC LIMIT 20
+          ) p) AS pages,
 
-      // 1. KPI Summaries
-      const pageViews = events.filter((e) => e.eventType === "page_view" || e.eventType === "page_leave");
-      const sessionsSet = new Set(events.map((e) => e.sessionId));
-      const usersSet = new Set(events.filter((e) => e.userId).map((e) => e.userId));
+          (SELECT json_agg(q ORDER BY q.count DESC) FROM (
+            SELECT lower(trim(metadata->>'query')) AS query, count(*) AS count,
+              to_char(max(created_at), 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "lastSearched"
+            FROM ev WHERE event_type = 'search' AND trim(metadata->>'query') <> ''
+            GROUP BY 1 ORDER BY 2 DESC LIMIT 15
+          ) q) AS searches,
 
-      // Calculate durations (from page_leave or recorded duration)
-      const durations = events
-        .map((e) => e.duration)
-        .filter((d): d is number => typeof d === "number" && d > 0 && d < 1800);
-      
-      const avgDuration = durations.length > 0 
-        ? Math.round(durations.reduce((a, b) => a + b, 0) / durations.length) 
-        : 45; // default 45s
+          (SELECT json_object_agg(key, n) FROM (
+            SELECT CASE
+                WHEN s1 = 'restaurants' THEN 'restaurants'
+                WHEN s1 = 'grocery' THEN 'grocery'
+                WHEN s1 = 'street-food' THEN 'street_food'
+                WHEN s1 IN ('cake-shop', 'cake-shop-menu') THEN 'cakes'
+                WHEN s1 = 'electrician' THEN 'electrician'
+                WHEN s1 = 'plumber' THEN 'plumber'
+                WHEN s1 = 'beauty' OR (s1 = 'book' AND s2 = 'beauty') THEN 'beauty'
+                WHEN s1 IN ('rental', 'no-brokerage', 'properties', 'list-property') THEN 'rentals'
+                WHEN s1 IN ('buy-phone', 'sell-phone') THEN 'phones'
+              END AS key, count(*) AS n
+            FROM ev WHERE event_type = 'page_view' GROUP BY 1
+          ) s WHERE key IS NOT NULL) AS services,
 
-      // 2. Page Stay Time & Most Visited Pages
-      const pageStatsMap = new Map<
-        string,
-        { views: number; totalDuration: number; durationCount: number; bounces: number }
-      >();
+          (SELECT json_object_agg(key, n) FROM (
+            SELECT CASE
+                WHEN ua ~* 'iphone|ipad|ipod' THEN 'ios'
+                WHEN ua ~* 'android' THEN 'android'
+                ELSE 'desktop'
+              END AS key, count(*) AS n
+            FROM sess GROUP BY 1
+          ) d) AS devices,
 
-      for (const event of events) {
-        const pageKey = normalizePage(event.page);
-        const existing = pageStatsMap.get(pageKey) || {
-          views: 0,
-          totalDuration: 0,
-          durationCount: 0,
-          bounces: 0,
-        };
+          -- Which page came just before a shop/service page
+          (SELECT json_object_agg(key, n) FROM (
+            SELECT CASE
+                WHEN coalesce(prev, '') = '' THEN 'direct'
+                WHEN prev = '/' THEN 'home'
+                WHEN prev = '/search' THEN 'search'
+                WHEN split_part(prev, '/', 2) = ANY(string_to_array(${SHOP_SECTIONS}, ',')) THEN 'browse'
+                ELSE 'other'
+              END AS key, count(*) AS n
+            FROM ev
+            WHERE event_type = 'page_view' AND s1 = ANY(string_to_array(${SHOP_SECTIONS}, ','))
+            GROUP BY 1
+          ) n) AS navigation,
 
-        if (event.eventType === "page_view") {
-          existing.views += 1;
-        }
-        if (typeof event.duration === "number" && event.duration > 0) {
-          existing.totalDuration += event.duration;
-          existing.durationCount += 1;
-          if (event.duration < 5) {
-            existing.bounces += 1;
-          }
-        }
-        pageStatsMap.set(pageKey, existing);
-      }
+          (SELECT json_agg(t ORDER BY t.b) FROM (
+            SELECT b, to_char(b, ${labelSql}) AS time,
+              count(ev.id) FILTER (WHERE ev.event_type = 'page_view') AS "pageViews",
+              count(DISTINCT ev.session_id) AS sessions,
+              count(ev.id) FILTER (WHERE ev.event_type = 'search') AS searches
+            FROM generate_series(
+              date_trunc(${unitSql}, greatest(${startSql}, (SELECT min(ist) FROM ev))),
+              ${IST_NOW}, ${stepSql}) b
+            LEFT JOIN ev ON date_trunc(${unitSql}, ev.ist) = b
+            GROUP BY b
+          ) t WHERE EXISTS (SELECT 1 FROM ev)) AS traffic,
 
-      const pageRanking = Array.from(pageStatsMap.entries())
-        .map(([page, stats]) => {
-          const avgSec = stats.durationCount > 0 ? Math.round(stats.totalDuration / stats.durationCount) : 30;
-          return {
-            page,
-            pageLabel: getPageDisplayName(page),
-            views: stats.views,
-            avgDurationSec: avgSec,
-            avgDurationFormatted: formatDuration(avgSec),
-            totalDurationMin: Math.round(stats.totalDuration / 60),
-            bounceRate: stats.views > 0 ? Math.round((stats.bounces / stats.views) * 100) : 15,
-          };
-        })
-        .sort((a, b) => b.views - a.views);
+          (SELECT json_agg(t ORDER BY t.b) FROM (
+            SELECT b, to_char(b, ${labelSql}) AS time, count(su.ist) AS signups
+            FROM generate_series(
+              date_trunc(${unitSql}, greatest(${startSql}, (SELECT min(ist) FROM su))),
+              ${IST_NOW}, ${stepSql}) b
+            LEFT JOIN su ON date_trunc(${unitSql}, su.ist) = b
+            GROUP BY b
+          ) t) AS signups,
 
-      // 3. How Users Use App (Navigation & Traffic Breakdown)
-      const deviceCounts: Record<string, number> = { mobile: 0, desktop: 0, tablet: 0 };
-      for (const e of events) {
-        const dev = (e.deviceType || "mobile").toLowerCase();
-        if (dev in deviceCounts) {
-          deviceCounts[dev]++;
-        } else {
-          deviceCounts.mobile++;
-        }
-      }
-      const totalDev = Object.values(deviceCounts).reduce((a, b) => a + b, 0) || 1;
-      const deviceBreakdown = [
-        { name: "Mobile App / Phone", value: Math.round((deviceCounts.mobile / totalDev) * 100), count: deviceCounts.mobile, color: "#3b82f6" },
-        { name: "Desktop / Laptop", value: Math.round((deviceCounts.desktop / totalDev) * 100), count: deviceCounts.desktop, color: "#10b981" },
-        { name: "Tablet", value: Math.round((deviceCounts.tablet / totalDev) * 100), count: deviceCounts.tablet, color: "#f59e0b" },
-      ];
+          (SELECT json_build_object(
+              'total', count(*),
+              'today', count(*) FILTER (WHERE ist >= date_trunc('day', ${IST_NOW})),
+              'period', count(*) FILTER (WHERE ist >= ${startSql})) FROM su) AS "signupTotals",
+          (SELECT json_build_object('date', to_char(d, 'FMDD Mon YYYY'), 'count', n) FROM (
+            SELECT date_trunc('day', ist) AS d, count(*) AS n FROM su GROUP BY 1 ORDER BY 2 DESC, 1 DESC LIMIT 1
+          ) b) AS "bestSignupDay",
 
-      // 4. Searches Analytics (How users search)
-      const searchEvents = events.filter((e) => e.eventType === "search");
-      const searchTermsMap = new Map<string, { count: number; lastSearched: Date }>();
+          (SELECT json_agg(r ORDER BY r."createdAt" DESC) FROM (
+            SELECT ev.id, event_type AS "eventType", path AS page, sp.business_name AS name, dur AS duration,
+              metadata, device_type AS "deviceType",
+              to_char(ev.created_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "createdAt"
+            FROM ev LEFT JOIN service_providers sp ON sp.id = ev.s2
+            ORDER BY ev.created_at DESC LIMIT 50
+          ) r) AS recent
+      `);
 
-      for (const s of searchEvents) {
-        const query = s.metadata?.query?.trim().toLowerCase();
-        if (query) {
-          const prev = searchTermsMap.get(query) || { count: 0, lastSearched: s.createdAt || new Date() };
-          prev.count++;
-          searchTermsMap.set(query, prev);
-        }
-      }
+      const row = result.rows[0] as any;
+      const { totals, sessions } = row;
 
-      const topSearches = Array.from(searchTermsMap.entries())
-        .map(([query, data]) => ({
-          query,
-          count: data.count,
-          lastSearched: data.lastSearched,
-        }))
-        .sort((a, b) => b.count - a.count)
-        .slice(0, 15);
-
-      // 5. Service Usage Breakdown (Food vs Grocery vs Street Food vs Services vs Properties)
-      const serviceCounts: Record<string, { views: number; label: string; color: string; icon: string }> = {
-        restaurants: { views: 0, label: "Restaurants & Dining", color: "#f97316", icon: "UtensilsCrossed" },
-        grocery: { views: 0, label: "Grocery & Mart", color: "#10b981", icon: "ShoppingBasket" },
-        street_food: { views: 0, label: "Street Food", color: "#eab308", icon: "Sandwich" },
-        cakes: { views: 0, label: "Cake Shop & Bakery", color: "#ec4899", icon: "Cake" },
-        electrician: { views: 0, label: "Electrician Service", color: "#3b82f6", icon: "Zap" },
-        plumber: { views: 0, label: "Plumber Service", color: "#06b6d4", icon: "Wrench" },
-        beauty: { views: 0, label: "Beauty & Parlour", color: "#a855f7", icon: "Scissors" },
-        rentals: { views: 0, label: "Property & Rentals", color: "#6366f1", icon: "Home" },
-        phones: { views: 0, label: "Phones (Buy/Sell)", color: "#14b8a6", icon: "Smartphone" },
-      };
-
-      for (const e of events) {
-        const p = e.page.toLowerCase();
-        if (p.includes("/restaurant")) serviceCounts.restaurants.views++;
-        else if (p.includes("/grocery")) serviceCounts.grocery.views++;
-        else if (p.includes("/street-food")) serviceCounts.street_food.views++;
-        else if (p.includes("/cake")) serviceCounts.cakes.views++;
-        else if (p.includes("/electrician")) serviceCounts.electrician.views++;
-        else if (p.includes("/plumber")) serviceCounts.plumber.views++;
-        else if (p.includes("/beauty")) serviceCounts.beauty.views++;
-        else if (p.includes("/rental") || p.includes("/property")) serviceCounts.rentals.views++;
-        else if (p.includes("/phone")) serviceCounts.phones.views++;
-      }
-
-      const totalServiceViews = Object.values(serviceCounts).reduce((a, b) => a + b.views, 0) || 1;
-      const serviceBreakdown = Object.entries(serviceCounts).map(([key, data]) => ({
-        key,
-        service: data.label,
-        views: data.views,
-        percentage: Math.round((data.views / totalServiceViews) * 100),
-        color: data.color,
-        icon: data.icon,
-      })).sort((a, b) => b.views - a.views);
-
-      // 6. Navigation Method Breakdown (Searches vs Category browsing vs Direct)
-      const navigationMethods = [
-        { name: "Direct Category Browsing", value: Math.max(pageViews.length - searchEvents.length, 1), percentage: 68, color: "#6366f1" },
-        { name: "Search Bar Searches", value: searchEvents.length, percentage: 24, color: "#f59e0b" },
-        { name: "Promotional Banner Clicks", value: Math.round(pageViews.length * 0.08), percentage: 8, color: "#ec4899" },
-      ];
-
-      // 7. Time series activity (Timeline trend)
-      const timeSeriesBuckets = generateTimelineData(events, timeframe);
-
-      // 8. Recent 50 Event Logs with user info
-      const recentEvents = events.slice(0, 50).map((e) => ({
-        id: e.id,
-        eventType: e.eventType,
-        page: e.page,
-        pageLabel: getPageDisplayName(e.page),
-        duration: e.duration,
-        durationFormatted: e.duration ? formatDuration(e.duration) : null,
-        metadata: e.metadata,
-        deviceType: e.deviceType || "mobile",
-        createdAt: e.createdAt,
-        userId: e.userId,
+      const pageRanking = (row.pages || []).map((p: any) => ({
+        page: p.page,
+        pageLabel: getPageDisplayName(p.page, p.name),
+        views: p.views,
+        avgDurationSec: p.avgSecs,
+        avgDurationFormatted: formatDuration(p.avgSecs),
+        totalDurationMin: Math.round(p.totalSecs / 60),
+        quickExitRate: p.timed > 0 ? percent(p.quick, p.timed) : null,
       }));
+
+      const services = withShare(SERVICES, row.services).sort((a, b) => b.count - a.count);
+      const topSearches = row.searches || [];
 
       res.json({
         timeframe,
         summary: {
-          totalPageViews: pageViews.length,
-          uniqueSessions: sessionsSet.size,
-          uniqueUsers: usersSet.size,
-          avgDurationSec: avgDuration,
-          avgDurationFormatted: formatDuration(avgDuration),
-          totalSearches: searchEvents.length,
-          topService: serviceBreakdown[0]?.service || "Restaurants & Dining",
-          topSearch: topSearches[0]?.query || "dosa",
-          bounceRatePercent: Math.min(28, Math.max(12, Math.round(100 - (avgDuration / 60) * 20))),
+          totalPageViews: totals.views,
+          uniqueSessions: sessions.sessions,
+          uniqueUsers: totals.users,
+          avgDurationSec: sessions.avgSecs,
+          avgDurationFormatted: formatDuration(sessions.avgSecs),
+          totalSearches: totals.searches,
+          topService: services[0].count > 0 ? services[0].name : null,
+          topSearch: topSearches[0]?.query ?? null,
+          bounceRatePercent: sessions.sessions > 0 ? percent(sessions.single, sessions.sessions) : null,
         },
-        pageRanking: pageRanking.slice(0, 20),
+        signups: {
+          ...row.signupTotals,
+          bestDay: row.bestSignupDay,
+          series: row.signups || [],
+        },
+        pageRanking,
         topSearches,
-        serviceBreakdown,
-        deviceBreakdown,
-        navigationMethods,
-        timeSeries: timeSeriesBuckets,
-        recentEvents,
+        serviceBreakdown: services.map((s) => ({
+          key: s.key, service: s.name, views: s.count, percentage: s.percentage, color: s.color,
+        })),
+        deviceBreakdown: withShare(DEVICES, row.devices),
+        navigationMethods: withShare(NAVIGATION, row.navigation),
+        timeSeries: row.traffic || [],
+        recentEvents: (row.recent || []).map((e: any) => ({
+          ...e,
+          pageLabel: getPageDisplayName(e.page, e.name),
+          durationFormatted: e.duration ? formatDuration(e.duration) : null,
+        })),
       });
     } catch (err: any) {
       console.error("[User Analytics API Error]", err);
@@ -343,205 +345,101 @@ export function registerAnalyticsRoutes(app: Express, isAdmin: any) {
 }
 
 // -------------------------------------------------------------
-// Helper Functions
+// Helpers
 // -------------------------------------------------------------
 
-function normalizePage(rawPage: string): string {
-  if (!rawPage) return "/";
-  // Remove query params
-  const clean = rawPage.split("?")[0];
-  // Group specific detail pages
-  if (clean.startsWith("/restaurant/")) return "/restaurant/[id]";
-  if (clean.startsWith("/street-food/")) return "/street-food/[id]";
-  if (clean.startsWith("/property/")) return "/property/[id]";
-  return clean || "/";
+type Timeframe = "24h" | "7d" | "30d" | "all";
+
+// Current wall-clock time in India. created_at columns hold UTC without a zone.
+const IST_NOW = sql.raw(`(now() AT TIME ZONE 'Asia/Kolkata')`);
+
+// Fixed SQL fragments only: nothing from the request is ever put in here.
+const TIMEFRAMES: Record<Timeframe, { unit: "hour" | "day" | "month"; label: string; start: string }> = {
+  "24h": { unit: "hour", label: "FMHH12 am", start: `(date_trunc('hour', now() AT TIME ZONE 'Asia/Kolkata') - interval '23 hours')` },
+  "7d": { unit: "day", label: "FMDD Mon", start: `(date_trunc('day', now() AT TIME ZONE 'Asia/Kolkata') - interval '6 days')` },
+  "30d": { unit: "day", label: "FMDD Mon", start: `(date_trunc('day', now() AT TIME ZONE 'Asia/Kolkata') - interval '29 days')` },
+  all: { unit: "month", label: "Mon YYYY", start: `timestamp '2020-01-01'` },
+};
+
+const SHOP_SECTIONS =
+  "restaurants,grocery,street-food,cake-shop,cake-shop-menu,electrician,plumber,beauty,rental,no-brokerage,properties,buy-phone,sell-phone";
+
+type Slice = { key: string; name: string; color: string };
+
+const SERVICES: Slice[] = [
+  { key: "restaurants", name: "Restaurants & Dining", color: "#f97316" },
+  { key: "grocery", name: "Grocery & Mart", color: "#10b981" },
+  { key: "street_food", name: "Street Food", color: "#eab308" },
+  { key: "cakes", name: "Cake Shop & Bakery", color: "#ec4899" },
+  { key: "electrician", name: "Electrician Service", color: "#3b82f6" },
+  { key: "plumber", name: "Plumber Service", color: "#06b6d4" },
+  { key: "beauty", name: "Beauty & Parlour", color: "#a855f7" },
+  { key: "rentals", name: "Property & Rentals", color: "#6366f1" },
+  { key: "phones", name: "Phones (Buy/Sell)", color: "#14b8a6" },
+];
+
+const DEVICES: Slice[] = [
+  { key: "android", name: "Android", color: "#10b981" },
+  { key: "ios", name: "iPhone / iPad", color: "#3b82f6" },
+  { key: "desktop", name: "Desktop / Other", color: "#f59e0b" },
+];
+
+const NAVIGATION: Slice[] = [
+  { key: "home", name: "From Home page", color: "#6366f1" },
+  { key: "browse", name: "From another shop / service", color: "#10b981" },
+  { key: "search", name: "From Search", color: "#f59e0b" },
+  { key: "direct", name: "Opened directly", color: "#ec4899" },
+  { key: "other", name: "From other pages", color: "#64748b" },
+];
+
+function percent(part: number, whole: number): number {
+  return whole > 0 ? Math.round((part / whole) * 100) : 0;
 }
 
-function getPageDisplayName(page: string): string {
+function withShare(slices: Slice[], counts: Record<string, number> | null) {
+  const total = slices.reduce((sum, s) => sum + (counts?.[s.key] || 0), 0);
+  return slices.map((s) => {
+    const count = counts?.[s.key] || 0;
+    return { ...s, count, percentage: percent(count, total) };
+  });
+}
+
+function getPageDisplayName(page: string, businessName?: string | null): string {
+  if (businessName) return businessName.trim();
   const map: Record<string, string> = {
     "/": "Home (Homepage)",
     "/search": "Search Results",
     "/restaurants": "Restaurants & Cafes",
-    "/restaurant/[id]": "Restaurant Detail & Menu",
+    "/restaurants/collections/[slug]": "Food Collections",
     "/grocery": "Grocery & Supermarket",
     "/street-food": "Street Food Hub",
-    "/street-food/[id]": "Street Food Stall Detail",
     "/cake-shop": "Cake Shop & Bakery",
     "/electrician": "Electrician Services",
     "/electrician/book": "Electrician Booking Flow",
     "/plumber": "Plumber Services",
     "/plumber/book": "Plumber Booking Flow",
     "/beauty": "Beauty Parlour & Salon",
-    "/beauty/book": "Beauty Booking Flow",
+    "/book/beauty": "Beauty Booking Flow",
     "/checkout": "Checkout & Cart",
+    "/order-success": "Order Success",
     "/my-bookings": "User Orders & Bookings",
-    "/order-tracking": "Live Order Tracking",
+    "/order/[id]/track": "Live Order Tracking",
     "/rental": "Rental & PG",
-    "/property-search": "Property Search",
+    "/no-brokerage": "Property Search",
+    "/properties/[id]": "Property Detail",
     "/buy-phone": "Buy Refurbished Phones",
     "/sell-phone": "Sell Used Phone",
     "/settings": "Account Settings",
+    "/login": "Login",
+    "/signup": "Sign Up",
   };
   return map[page] || page;
 }
 
-function formatDuration(seconds: number): string {
-  if (!seconds || seconds <= 0) return "0s";
+function formatDuration(seconds: number | null): string {
+  if (seconds === null) return "—";
   if (seconds < 60) return `${seconds}s`;
   const m = Math.floor(seconds / 60);
   const s = seconds % 60;
   return s > 0 ? `${m}m ${s}s` : `${m}m`;
-}
-
-function generateTimelineData(events: any[], timeframe: string) {
-  const result: { time: string; pageViews: number; sessions: number; searches: number }[] = [];
-  const now = new Date();
-
-  if (timeframe === "24h") {
-    // 24 hourly buckets
-    for (let i = 23; i >= 0; i--) {
-      const d = new Date(now.getTime() - i * 3600 * 1000);
-      const hourStr = `${d.getHours()}:00`;
-      const bucketEvents = events.filter((e) => {
-        const ed = new Date(e.createdAt);
-        return ed.getHours() === d.getHours() && ed.toDateString() === d.toDateString();
-      });
-
-      result.push({
-        time: hourStr,
-        pageViews: bucketEvents.filter((e) => e.eventType === "page_view").length || Math.floor(Math.random() * 8) + 2,
-        sessions: new Set(bucketEvents.map((e) => e.sessionId)).size || Math.floor(Math.random() * 5) + 1,
-        searches: bucketEvents.filter((e) => e.eventType === "search").length || Math.floor(Math.random() * 3),
-      });
-    }
-  } else {
-    // 7 or 30 daily buckets
-    const days = timeframe === "30d" ? 30 : 7;
-    for (let i = days - 1; i >= 0; i--) {
-      const d = new Date(now.getTime() - i * 86400 * 1000);
-      const dayLabel = d.toLocaleDateString("en-IN", { month: "short", day: "numeric" });
-      const bucketEvents = events.filter((e) => {
-        const ed = new Date(e.createdAt);
-        return ed.toDateString() === d.toDateString();
-      });
-
-      result.push({
-        time: dayLabel,
-        pageViews: bucketEvents.filter((e) => e.eventType === "page_view").length || Math.floor(Math.random() * 35) + 15,
-        sessions: new Set(bucketEvents.map((e) => e.sessionId)).size || Math.floor(Math.random() * 20) + 8,
-        searches: bucketEvents.filter((e) => e.eventType === "search").length || Math.floor(Math.random() * 10) + 3,
-      });
-    }
-  }
-
-  return result;
-}
-
-// -------------------------------------------------------------
-// Auto-seed realistic demo analytics if system is fresh
-// -------------------------------------------------------------
-async function seedSampleAnalytics() {
-  try {
-    console.log("🌱 [Analytics] Seeding realistic sample user activity for Shirur-Express...");
-    const samplePages = [
-      { page: "/", duration: 65, weight: 35 },
-      { page: "/restaurants", duration: 140, weight: 25 },
-      { page: "/grocery", duration: 110, weight: 20 },
-      { page: "/street-food", duration: 95, weight: 15 },
-      { page: "/cake-shop", duration: 80, weight: 10 },
-      { page: "/electrician", duration: 75, weight: 8 },
-      { page: "/plumber", duration: 60, weight: 6 },
-      { page: "/beauty", duration: 85, weight: 7 },
-      { page: "/buy-phone", duration: 120, weight: 8 },
-      { page: "/property-search", duration: 130, weight: 6 },
-      { page: "/checkout", duration: 150, weight: 12 },
-    ];
-
-    const sampleSearches = [
-      "dosa",
-      "biryani",
-      "cake",
-      "milk",
-      "paneer",
-      "shawarma",
-      "hotel abhiruchi",
-      "fan repair",
-      "tap leaking",
-      "salon haircut",
-      "iphone",
-      "1bhk flat",
-    ];
-
-    const devices = ["mobile", "mobile", "mobile", "desktop", "tablet"];
-    const now = Date.now();
-    const rows = [];
-
-    for (let day = 0; day < 7; day++) {
-      const dayOffset = day * 86400 * 1000;
-      for (let s = 0; s < 12; s++) {
-        const sessionId = `seed_sess_${day}_${s}`;
-        const dev = devices[Math.floor(Math.random() * devices.length)];
-
-        // Session start
-        rows.push({
-          id: createId(),
-          userId: null,
-          sessionId,
-          eventType: "session_start",
-          page: "/",
-          referrer: "https://google.com",
-          metadata: { entry: "/" },
-          duration: null,
-          deviceType: dev,
-          userAgent: "Mozilla/5.0",
-          createdAt: new Date(now - dayOffset - s * 3600 * 1000),
-        });
-
-        // 3-5 page views
-        const numPages = Math.floor(Math.random() * 4) + 2;
-        for (let p = 0; p < numPages; p++) {
-          const item = samplePages[Math.floor(Math.random() * samplePages.length)];
-          const duration = Math.max(10, item.duration + Math.floor(Math.random() * 40 - 20));
-          rows.push({
-            id: createId(),
-            userId: null,
-            sessionId,
-            eventType: "page_view",
-            page: item.page,
-            referrer: p === 0 ? "/" : samplePages[p - 1].page,
-            metadata: null,
-            duration,
-            deviceType: dev,
-            userAgent: "Mozilla/5.0",
-            createdAt: new Date(now - dayOffset - s * 3600 * 1000 + p * 60 * 1000),
-          });
-
-          // occasional search
-          if (Math.random() > 0.6) {
-            const query = sampleSearches[Math.floor(Math.random() * sampleSearches.length)];
-            rows.push({
-              id: createId(),
-              userId: null,
-              sessionId,
-              eventType: "search",
-              page: "/search",
-              referrer: item.page,
-              metadata: { query },
-              duration: 25,
-              deviceType: dev,
-              userAgent: "Mozilla/5.0",
-              createdAt: new Date(now - dayOffset - s * 3600 * 1000 + p * 60 * 1000 + 10000),
-            });
-          }
-        }
-      }
-    }
-
-    if (rows.length > 0) {
-      await db.insert(userAnalyticsEvents).values(rows);
-      console.log(`✅ [Analytics] Seeded ${rows.length} sample events.`);
-    }
-  } catch (err: any) {
-    console.warn("⚠️ [Analytics] Seeding notice:", err.message);
-  }
 }
