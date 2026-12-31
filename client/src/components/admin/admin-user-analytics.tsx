@@ -16,7 +16,6 @@ import {
   Activity,
   Smartphone,
   Laptop,
-  Tablet,
   Compass,
   ArrowUpRight,
   RefreshCw,
@@ -63,11 +62,17 @@ const SERVICE_ICONS: Record<string, any> = {
   phones: Smartphone,
 };
 
+// Indian clock everywhere, whatever timezone the admin's device is set to
+const formatIST = (value: string, options: Intl.DateTimeFormatOptions) =>
+  new Date(value).toLocaleString("en-IN", { ...options, hour12: true, timeZone: "Asia/Kolkata" });
+
+const formatCount = (n: number) => n.toLocaleString("en-IN");
+
 export default function AdminUserAnalytics() {
   const [timeframe, setTimeframe] = useState<Timeframe>("7d");
   const [activeSubTab, setActiveSubTab] = useState<"overview" | "pages" | "searches" | "services" | "stream">("overview");
 
-  const { data, isLoading, isFetching, refetch } = useQuery({
+  const { data, isError, isFetching, dataUpdatedAt, refetch } = useQuery({
     queryKey: ["/api/admin/user-analytics", timeframe],
     queryFn: async () => {
       const res = await api.get(`/admin/user-analytics?timeframe=${timeframe}`);
@@ -81,13 +86,15 @@ export default function AdminUserAnalytics() {
     uniqueSessions: 0,
     uniqueUsers: 0,
     avgDurationSec: 0,
-    avgDurationFormatted: "0s",
+    avgDurationFormatted: "—",
     totalSearches: 0,
-    topService: "Loading...",
-    topSearch: "Loading...",
-    bounceRatePercent: 0,
+    topService: null,
+    topSearch: null,
+    bounceRatePercent: null,
   };
 
+  const signups = data?.signups || { total: 0, today: 0, period: 0, bestDay: null, series: [] };
+  const periodLabel = { "24h": "last 24 hours", "7d": "last 7 days", "30d": "last 30 days", all: "all time" }[timeframe];
   const pageRanking = data?.pageRanking || [];
   const topSearches = data?.topSearches || [];
   const serviceBreakdown = data?.serviceBreakdown || [];
@@ -118,8 +125,13 @@ export default function AdminUserAnalytics() {
             User Behavior & Journey Insights
           </h2>
           <p className="text-sm text-slate-300 mt-0.5">
-            Real-time dwell times, discovery modes, navigation patterns, and service engagement
+            Customer visits only: staff, admin and bot visits are not counted
           </p>
+          {dataUpdatedAt > 0 && (
+            <p className="text-xs text-slate-400 mt-1">
+              Updated {formatIST(new Date(dataUpdatedAt).toISOString(), { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })} IST
+            </p>
+          )}
         </div>
 
         {/* Timeframe selector pills */}
@@ -153,6 +165,12 @@ export default function AdminUserAnalytics() {
         </div>
       </div>
 
+      {isError && (
+        <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">
+          Could not load the latest analytics. {data ? "Showing the last loaded figures." : "Press Refresh to try again."}
+        </div>
+      )}
+
       {/* KPI Cards Grid */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
         {/* Page Views */}
@@ -164,10 +182,8 @@ export default function AdminUserAnalytics() {
                 <Eye className="w-3.5 h-3.5" />
               </div>
             </div>
-            <div className="text-xl font-bold text-white">{summary.totalPageViews.toLocaleString()}</div>
-            <div className="text-[11px] text-emerald-400 font-medium flex items-center mt-1">
-              <TrendingUp className="w-3 h-3 mr-0.5" /> High Activity
-            </div>
+            <div className="text-xl font-bold text-white">{formatCount(summary.totalPageViews)}</div>
+            <div className="text-[11px] text-slate-400 mt-1">{periodLabel}</div>
           </CardContent>
         </Card>
 
@@ -180,8 +196,8 @@ export default function AdminUserAnalytics() {
                 <Users className="w-3.5 h-3.5" />
               </div>
             </div>
-            <div className="text-xl font-bold text-white">{summary.uniqueSessions.toLocaleString()}</div>
-            <div className="text-[11px] text-slate-400 mt-1">Unique visits</div>
+            <div className="text-xl font-bold text-white">{formatCount(summary.uniqueSessions)}</div>
+            <div className="text-[11px] text-slate-400 mt-1">{formatCount(summary.uniqueUsers)} logged-in customers</div>
           </CardContent>
         </Card>
 
@@ -195,7 +211,7 @@ export default function AdminUserAnalytics() {
               </div>
             </div>
             <div className="text-xl font-bold text-amber-400">{summary.avgDurationFormatted}</div>
-            <div className="text-[11px] text-slate-400 mt-1">Dwell per session</div>
+            <div className="text-[11px] text-slate-400 mt-1">Per visit</div>
           </CardContent>
         </Card>
 
@@ -209,7 +225,7 @@ export default function AdminUserAnalytics() {
               </div>
             </div>
             <div className="text-lg font-bold text-white truncate capitalize">
-              {summary.topSearch}
+              {summary.topSearch ?? "—"}
             </div>
             <div className="text-[11px] text-slate-400 mt-1">{summary.totalSearches} total queries</div>
           </CardContent>
@@ -225,9 +241,9 @@ export default function AdminUserAnalytics() {
               </div>
             </div>
             <div className="text-sm font-bold text-purple-300 truncate">
-              {summary.topService}
+              {summary.topService ?? "—"}
             </div>
-            <div className="text-[11px] text-slate-400 mt-1">#1 popularity</div>
+            <div className="text-[11px] text-slate-400 mt-1">By page views</div>
           </CardContent>
         </Card>
 
@@ -240,8 +256,8 @@ export default function AdminUserAnalytics() {
                 <ArrowUpRight className="w-3.5 h-3.5" />
               </div>
             </div>
-            <div className="text-xl font-bold text-white">{summary.bounceRatePercent}%</div>
-            <div className="text-[11px] text-emerald-400 mt-1">Healthy retention</div>
+            <div className="text-xl font-bold text-white">{summary.bounceRatePercent === null ? "—" : `${summary.bounceRatePercent}%`}</div>
+            <div className="text-[11px] text-slate-400 mt-1">Left after one page</div>
           </CardContent>
         </Card>
       </div>
@@ -286,7 +302,7 @@ export default function AdminUserAnalytics() {
                     User Traffic & Active Sessions Trend
                   </CardTitle>
                   <CardDescription className="text-xs text-slate-400">
-                    Visual curve of visits and sessions across {timeframe === "24h" ? "the last 24 hours" : timeframe === "30d" ? "the past 30 days" : "the past 7 days"}
+                    Visual curve of visits and sessions ({periodLabel}, Indian time)
                   </CardDescription>
                 </div>
                 <div className="flex items-center gap-4 text-xs">
@@ -329,6 +345,48 @@ export default function AdminUserAnalytics() {
             </CardContent>
           </Card>
 
+          {/* New signups */}
+          <Card className="bg-slate-900/60 border-slate-800 shadow-md">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base font-semibold text-white flex items-center gap-2">
+                <TrendingUp className="w-4 h-4 text-emerald-400" />
+                New Signups
+              </CardTitle>
+              <CardDescription className="text-xs text-slate-400">
+                Accounts created ({periodLabel}, Indian time)
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="pt-2">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+                {[
+                  { label: "Joined today", value: formatCount(signups.today) },
+                  { label: `Joined, ${periodLabel}`, value: formatCount(signups.period) },
+                  { label: "Total accounts", value: formatCount(signups.total) },
+                  { label: "Biggest joining day", value: signups.bestDay ? `${signups.bestDay.date} (${formatCount(signups.bestDay.count)})` : "—" },
+                ].map((stat) => (
+                  <div key={stat.label} className="bg-slate-800/40 p-3 rounded-lg border border-slate-800">
+                    <div className="text-[11px] text-slate-400">{stat.label}</div>
+                    <div className="text-base font-bold text-white mt-0.5">{stat.value}</div>
+                  </div>
+                ))}
+              </div>
+              <div className="h-56 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={signups.series} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
+                    <XAxis dataKey="time" stroke="#94a3b8" fontSize={11} />
+                    <YAxis stroke="#94a3b8" fontSize={11} allowDecimals={false} />
+                    <Tooltip
+                      cursor={{ fill: "#1e293b" }}
+                      contentStyle={{ backgroundColor: "#0f172a", borderColor: "#334155", borderRadius: "8px", color: "#f8fafc", fontSize: "12px" }}
+                    />
+                    <Bar dataKey="signups" fill="#10b981" radius={[4, 4, 0, 0]} maxBarSize={40} name="New signups" />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </CardContent>
+          </Card>
+
           {/* Two column: How Users Use App (Discovery) + Device Distribution */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* How Users Use App / Navigation Flow */}
@@ -336,10 +394,10 @@ export default function AdminUserAnalytics() {
               <CardHeader className="pb-2">
                 <CardTitle className="text-base font-semibold text-white flex items-center gap-2">
                   <Compass className="w-4 h-4 text-amber-400" />
-                  How Users Use The App (Discovery Mode)
+                  How Users Reach Shops & Services
                 </CardTitle>
                 <CardDescription className="text-xs text-slate-400">
-                  Do users explore via direct category browsing, search queries, or banner promos?
+                  The page they were on just before opening a shop or service page
                 </CardDescription>
               </CardHeader>
               <CardContent className="pt-2">
@@ -354,7 +412,8 @@ export default function AdminUserAnalytics() {
                           innerRadius={50}
                           outerRadius={75}
                           paddingAngle={4}
-                          dataKey="value"
+                          dataKey="count"
+                          nameKey="name"
                         >
                           {navigationMethods.map((entry: any, index: number) => (
                             <Cell key={`cell-${index}`} fill={entry.color} />
@@ -394,7 +453,7 @@ export default function AdminUserAnalytics() {
                   Device Platforms Used
                 </CardTitle>
                 <CardDescription className="text-xs text-slate-400">
-                  Where Shirur residents access your platform
+                  Share of visits by device
                 </CardDescription>
               </CardHeader>
               <CardContent className="pt-2">
@@ -409,7 +468,8 @@ export default function AdminUserAnalytics() {
                           innerRadius={50}
                           outerRadius={75}
                           paddingAngle={4}
-                          dataKey="value"
+                          dataKey="count"
+                          nameKey="name"
                         >
                           {deviceBreakdown.map((entry: any, index: number) => (
                             <Cell key={`dev-${index}`} fill={entry.color} />
@@ -423,7 +483,7 @@ export default function AdminUserAnalytics() {
                   </div>
                   <div className="space-y-3">
                     {deviceBreakdown.map((dev: any, idx: number) => {
-                      const Icon = dev.name.includes("Mobile") ? Smartphone : dev.name.includes("Desktop") ? Laptop : Tablet;
+                      const Icon = dev.key === "desktop" ? Laptop : Smartphone;
                       return (
                         <div key={idx} className="bg-slate-800/40 p-2.5 rounded-lg border border-slate-800">
                           <div className="flex items-center justify-between text-xs">
@@ -431,10 +491,10 @@ export default function AdminUserAnalytics() {
                               <Icon className="w-3.5 h-3.5 text-slate-400" />
                               {dev.name}
                             </span>
-                            <span className="font-bold text-white">{dev.value}%</span>
+                            <span className="font-bold text-white">{dev.percentage}%</span>
                           </div>
                           <div className="w-full bg-slate-700/40 h-1.5 rounded-full mt-2 overflow-hidden">
-                            <div className="h-full rounded-full transition-all" style={{ width: `${dev.value}%`, backgroundColor: dev.color }}></div>
+                            <div className="h-full rounded-full transition-all" style={{ width: `${dev.percentage}%`, backgroundColor: dev.color }}></div>
                           </div>
                         </div>
                       );
@@ -453,10 +513,10 @@ export default function AdminUserAnalytics() {
                 <div>
                   <CardTitle className="text-base font-semibold text-white flex items-center gap-2">
                     <Clock className="w-4 h-4 text-emerald-400" />
-                    Top Pages Users Stay At Most
+                    Most Viewed Pages
                   </CardTitle>
                   <CardDescription className="text-xs text-slate-400">
-                    Highest engagement and longest dwell time
+                    Pages with the most views, and average time spent
                   </CardDescription>
                 </div>
                 <Button variant="ghost" size="sm" onClick={() => setActiveSubTab("pages")} className="text-xs text-indigo-400 hover:text-indigo-300">
@@ -478,7 +538,7 @@ export default function AdminUserAnalytics() {
                       </div>
                       <div className="text-right">
                         <div className="text-xs font-bold text-amber-400">{p.avgDurationFormatted} avg</div>
-                        <div className="text-[10px] text-slate-400">{p.views} visits</div>
+                        <div className="text-[10px] text-slate-400">{formatCount(p.views)} views</div>
                       </div>
                     </div>
                   ))}
@@ -495,7 +555,7 @@ export default function AdminUserAnalytics() {
                     Top Customer Searches
                   </CardTitle>
                   <CardDescription className="text-xs text-slate-400">
-                    What customers in Shirur are searching for right now
+                    Most searched words ({periodLabel})
                   </CardDescription>
                 </div>
                 <Button variant="ghost" size="sm" onClick={() => setActiveSubTab("searches")} className="text-xs text-indigo-400 hover:text-indigo-300">
@@ -570,7 +630,7 @@ export default function AdminUserAnalytics() {
             <CardHeader className="pb-2">
               <CardTitle className="text-base font-semibold text-white">Full Page Engagement Breakdown</CardTitle>
               <CardDescription className="text-xs text-slate-400">
-                Sorted by visits and dwell time
+                Sorted by views
               </CardDescription>
             </CardHeader>
             <CardContent className="p-0">
@@ -581,10 +641,10 @@ export default function AdminUserAnalytics() {
                       <th className="py-3 px-4">Rank</th>
                       <th className="py-3 px-4">Page Name</th>
                       <th className="py-3 px-4">URL Route</th>
-                      <th className="py-3 px-4 text-right">Total Visits</th>
+                      <th className="py-3 px-4 text-right">Total Views</th>
                       <th className="py-3 px-4 text-right">Avg. Dwell Time</th>
-                      <th className="py-3 px-4 text-right">Total Hours/Mins</th>
-                      <th className="py-3 px-4 text-right">Bounce Rate</th>
+                      <th className="py-3 px-4 text-right">Total Time</th>
+                      <th className="py-3 px-4 text-right">Left Within 5 Sec</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/80 text-slate-300">
@@ -593,7 +653,7 @@ export default function AdminUserAnalytics() {
                         <td className="py-3 px-4 font-bold text-slate-400">{idx + 1}</td>
                         <td className="py-3 px-4 font-medium text-white">{p.pageLabel}</td>
                         <td className="py-3 px-4 font-mono text-[11px] text-slate-400">{p.page}</td>
-                        <td className="py-3 px-4 text-right font-bold text-indigo-400">{p.views.toLocaleString()}</td>
+                        <td className="py-3 px-4 text-right font-bold text-indigo-400">{formatCount(p.views)}</td>
                         <td className="py-3 px-4 text-right">
                           <span className="bg-amber-500/10 text-amber-400 font-bold px-2 py-0.5 rounded">
                             {p.avgDurationFormatted}
@@ -601,11 +661,7 @@ export default function AdminUserAnalytics() {
                         </td>
                         <td className="py-3 px-4 text-right text-slate-300">{p.totalDurationMin} min</td>
                         <td className="py-3 px-4 text-right">
-                          <span className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
-                            p.bounceRate < 20 ? "bg-emerald-500/10 text-emerald-400" : "bg-rose-500/10 text-rose-400"
-                          }`}>
-                            {p.bounceRate}%
-                          </span>
+                          {p.quickExitRate === null ? "—" : `${p.quickExitRate}%`}
                         </td>
                       </tr>
                     ))}
@@ -640,7 +696,7 @@ export default function AdminUserAnalytics() {
                     <YAxis dataKey="service" type="category" stroke="#94a3b8" fontSize={11} width={130} />
                     <Tooltip
                       contentStyle={{ backgroundColor: "#0f172a", borderColor: "#334155", borderRadius: "8px", color: "#f8fafc", fontSize: "12px" }}
-                      formatter={(val: any) => [`${val} visits`, "Traffic"]}
+                      formatter={(val: any) => [`${val} views`, "Traffic"]}
                     />
                     <Bar dataKey="views" radius={[0, 4, 4, 0]}>
                       {serviceBreakdown.map((entry: any, index: number) => (
@@ -753,7 +809,7 @@ export default function AdminUserAnalytics() {
                         </td>
                         <td className="py-3 px-4 text-right font-bold text-white">{s.count}</td>
                         <td className="py-3 px-4 text-right text-slate-400">
-                          {s.lastSearched ? new Date(s.lastSearched).toLocaleString("en-IN", { hour: "numeric", minute: "numeric", month: "short", day: "numeric" }) : "Recently"}
+                          {s.lastSearched ? formatIST(s.lastSearched, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "—"}
                         </td>
                       </tr>
                     ))}
@@ -830,7 +886,7 @@ export default function AdminUserAnalytics() {
                     </div>
 
                     <div className="text-right text-[11px] text-slate-400">
-                      {event.createdAt ? new Date(event.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : "Just now"}
+                      {event.createdAt ? formatIST(event.createdAt, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", second: "2-digit" }) : "—"}
                     </div>
                   </div>
                 );

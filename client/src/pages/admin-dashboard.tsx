@@ -153,7 +153,7 @@ function riderAcceptanceBadge(o: Order): { label: string; className: string } {
     if (status === "out_for_delivery") return { label: "Picked up, on the way", className: "bg-sky-500/20 text-sky-300 border-sky-500/30" };
     if (status === "arrived_at_pickup") return { label: "At the shop", className: "bg-sky-500/20 text-sky-300 border-sky-500/30" };
     if (o.rider?.acceptedAt) {
-        const at = new Date(o.rider.acceptedAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+        const at = new Date(o.rider.acceptedAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
         return { label: `Accepted ${at}`, className: "bg-green-500/15 text-green-300 border-green-500/30" };
     }
     return { label: "⏳ Not accepted yet", className: "bg-amber-500/15 text-amber-300 border-amber-500/40" };
