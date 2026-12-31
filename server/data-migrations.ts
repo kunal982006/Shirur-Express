@@ -6,6 +6,7 @@ import { db, pool } from "./db";
 import { menuItemRestaurantPrices, restaurantMenuItems, serviceProviders, streetFoodItems } from "../shared/schema";
 import { and, eq, ilike, or } from "drizzle-orm";
 import { updateGangaGrandMenuCard } from "./ganga-menu-card-2026-12";
+import { updateAbhiruchiMenuCard } from "./abhiruchi-menu-card-2026-12";
 import { updateEliteMenuCard } from "./elite-menu-card-2026-12";
 import { updateSadguruMenuCard } from "./sadguru-menu-card-2026-12";
 import { JOY_MEAL, WOODLAND_BURGER_COMBO, WOODLAND_PIZZA_COMBO, type ComboOffer } from "../shared/offers";
@@ -540,6 +541,7 @@ const MIGRATIONS: Migration[] = [
   { name: "2026-12-28-hotel-radhika-logo", run: hotelRadhikaLogo },
   { name: "2026-12-28-aaichi-recipe-logo", run: aaichiRecipeLogo },
   { name: "2026-12-30-elite-menu-card-plus-15pct", run: updateEliteMenuCard },
+  { name: "2026-12-31-abhiruchi-menu-card-plus-15pct", run: updateAbhiruchiMenuCard },
 ];
 
 export async function runDataMigrations() {
