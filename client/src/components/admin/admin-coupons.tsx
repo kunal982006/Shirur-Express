@@ -11,7 +11,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import {
   Copy, Download, Loader2, Pencil, Plus, Search, Shuffle, TicketPercent, Trash2, Truck, Users, Percent, IndianRupee,
 } from "lucide-react";
-import { DELIVERY_FEE, describeCoupon, scopeLabel, type CouponDiscountType, type CouponScope } from "@shared/coupons";
+import FreeDeliveryCode from "@/components/admin/free-delivery-code";
+import { describeCoupon, scopeLabel, type CouponDiscountType, type CouponScope } from "@shared/coupons";
 
 interface AdminCoupon {
   id: string;
@@ -254,13 +255,15 @@ export default function AdminCoupons() {
             </Button>
           </div>
 
+          <FreeDeliveryCode />
+
           {/* Quick start for the common kinds */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
             <QuickStart icon={Users} title="One-time code" hint="Works for a single order, then stops"
               onClick={() => openCreate({ discountType: "flat", discountValue: "50", maxTotalUses: "1", maxUsesPerUser: "1" })} />
             <QuickStart icon={Percent} title="% off for a period" hint="Everyone, between two dates"
               onClick={() => openCreate({ discountType: "percent", discountValue: "20", maxDiscount: "100", startsAt: toLocalInput(new Date()), endsAt: toLocalInput(daysFromNow(7)), isPublic: true })} />
-            <QuickStart icon={Truck} title="Free delivery" hint={`Waives the ₹${DELIVERY_FEE} delivery fee`}
+            <QuickStart icon={Truck} title="Free delivery for everyone" hint="All customers see it at checkout"
               onClick={() => openCreate({ discountType: "free_delivery", discountValue: "", isPublic: true })} />
             <QuickStart icon={Shuffle} title="Bulk one-time codes" hint="Many unique codes to hand out"
               onClick={() => openCreate({ mode: "bulk", discountType: "flat", discountValue: "50", maxTotalUses: "1", maxUsesPerUser: "1", count: "20" })} />
