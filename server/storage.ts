@@ -73,6 +73,9 @@ import { sendPushNotification } from "./firebase";
 import { razorpayInstance } from "./razorpay-client";
 import { defaultFoodImage } from "./default-food-image";
 
+/** A shop's old screen must not bring back an order that was cancelled a moment ago. */
+const notCancelled = (status: any) => sql`coalesce(${status}, '') not in ('cancelled', 'declined')`;
+
 export interface IStorage {
   // User operations
   getUser(id: string): Promise<User | undefined>;
@@ -1765,8 +1768,9 @@ export class DatabaseStorage implements IStorage {
     const [updatedOrder] = await db
       .update(streetFoodOrders)
       .set(updates)
-      .where(eq(streetFoodOrders.id, id))
+      .where(and(eq(streetFoodOrders.id, id), notCancelled(streetFoodOrders.status)))
       .returning();
+    if (!updatedOrder) throw new Error("This order was cancelled.");
     return updatedOrder;
   }
 
@@ -1900,8 +1904,9 @@ export class DatabaseStorage implements IStorage {
     const [updated] = await db
       .update(restaurantOrders)
       .set({ status })
-      .where(eq(restaurantOrders.id, orderId))
+      .where(and(eq(restaurantOrders.id, orderId), notCancelled(restaurantOrders.status)))
       .returning();
+    if (!updated) throw new Error("This order was cancelled.");
 
     return updated;
   }
@@ -1917,8 +1922,9 @@ export class DatabaseStorage implements IStorage {
     const [updatedOrder] = await db
       .update(restaurantOrders)
       .set(updates)
-      .where(eq(restaurantOrders.id, id))
+      .where(and(eq(restaurantOrders.id, id), notCancelled(restaurantOrders.status)))
       .returning();
+    if (!updatedOrder) throw new Error("This order was cancelled.");
     return updatedOrder;
   }
 
@@ -2224,8 +2230,9 @@ export class DatabaseStorage implements IStorage {
     const [updated] = await db
       .update(restaurantOrders)
       .set({ status: 'ready_for_pickup' })
-      .where(eq(restaurantOrders.id, orderId))
+      .where(and(eq(restaurantOrders.id, orderId), notCancelled(restaurantOrders.status)))
       .returning();
+    if (!updated) throw new Error("This order was cancelled.");
 
     return updated;
   }
@@ -2249,8 +2256,9 @@ export class DatabaseStorage implements IStorage {
     const [updated] = await db
       .update(groceryOrders)
       .set({ status })
-      .where(eq(groceryOrders.id, orderId))
+      .where(and(eq(groceryOrders.id, orderId), notCancelled(groceryOrders.status)))
       .returning();
+    if (!updated) throw new Error("This order was cancelled.");
 
     return updated;
   }

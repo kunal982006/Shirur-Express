@@ -138,6 +138,7 @@ interface Order {
     items?: Array<{ name: string; quantity: number; price: number; imageUrl?: string; restaurantPrice?: number | null }>;
     settlement?: { restaurantBill: number; missingPrices: number };
     paymentMethod?: string | null;
+    paidOnline?: boolean;
     deliveryMode?: string | null;
     scheduledDeliveryTime?: string | null;
     couponCode?: string | null;
@@ -1350,6 +1351,11 @@ export default function AdminDashboard() {
                                                 {o.paymentMethod === 'online' && (
                                                     <span className="text-[10px] px-2 py-0.5 rounded bg-blue-500/20 text-blue-400 border border-blue-500/30 font-bold uppercase tracking-wider">
                                                         PAID Online
+                                                    </span>
+                                                )}
+                                                {CANCELLED_STATUSES.includes(o.status || '') && o.paidOnline && (
+                                                    <span className="text-[10px] px-2 py-0.5 rounded bg-yellow-500/20 text-yellow-300 border border-yellow-500/40 font-bold">
+                                                        Refund in Razorpay
                                                     </span>
                                                 )}
                                                 {/* Rider Badge */}

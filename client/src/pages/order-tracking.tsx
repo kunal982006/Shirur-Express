@@ -9,6 +9,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Loader2, MapPin, Phone, User, Truck, CheckCircle, Clock, Package, ChefHat, Navigation } from "lucide-react";
+import { CancelOrderButton } from "@/components/CancelOrderButton";
+import { isPaidOnline } from "@shared/order-cancel";
 import { displayDeliveryAddress } from "@shared/delivery-address";
 import { deliveredInMinutes, hasFastDelivery } from "@shared/fast-delivery";
 import { useDeliveryCountdown } from "@/hooks/use-delivery-countdown";
@@ -143,7 +145,9 @@ export default function OrderTracking() {
                                 {order.status === 'declined' ? "The shop couldn't accept this order" : "This order was cancelled"}
                             </p>
                             <p className="text-sm text-red-600">
-                                If you already paid online, contact support and we'll help with your payment.
+                                {isPaidOnline(order)
+                                    ? "Your payment will be refunded to the account you paid from. Banks usually take 5 to 7 working days."
+                                    : "You don't need to pay anything."}
                             </p>
                             <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
                                 <Button onClick={() => setLocation("/")}>Order something else</Button>
@@ -198,6 +202,9 @@ export default function OrderTracking() {
                     </CardContent>
                 </Card>
                 )}
+
+                {/* Only until the shop accepts the order */}
+                <CancelOrderButton order={order} orderType={order.orderType} amount={order.totalAmount ?? order.total} />
 
                 {/* Call the restaurant / rider */}
                 {!isStopped && (shopPhone || order.rider?.phone) && (
@@ -318,7 +325,7 @@ export default function OrderTracking() {
                         </div>
                         <div className="mt-4 pt-4 border-t border-gray-200 flex justify-between font-bold text-lg">
                             <span>Total</span>
-                            <span>₹{order.totalAmount}</span>
+                            <span>₹{order.totalAmount ?? order.total}</span>
                         </div>
                     </CardContent>
                 </Card>

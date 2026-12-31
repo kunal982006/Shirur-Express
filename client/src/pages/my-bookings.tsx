@@ -3,6 +3,7 @@ import React, { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
+import { CancelOrderButton } from "@/components/CancelOrderButton";
 import { RateOrderButton } from "@/components/restaurants/ProviderReviews";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -666,6 +667,7 @@ export default function MyBookings() {
                             Track Order
                           </Button>
                         )}
+                        <CancelOrderButton order={order} orderType={order.orderCategory === 'streetfood' ? 'street_food' : 'restaurant'} amount={order.totalAmount} />
                         {order.status === 'delivered' && <RateOrderButton providerId={order.providerId} />}
                       </div>
                     </CardContent>
@@ -745,6 +747,7 @@ export default function MyBookings() {
                               </Badge>
                             )}
                           </div>
+                          <CancelOrderButton order={order} orderType="grocery" amount={order.total} />
                         </div>
                       </CardContent>
                     </Card>

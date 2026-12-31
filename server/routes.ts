@@ -36,6 +36,7 @@ const upload = multer({ storage: multer.memoryStorage() });
 import { storage } from "./storage";
 import { EKADASHI_ENDS_AT, EKADASHI_ITEMS, currentUpvasDay, isEkadashiLive } from "@shared/ekadashi";
 import { locationFromMapsLink } from "./maps-link";
+import { registerCustomerCancel } from "./customer-cancel";
 import { registerSharePages } from "./share-pages";
 import { arrivalMinutesForOrder, markLiveStatusCapable, pushOrderStatusToCustomer, refreshArrivalTimesForRider } from "./order-status-push";
 import { FOOD_COLLECTIONS, getFoodCollection, getFoodCollectionSlugs, getIstMinutes, isNonVegDish, orderFoodCollectionFeed } from "@shared/food-collections";
@@ -484,6 +485,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerTechnicianApplicationRoutes(app, isAdmin as any, upload);
   registerGroceryCatalogSync(app, isAdmin as any);
   registerGroceryPhotoReview(app, isAdmin as any);
+  registerCustomerCancel(app, { isLoggedIn: isLoggedIn as any, broadcastOrderUpdate, notifyAdmin });
 
   // --- ANDROID APP UPDATE POPUP ---
   // Set these on Render only AFTER that version is live on the Play Store (0 = popup off).
@@ -4722,6 +4724,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           createdAt: groceryOrders.createdAt,
           items: groceryOrders.items,
           paymentMethod: groceryOrders.paymentMethod,
+          paidOnline: sql<boolean>`coalesce(${groceryOrders.razorpayPaymentId}, '') like 'pay_%'`,
           deliveryMode: groceryOrders.deliveryMode,
           scheduledDeliveryTime: groceryOrders.scheduledDeliveryTime,
           username: users.username,
@@ -4753,6 +4756,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           createdAt: streetFoodOrders.createdAt,
           items: streetFoodOrders.items,
           paymentMethod: streetFoodOrders.paymentMethod,
+          paidOnline: sql<boolean>`coalesce(${streetFoodOrders.razorpayPaymentId}, '') like 'pay_%'`,
           deliveryMode: streetFoodOrders.deliveryMode,
           scheduledDeliveryTime: streetFoodOrders.scheduledDeliveryTime,
           username: users.username,
@@ -4785,6 +4789,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           createdAt: restaurantOrders.createdAt,
           items: restaurantOrders.items,
           paymentMethod: restaurantOrders.paymentMethod,
+          paidOnline: sql<boolean>`coalesce(${restaurantOrders.razorpayPaymentId}, '') like 'pay_%'`,
           deliveryMode: restaurantOrders.deliveryMode,
           scheduledDeliveryTime: restaurantOrders.scheduledDeliveryTime,
           username: users.username,
@@ -4985,7 +4990,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             status,
             ...(status === 'delivered' ? { deliveredAt: new Date() } : {})
           })
-          .where(eq(groceryOrders.id, id))
+          .where(and(eq(groceryOrders.id, id), sql`coalesce(${groceryOrders.status}, '') <> 'cancelled'`))
           .returning();
         updatedOrder = result;
       } else if (type === 'street_food') {
@@ -4995,7 +5000,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             status,
             ...(status === 'delivered' ? { deliveredAt: new Date() } : {})
           })
-          .where(eq(streetFoodOrders.id, id))
+          .where(and(eq(streetFoodOrders.id, id), sql`coalesce(${streetFoodOrders.status}, '') <> 'cancelled'`))
           .returning();
         updatedOrder = result;
       } else {
@@ -5006,13 +5011,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
             status,
             ...(status === 'delivered' ? { deliveredAt: new Date() } : {})
           })
-          .where(eq(restaurantOrders.id, id))
+          .where(and(eq(restaurantOrders.id, id), sql`coalesce(${restaurantOrders.status}, '') <> 'cancelled'`))
           .returning();
         updatedOrder = result;
       }
 
       if (!updatedOrder) {
-        return res.status(404).json({ message: "Order not found." });
+        return res.status(409).json({ message: "This order was cancelled or could not be found." });
       }
 
       console.log(`[Admin Status] Order ${id} (${type}) status updated to '${status}' by admin.`);
@@ -5119,8 +5124,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         .update(table)
         // A newly assigned rider has not accepted yet: riderAcceptedAt stays empty until they tap Accept.
         .set({ riderId, status, ...(riderId !== (order.riderId || null) ? { riderAcceptedAt: null } : {}) } as any)
-        .where(eq(table.id, id))
+        // The customer may have cancelled it a moment ago.
+        .where(and(eq(table.id, id), ne(table.status, 'cancelled')))
         .returning();
+      if (!updatedOrder) return res.status(409).json({ message: "This order was just cancelled by the customer." });
 
       const previousRiderId: string | null = order.riderId || null;
       console.log(`[Admin Rider] Order ${id} (${type}) rider ${previousRiderId || 'none'} -> ${riderId || 'none'} by admin.`);
