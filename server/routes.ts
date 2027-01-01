@@ -36,6 +36,7 @@ const upload = multer({ storage: multer.memoryStorage() });
 import { storage } from "./storage";
 import { EKADASHI_ENDS_AT, EKADASHI_ITEMS, currentUpvasDay, isEkadashiLive } from "@shared/ekadashi";
 import { locationFromMapsLink } from "./maps-link";
+import { forgetShopClosure, startShopReopening } from "./shop-closures";
 import { registerCustomerCancel } from "./customer-cancel";
 import { registerSharePages } from "./share-pages";
 import { arrivalMinutesForOrder, markLiveStatusCapable, pushOrderStatusToCustomer, refreshArrivalTimesForRider } from "./order-status-push";
@@ -1516,6 +1517,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const updatedProfile = await storage.updateServiceProvider(providerId, { isAvailable });
+      await forgetShopClosure(providerId);
 
       if (!updatedProfile) {
         return res.status(404).json({ message: "Provider profile not found" });
@@ -5381,6 +5383,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   }
 
+  await startShopReopening(() => ["homepage_popular", "food_collections"].forEach((key) => apiCache.delete(key)))
+    .catch((e: any) => console.error("[Shop closure] Setup failed:", e?.message));
   await ensureManagerTables().catch((e: any) => console.error("[Manager] Table setup failed:", e?.message));
   await refreshManagerContact();
   registerManagerRoutes(app, {
