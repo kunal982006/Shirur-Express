@@ -1,3 +1,4 @@
+import { hasBillToPay } from "@shared/booking-bill";
 import { groceryStage, groceryStatusLabel } from "@shared/grocery-status";
 import React, { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -47,7 +48,7 @@ type BookingWithDetails = {
     totalAmount: number;
     serviceCharge: number;
     paymentStatus?: string;
-    spareParts?: Array<{ part: string; cost: number }>;
+    sparePartsDetails?: Array<{ part: string; cost: number }> | null;
   };
   paymentMethod?: string;
   problem?: {
@@ -419,7 +420,10 @@ export default function MyBookings() {
 
 
                             {/* Status-specific messages */}
-                            {booking.status === "pending_payment" && booking.invoice && (
+                            {booking.invoice?.paymentStatus === "completed" && !["completed", "cancelled", "declined"].includes(booking.status) && (
+                              <p className="mt-4 rounded-lg bg-green-50 p-3 text-sm font-semibold text-green-800 dark:bg-green-900/20 dark:text-green-300">✅ Bill paid: ₹{booking.invoice.totalAmount}</p>
+                            )}
+                            {booking.invoice && (hasBillToPay(booking) || (booking.invoice.paymentStatus === "awaiting_confirmation" && !["completed", "cancelled", "declined"].includes(booking.status))) && (
                               <div className="mt-4 p-4 bg-orange-50 dark:bg-orange-900/20 rounded-lg">
                                 {/* Awaiting Confirmation State */}
                                 {booking.invoice.paymentStatus === 'awaiting_confirmation' ? (
@@ -439,14 +443,14 @@ export default function MyBookings() {
                                   /* Normal Payment Due State */
                                   <>
                                     <p className="text-sm font-bold text-orange-900 dark:text-orange-100 mb-2">
-                                      💰 Job Complete! Your Final Bill is Ready
+                                      {booking.status === "pending_payment" ? "💰 Job Complete! Your Final Bill is Ready" : "🧾 Your bill is ready"}
                                     </p>
                                     <div className="space-y-1 text-sm text-orange-700 dark:text-orange-300 mb-3">
                                       <p>Service Charge: ₹{booking.invoice.serviceCharge}</p>
-                                      {booking.invoice.spareParts && booking.invoice.spareParts.length > 0 && (
+                                      {!!booking.invoice.sparePartsDetails?.length && (
                                         <div>
                                           <p className="font-medium">Spare Parts:</p>
-                                          {booking.invoice.spareParts.map((part, idx) => (
+                                          {booking.invoice.sparePartsDetails.map((part, idx) => (
                                             <p key={idx} className="ml-3">
                                               • {part.part}: ₹{part.cost}
                                             </p>
@@ -502,7 +506,7 @@ export default function MyBookings() {
 
                                     {/* Payment Buttons */}
                                     {showQrForBooking !== booking.id && (
-                                      <div className="grid grid-cols-2 gap-2 mt-2">
+                                      <div className={`grid gap-2 mt-2 ${booking.status === "pending_payment" ? "grid-cols-2" : ""}`}>
                                         <Button
                                           className="w-full bg-orange-600 hover:bg-orange-700 text-xs sm:text-sm"
                                           onClick={() => setShowQrForBooking(booking.id)}
@@ -511,7 +515,9 @@ export default function MyBookings() {
                                           <DollarSign className="mr-1 sm:mr-2 h-4 w-4" />
                                           Pay Online
                                         </Button>
-                                        <Button
+                                        {booking.status !== "pending_payment" ? (
+                                          <p className="text-center text-xs text-orange-700 dark:text-orange-300">Or give cash to our team when they come.</p>
+                                        ) : <Button
                                           variant="outline"
                                           className="w-full text-xs sm:text-sm border-orange-200 text-orange-700 hover:bg-orange-100"
                                           disabled={payCodMutation.isPending}
@@ -527,7 +533,7 @@ export default function MyBookings() {
                                             <span className="mr-1 sm:mr-2 text-lg leading-none">💵</span>
                                           )}
                                           Pay Offline
-                                        </Button>
+                                        </Button>}
                                       </div>
                                     )}
                                   </>

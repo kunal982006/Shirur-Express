@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarCheck, Check, History, Loader2, MapPin, Navigation, Phone, Plus, Store, Trash2, Truck, Wrench } from "lucide-react";
+import { CalendarCheck, Check, History, Loader2, MapPin, Navigation, Phone, Plus, ReceiptText, Store, Trash2, Truck, Wrench } from "lucide-react";
 import api from "@/lib/api";
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
@@ -17,6 +17,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { deliveryDirectionsUrl, displayDeliveryAddress } from "@shared/delivery-address";
 import { isCallRequest } from "@shared/call-request";
 import { GROCERY_ACTION_LABEL, groceryStaffLabel } from "@shared/grocery-status";
+import { BookingBillDialog, SendBillOnWhatsApp, isBillPaid, type BookingBill } from "@/components/BookingBillDialog";
 import { KITCHEN_STEPS, TAKEABLE_ORDER_STATUSES, type BookingStep, type BookingVisit } from "@shared/manager";
 
 type Person = { name: string; phone: string | null; email?: string | null };
@@ -31,7 +32,7 @@ type Order = {
 type Booking = {
   id: string; serviceType: string; status: string; createdAt: string; scheduledAt: string | null; preferredTimeSlots: string[] | null; isUrgent: boolean;
   problem: string | null; notes: string | null; address: string; estimatedCost: string | null; customer: Person;
-  technician: (Person & { id: string }) | null; invoice: { id: string; total: string; paymentStatus: string } | null;
+  technician: (Person & { id: string }) | null; invoice: BookingBill | null;
   visit: BookingVisit | null; next: "assign" | BookingStep | "finish" | "collect_payment" | "done";
 };
 type Vendor = {
@@ -207,7 +208,9 @@ function BookingCard({ booking, onAssign, onBill, history }: { booking: Booking;
   const post = (path: string, body?: object) => action.mutate(() => api.post(`/manager/bookings/${booking.id}/${path}`, body));
   const at = STEPS.findIndex((s) => s.id === booking.next);
   const done = at === -1 ? STEPS.length : at;
-  const billed = ["collect_payment", "done"].includes(booking.next) && !!booking.invoice;
+  const paid = isBillPaid(booking.invoice);
+  const billed = !!booking.invoice && (paid || ["collect_payment", "done"].includes(booking.next));
+  const beforeFinish = ["called", "visited", "task_shown"].includes(booking.next);
 
   return (
     <div className={CARD} data-testid={`booking-${booking.id}`}>
@@ -230,7 +233,7 @@ function BookingCard({ booking, onAssign, onBill, history }: { booking: Booking;
           {!history && <CallButton phone={booking.technician.phone} label="Call technician" />}
         </div>
       )}
-      {booking.invoice && <p className="mt-3 flex justify-between border-t border-white/10 pt-2 text-sm font-bold"><span>Bill</span><span>{rs(booking.invoice.total)} · {["completed", "paid"].includes(booking.invoice.paymentStatus) ? "Paid" : "Not paid"}</span></p>}
+      {booking.invoice && <p className="mt-3 flex justify-between border-t border-white/10 pt-2 text-sm font-bold"><span>Bill</span><span>{rs(booking.invoice.total)} · {paid ? "Paid" : booking.invoice.paymentStatus === "awaiting_confirmation" ? "Customer says paid, please check" : "Not paid"}</span></p>}
 
       {!history && (
         <>
@@ -247,14 +250,17 @@ function BookingCard({ booking, onAssign, onBill, history }: { booking: Booking;
             {["called", "visited", "task_shown"].includes(booking.next) && (
               <Button className="min-h-[44px] flex-1 bg-blue-600 text-white hover:bg-blue-700" disabled={action.isPending} onClick={() => post("step", { step: booking.next })}>{STEP_DONE_LABEL[booking.next]}</Button>
             )}
-            {booking.next === "finish" && <Button className="min-h-[44px] flex-1 bg-emerald-600 text-white hover:bg-emerald-700" onClick={onBill}>{STEP_DONE_LABEL.finish}</Button>}
+            {booking.next === "finish" && <Button className="min-h-[44px] flex-1 bg-emerald-600 text-white hover:bg-emerald-700" disabled={action.isPending}
+              onClick={() => (paid ? post("finish") : onBill?.())}>{paid ? "Work done: bill is already paid" : STEP_DONE_LABEL.finish}</Button>}
+            {beforeFinish && !paid && <Button className="min-h-[44px] flex-1 bg-emerald-600 text-white hover:bg-emerald-700" onClick={onBill}><ReceiptText className="mr-2 h-4 w-4" /> {booking.invoice ? "Edit bill / payment" : "Create bill"}</Button>}
             {booking.next === "collect_payment" && (
               <>
                 <Button className="min-h-[44px] flex-1 bg-emerald-600 text-white hover:bg-emerald-700" disabled={action.isPending} onClick={() => post("payment", { payment: "cash" })}>Cash received</Button>
                 <Button className="min-h-[44px] flex-1 bg-emerald-600 text-white hover:bg-emerald-700" disabled={action.isPending} onClick={() => post("payment", { payment: "online" })}>UPI received</Button>
               </>
             )}
-            {["called", "visited", "task_shown"].includes(booking.next) && <Button variant="outline" className="min-h-[44px] border-white/20 bg-transparent text-gray-300" onClick={onAssign}>Change technician</Button>}
+            {booking.invoice && <SendBillOnWhatsApp bill={booking.invoice} phone={booking.customer.phone} service={booking.problem || `${pretty(booking.serviceType)} work`} className="min-h-[44px] px-3 text-sm" />}
+            {beforeFinish && <Button variant="outline" className="min-h-[44px] border-white/20 bg-transparent text-gray-300" onClick={onAssign}>Change technician</Button>}
             {booking.next !== "collect_payment" && (
               <Button variant="ghost" className="min-h-[44px] text-red-400 hover:bg-red-500/10 hover:text-red-300" disabled={action.isPending}
                 onClick={() => { if (window.confirm("Cancel this booking? The customer will be told.")) post("cancel"); }}>Cancel booking</Button>
@@ -291,47 +297,19 @@ function AssignDialog({ booking, onClose }: { booking: Booking; onClose: () => v
   );
 }
 
+/** Before the work the bill is saved on its own; at the last step saving it also finishes the job. */
 function BillDialog({ booking, onClose }: { booking: Booking; onClose: () => void }) {
-  const action = useAction();
-  const [charge, setCharge] = useState(booking.estimatedCost ? String(Number(booking.estimatedCost)) : "");
-  const [parts, setParts] = useState<{ part: string; cost: string }[]>([]);
-  const [payment, setPayment] = useState<"cash" | "online" | "later" | null>(null);
-  const total = (Number(charge) || 0) + parts.reduce((s, p) => s + (Number(p.cost) || 0), 0);
-  const ready = total > 0 && !!payment && parts.every((p) => p.part.trim() && p.cost !== "");
-  const editPart = (n: number, change: Partial<{ part: string; cost: string }>) => setParts(parts.map((p, i) => (i === n ? { ...p, ...change } : p)));
+  const queryClient = useQueryClient();
+  const finishing = booking.next === "finish";
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90vh] max-w-md overflow-y-auto border-white/10 bg-[#111827] text-white">
-        <DialogHeader><DialogTitle>Final bill</DialogTitle><DialogDescription className="text-gray-400">{booking.problem || pretty(booking.serviceType)} · {booking.customer.name}</DialogDescription></DialogHeader>
-        <label className="text-sm">Service charge (₹)
-          <Input type="number" inputMode="decimal" min={0} value={charge} onChange={(e) => setCharge(e.target.value)} className={`${FIELD} mt-1`} />
-        </label>
-        <div className="space-y-2">
-          <p className="text-sm">Spare parts</p>
-          {parts.map((p, n) => (
-            <div key={n} className="flex gap-2">
-              <Input aria-label="Part name" placeholder="Part name" value={p.part} onChange={(e) => editPart(n, { part: e.target.value })} className={FIELD} />
-              <Input aria-label="Part price" type="number" inputMode="decimal" min={0} placeholder="₹" value={p.cost} onChange={(e) => editPart(n, { cost: e.target.value })} className={`${FIELD} w-24`} />
-              <button aria-label="Remove part" onClick={() => setParts(parts.filter((_, i) => i !== n))} className="p-2 text-gray-400 hover:text-red-400"><Trash2 className="h-4 w-4" /></button>
-            </div>
-          ))}
-          <button onClick={() => setParts([...parts, { part: "", cost: "" }])} className="flex items-center gap-1 text-sm font-semibold text-blue-400"><Plus className="h-4 w-4" /> Add part</button>
-        </div>
-        <div>
-          <p className="mb-2 text-sm">Payment</p>
-          <div className="grid grid-cols-3 gap-2">
-            {([["cash", "Cash taken"], ["online", "UPI taken"], ["later", "Not paid"]] as const).map(([id, label]) => (
-              <button key={id} aria-pressed={payment === id} onClick={() => setPayment(id)} className={`min-h-[44px] rounded-lg border text-sm font-semibold ${payment === id ? "border-blue-500 bg-blue-600 text-white" : "border-white/15 text-gray-300"}`}>{label}</button>
-            ))}
-          </div>
-        </div>
-        <p className="flex justify-between border-t border-white/10 pt-3 text-lg font-bold"><span>Total</span><span>{rs(total)}</span></p>
-        <Button className="min-h-[48px] bg-emerald-600 text-white hover:bg-emerald-700" disabled={!ready || action.isPending}
-          onClick={() => action.mutate(() => api.post(`/manager/bookings/${booking.id}/finish`, {
-            serviceCharge: Number(charge) || 0, spareParts: parts.map((p) => ({ part: p.part, cost: Number(p.cost) })), payment,
-          }), { onSuccess: onClose })}>Save bill</Button>
-      </DialogContent>
-    </Dialog>
+    <BookingBillDialog
+      title={finishing ? "Final bill" : booking.invoice ? "Edit bill" : "Create bill"}
+      subtitle={`${booking.problem || pretty(booking.serviceType)} · ${booking.customer.name}`}
+      note={finishing ? undefined : "The customer can see and pay this bill now. The job stays open until the work is done."}
+      bill={booking.invoice} estimatedCost={booking.estimatedCost}
+      saveTo={finishing ? `/manager/bookings/${booking.id}/finish` : `/bookings/${booking.id}/bill`}
+      onSaved={() => queryClient.invalidateQueries({ queryKey: ["/api/manager"] })} onClose={onClose}
+    />
   );
 }
 
@@ -478,7 +456,7 @@ export default function ManagerDashboard() {
     { id: "history", label: "History", icon: History },
   ] }];
   const assignBooking = bookings.data?.find((b) => b.id === assignId);
-  const billBooking = bookings.data?.find((b) => b.id === billId && b.next === "finish");
+  const billBooking = bookings.data?.find((b) => b.id === billId && ["called", "visited", "task_shown", "finish"].includes(b.next));
 
   return (
     <AdminShell

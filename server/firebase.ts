@@ -141,8 +141,8 @@ export async function sendPushNotification(fcmToken: string, payload: {
                 visibility: 'public',
                 ...(payload.imageUrl ? { imageUrl: payload.imageUrl } : {}),
                 // Broadcasts open the app's main screen on tap, which then goes to data.navigateTo.
-                // The snap invite opens the same way, so a tap lands on its share page.
-                ...(isBroadcast || payload.data?.type === 'SHARE_SNAP' ? {} : { clickAction: 'OPEN_PROVIDER_DASHBOARD' }),
+                // The snap invite and a booking's bill open the same way, so a tap lands on their page.
+                ...(isBroadcast || ['SHARE_SNAP', 'BOOKING_BILL'].includes(payload.data?.type || '') ? {} : { clickAction: 'OPEN_PROVIDER_DASHBOARD' }),
             };
         }
 

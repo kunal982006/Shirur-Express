@@ -22,7 +22,9 @@ type Invoice = {
   id: string;
   bookingId: string;
   serviceCharge: number;
-  spareParts: Array<{ part: string; cost: number }>;
+  sparePartsDetails: Array<{ part: string; cost: number }> | null;
+  /** False for a bill made before the work: cash is then given to our team, not chosen here. */
+  workDone: boolean;
   totalAmount: number;
   status: string;
   paymentStatus: string;
@@ -164,7 +166,7 @@ export default function InvoicePayment() {
             <CardContent className="py-12 text-center">
               <CheckCircle className="h-16 w-16 text-green-500 mx-auto mb-4" />
               <h2 className="text-2xl font-bold mb-2">Already Paid</h2>
-              <p className="text-muted-foreground mb-4">This invoice has already been paid</p>
+              <p className="text-muted-foreground mb-4">Your bill of ₹{Number(invoice.totalAmount).toFixed(2)} is paid. Thank you!</p>
               <Button onClick={() => setLocation("/my-bookings")}>Back to My Bookings</Button>
             </CardContent>
           </Card>
@@ -196,7 +198,7 @@ export default function InvoicePayment() {
     );
   }
 
-  const spareParts = invoice.spareParts || [];
+  const spareParts = invoice.sparePartsDetails || [];
 
   return (
     <div className="min-h-screen bg-background py-16">
@@ -243,7 +245,7 @@ export default function InvoicePayment() {
                     {spareParts.map((part, index) => (
                       <div key={index} className="flex justify-between items-center text-sm">
                         <span className="text-muted-foreground">• {part.part}</span>
-                        <span>₹{part.cost.toFixed(2)}</span>
+                        <span>₹{Number(part.cost).toFixed(2)}</span>
                       </div>
                     ))}
                   </div>
@@ -344,7 +346,9 @@ export default function InvoicePayment() {
                      <span className="flex-shrink-0 mx-4 text-muted-foreground text-sm">OR</span>
                      <div className="flex-grow border-t border-muted"></div>
                   </div>
-                  <Button
+                  {!invoice.workDone ? (
+                    <p className="text-center text-base font-semibold">💵 Give cash to our team when they come.</p>
+                  ) : <Button
                     variant="outline"
                     onClick={handleCodPayment}
                     disabled={isProcessing}
@@ -362,7 +366,7 @@ export default function InvoicePayment() {
                         Pay Offline (Cash)
                       </>
                     )}
-                  </Button>
+                  </Button>}
                 </>
               )}
             </div>

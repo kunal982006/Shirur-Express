@@ -100,6 +100,7 @@ import AdminRiderSettlements from "@/components/admin/admin-rider-settlements";
 import AdminQrAgents from "@/components/admin/admin-qr-agents";
 import AdminTechnicianForms from "@/components/admin/admin-technician-forms";
 import { BookingBill } from "@/components/admin/booking-bill";
+import { BookingBillDialog, SendBillOnWhatsApp, isBillPaid } from "@/components/BookingBillDialog";
 import { AdminManager } from "@/components/admin/admin-manager";
 import AdminCoupons from "@/components/admin/admin-coupons";
 import AdminGroceryCatalog from "@/components/admin/admin-grocery-catalog";
@@ -176,7 +177,7 @@ interface Booking {
     provider?: { businessName: string; address: string };
     serviceOffering?: { name: string | null; price: string; imageUrl?: string | null } | null;
     problem?: { name: string } | null;
-    invoice?: { id: string; totalAmount: string; serviceCharge: string; sparePartsTotal: string | null; paymentStatus: string | null } | null;
+    invoice?: { id: string; totalAmount: string; serviceCharge: string; sparePartsTotal: string | null; sparePartsDetails: { part: string; cost: number }[] | null; paymentStatus: string | null } | null;
 }
 
 interface Provider {
@@ -647,7 +648,7 @@ export default function AdminDashboard() {
             return res.data;
         },
         onSuccess: () => {
-            toast({ title: "✅ Payment Confirmed", description: "Payment has been verified and booking is now complete!" });
+            toast({ title: "✅ Payment Confirmed", description: "The bill is now marked as paid." });
             queryClient.invalidateQueries({ queryKey: ["/api/admin/bookings"] });
             queryClient.invalidateQueries({ queryKey: ["/api/admin/stats"] });
         },
@@ -660,6 +661,7 @@ export default function AdminDashboard() {
         },
     });
 
+    const [billBookingId, setBillBookingId] = useState<string | null>(null);
     const updateBookingStatusMutation = useMutation({
         mutationFn: async ({ id, status }: { id: string; status: string }) => {
             const res = await api.patch(`/admin/bookings/${id}/status`, { status });
@@ -667,7 +669,7 @@ export default function AdminDashboard() {
         },
         onSuccess: (data: any) => {
             const newStatus = data?.booking?.status || 'updated';
-            toast({ title: "✅ Status Updated", description: `Booking status changed to "${newStatus.replace(/_/g, ' ')}".` });
+            toast({ title: "✅ Status Updated", description: newStatus === "pending_payment" ? data.message : `Booking status changed to "${newStatus.replace(/_/g, ' ')}".` });
             queryClient.invalidateQueries({ queryKey: ["/api/admin/bookings"] });
             queryClient.invalidateQueries({ queryKey: ["/api/admin/stats"] });
         },
@@ -2052,7 +2054,8 @@ export default function AdminDashboard() {
                                                     {/* ─── Admin Booking Status Controls ─── */}
                                                     {b.status && !['cancelled', 'completed'].includes(b.status) && (() => {
                                                         const statusFlow = ['pending', 'accepted', 'in_progress', 'completed'];
-                                                        const currentIdx = statusFlow.indexOf(b.status || 'pending');
+                                                        // Work already done and waiting for the bill or its payment: only "completed" is left.
+                                                        const currentIdx = ['awaiting_billing', 'pending_payment'].includes(b.status) ? 2 : statusFlow.indexOf(b.status || 'pending');
                                                         const nextStatuses = statusFlow.slice(Math.max(currentIdx + 1, 1)); // start from 'accepted' minimum
 
                                                         const statusButtons: { status: string; label: string; icon: React.ReactNode; color: string }[] = [
@@ -2062,6 +2065,9 @@ export default function AdminDashboard() {
                                                         ];
 
                                                         const availableButtons = statusButtons.filter(sb => nextStatuses.includes(sb.status));
+
+                                                        const bill = b.invoice ? { id: b.invoice.id, total: b.invoice.totalAmount, paymentStatus: b.invoice.paymentStatus, serviceCharge: b.invoice.serviceCharge, spareParts: b.invoice.sparePartsDetails || [] } : null;
+                                                        const service = b.problem?.name || `${b.serviceType} work`;
 
                                                         if (availableButtons.length === 0) return null;
 
@@ -2084,16 +2090,42 @@ export default function AdminDashboard() {
                                                                         {btn.label}
                                                                     </Button>
                                                                 ))}
+                                                                {/* The bill can be made before the work, and changed until it is paid. */}
+                                                                {!isBillPaid(bill) && (
+                                                                    <Button
+                                                                        variant="ghost"
+                                                                        size="sm"
+                                                                        data-testid={`create-bill-${b.id}`}
+                                                                        onClick={() => b.provider ? setBillBookingId(b.id) : toast({ title: "Assign a technician first", description: "Then you can make the bill.", variant: "destructive" })}
+                                                                        className="border rounded-lg px-3 py-1.5 h-auto text-xs font-semibold gap-1.5 bg-amber-500/15 text-amber-300 border-amber-500/30 hover:bg-amber-500/25 hover:text-amber-200"
+                                                                    >
+                                                                        <ReceiptText className="h-3.5 w-3.5" />
+                                                                        {bill ? "Edit Bill / Payment" : "Create Bill"}
+                                                                    </Button>
+                                                                )}
+                                                                {bill && <SendBillOnWhatsApp bill={bill} phone={b.userPhone || b.user?.phone} service={service} className="px-3 py-1.5 text-xs" />}
+                                                                {billBookingId === b.id && (
+                                                                    <BookingBillDialog
+                                                                        title={bill ? "Edit bill" : "Create bill"}
+                                                                        subtitle={`${service} · ${b.user?.username || "Customer"}`}
+                                                                        note={["awaiting_billing", "pending_payment"].includes(b.status) ? undefined : "The customer can see and pay this bill now. The job stays open until you tap Mark Completed."}
+                                                                        bill={bill}
+                                                                        estimatedCost={b.estimatedCost || b.serviceOffering?.price}
+                                                                        saveTo={`/bookings/${b.id}/bill`}
+                                                                        onSaved={() => queryClient.invalidateQueries({ queryKey: ["/api/admin/bookings"] })}
+                                                                        onClose={() => setBillBookingId(null)}
+                                                                    />
+                                                                )}
                                                             </div>
                                                         );
                                                     })()}
 
                                                     {/* ─── Print Bill (after the job is billed / completed) ─── */}
-                                                    {(b.status === 'pending_payment' || b.status === 'completed') && (
+                                                    {(b.status === 'pending_payment' || b.status === 'completed' || (b.status !== 'cancelled' && isBillPaid(b.invoice))) && (
                                                         <div className="mt-3 pt-3 border-t border-white/5 flex items-center justify-between gap-3 flex-wrap">
                                                             <span className="text-xs text-gray-400 flex items-center gap-2">
                                                                 <ReceiptText className="h-4 w-4 text-blue-400" />
-                                                                {b.status === 'completed' ? 'Job completed: print the customer bill' : 'Final bill created: print it for the customer'}
+                                                                {b.status === 'completed' ? 'Job completed: print the customer bill' : isBillPaid(b.invoice) ? 'Bill paid: print it for the customer' : 'Final bill created: print it for the customer'}
                                                             </span>
                                                             <PrintOrderBillButton
                                                                 orderType="booking"
@@ -2105,7 +2137,7 @@ export default function AdminDashboard() {
                                                     )}
 
                                                     {/* ─── Admin Confirm Payment Button (for QR payments) ─── */}
-                                                    {b.status === 'pending_payment' && b.invoice && b.invoice.paymentStatus === 'awaiting_confirmation' && (
+                                                    {!['cancelled', 'completed'].includes(b.status || '') && b.invoice && b.invoice.paymentStatus === 'awaiting_confirmation' && (
                                                         <div className="mt-3 pt-3 border-t border-white/5">
                                                             <div className="flex items-center gap-2 mb-2">
                                                                 <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-yellow-500/20 text-yellow-400 border border-yellow-500/30 font-bold uppercase tracking-wider animate-pulse">
@@ -2116,7 +2148,7 @@ export default function AdminDashboard() {
                                                             <Button
                                                                 size="sm"
                                                                 onClick={() => {
-                                                                    if (confirm(`Confirm payment of ₹${parseFloat(b.invoice!.totalAmount).toFixed(0)} for booking #${b.id.slice(0, 8)}? This will mark the service as completed.`)) {
+                                                                    if (confirm(`Confirm payment of ₹${parseFloat(b.invoice!.totalAmount).toFixed(0)} for booking #${b.id.slice(0, 8)}?`)) {
                                                                         confirmPaymentMutation.mutate(b.invoice!.id);
                                                                     }
                                                                 }}

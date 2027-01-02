@@ -36,6 +36,7 @@ const upload = multer({ storage: multer.memoryStorage() });
 import { storage } from "./storage";
 import { EKADASHI_ENDS_AT, EKADASHI_ITEMS, currentUpvasDay, isEkadashiLive } from "@shared/ekadashi";
 import { locationFromMapsLink } from "./maps-link";
+import { BookingBillError, bookingBillSchema, finishBilledBooking, hasPaidBill, notifyBill, saveBookingBill } from "./booking-bill";
 import { forgetShopClosure, startShopReopening } from "./shop-closures";
 import { registerCustomerCancel } from "./customer-cancel";
 import { registerSharePages } from "./share-pages";
@@ -53,6 +54,7 @@ import {
   insertStreetFoodOrderSchema, // NAYA IMPORT
   insertServiceProviderSchema,
   insertInvoiceSchema, // NAYA IMPORT
+  invoices,
   type InsertInvoice,
   insertServiceOfferingSchema, // NAYA IMPORT
   serviceProviders, // NAYA IMPORT
@@ -2494,6 +2496,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (booking.userId !== userId) {
         return res.status(403).json({ message: "Aap yeh booking cancel nahi kar sakte." });
       }
+      if (await hasPaidBill(booking)) {
+        return res.status(409).json({ message: `You have already paid the bill. Please call us on ${SHIRUR_EXPRESS_CALL_NUMBER} to cancel.` });
+      }
       // Allow cancellation for 'pending' and 'accepted' (before job starts)
       if (booking.status !== 'pending' && booking.status !== 'accepted') {
         return res.status(400).json({ message: `Job already started. '${booking.status}' booking ko cancel nahi kar sakte.` });
@@ -2700,6 +2705,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const message = updatedBooking.status === 'pending_payment'
         ? "Job marked done! Invoice created automatically. Customer can now pay."
+        : updatedBooking.status === 'completed' ? "Job done! The bill is already paid."
         : "Job marked done successfully! Ab aap bill bana sakte hain.";
 
       res.json({ message, booking: bookingForTechnician(updatedBooking as any) });
@@ -2778,7 +2784,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
-      res.json(invoice);
+      const booking = await storage.getBooking(invoice.bookingId);
+      res.json({ ...invoice, workDone: booking?.status === "pending_payment" });
     } catch (error: any) {
       console.error("Get invoice error:", error);
       res.status(500).json({ message: error.message || "Error fetching invoice" });
@@ -2838,6 +2845,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/invoices/:id/pay-cod", isLoggedIn, async (req: AuthRequest, res: Response) => {
     try {
       const invoiceId = req.params.id;
+      const invoice = await storage.getInvoice(invoiceId);
+      if (!invoice || invoice.userId !== req.userId) return res.status(404).json({ message: "Invoice not found" });
+      // Before the work is done, cash counts only when our team has received it.
+      const booking = await storage.getBooking(invoice.bookingId);
+      if (booking?.status !== "pending_payment") {
+        return res.status(409).json({ message: "Please give the cash to our team when they come. They will mark the bill as paid." });
+      }
       // Use dedicated COD method that doesn't require razorpayOrderId
       const updatedInvoice = await storage.payInvoiceByCod(invoiceId);
       res.json({ status: "success", invoice: updatedInvoice });
@@ -2851,6 +2865,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/invoices/:id/pay-online", isLoggedIn, async (req: AuthRequest, res: Response) => {
     try {
       const invoiceId = req.params.id;
+      const invoice = await storage.getInvoice(invoiceId);
+      if (!invoice || invoice.userId !== req.userId) return res.status(404).json({ message: "Invoice not found" });
       const updatedInvoice = await storage.markInvoiceAwaitingConfirmation(invoiceId);
       res.json({ status: "success", invoice: updatedInvoice });
     } catch (error: any) {
@@ -5229,6 +5245,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // POST /api/bookings/:id/bill — Admin or manager makes the bill, even before the work, or changes an unpaid one
+  app.post("/api/bookings/:id/bill", isAdminOrManager, async (req: AuthRequest, res: Response) => {
+    try {
+      const input = bookingBillSchema.parse(req.body);
+      const bill = await saveBookingBill(req.params.id, input, { workDone: false, role: req.user?.role === "manager" ? "manager" : "admin" });
+      const amount = `₹${bill.total.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+      if (bill.paid) void notifyBill(bill, req.params.id, `✅ Payment received: ${amount}`, "Thank you! Tap to see your bill.");
+      else if (bill.isNew) void notifyBill(bill, req.params.id, `🧾 Your bill is ready: ${amount}`, "Tap to see the bill and pay. बिल पाहण्यासाठी इथे दाबा.");
+      else if (bill.changed) void notifyBill(bill, req.params.id, `🧾 Your bill is updated: ${amount}`, "Tap to see the new bill. नवीन बिल पाहण्यासाठी इथे दाबा.");
+      broadcastAdminRefresh();
+      res.json({ message: bill.paid ? `Bill of ${amount} saved as paid.` : `Bill of ${amount} saved. The customer can pay now.`, invoiceId: bill.invoiceId, status: bill.status });
+    } catch (error: any) {
+      if (error instanceof BookingBillError) return res.status(error.status).json({ message: error.message });
+      if (error instanceof z.ZodError) return res.status(400).json({ message: error.errors[0]?.message || "Please check the bill." });
+      console.error("Booking bill error:", error?.message);
+      res.status(500).json({ message: "Could not save the bill. Please try again." });
+    }
+  });
+
   // PATCH /api/admin/bookings/:id/status — Admin updates any booking status
   app.patch("/api/admin/bookings/:id/status", isAdmin, async (req: AuthRequest, res: Response) => {
     try {
@@ -5237,6 +5272,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       if (!status) {
         return res.status(400).json({ message: "Status is required." });
+      }
+
+      // A booking with a bill closes only when the bill is paid.
+      if (status === "completed") {
+        const before = await storage.getBooking(id);
+        const finished = await finishBilledBooking(id);
+        if (finished?.status === "pending_payment" && before?.status === "pending_payment") {
+          return res.status(409).json({ message: `₹${finished.total} is still to be paid. Tap Edit Bill and choose Cash taken or UPI taken.` });
+        }
+        if (finished) {
+          const booking = await storage.getBooking(id);
+          const message = finished.status === "completed" ? "Work done and bill paid. Booking completed."
+            : `Work done. ₹${finished.total} is still to be paid. The booking closes when it is paid.`;
+          return res.json({ message, booking });
+        }
       }
 
       const [updatedBooking] = await db
@@ -5333,6 +5383,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!updatedBooking) {
         return { status: 404, body: { message: "Booking not found." } };
       }
+
+      // A bill made earlier moves to the new technician.
+      if (updatedBooking.invoiceId) await db.update(invoices).set({ providerId }).where(eq(invoices.id, updatedBooking.invoiceId));
 
       console.log(`[Admin Assign] Booking ${id} assigned to provider ${provider.businessName} (${providerId})`);
 

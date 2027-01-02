@@ -221,16 +221,17 @@ async function draftFromBooking(bookingId: string, user: NonNullable<BillRequest
       throw new BillSourceError(403, "This booking is not assigned to you.");
     }
   }
-  if (!["pending_payment", "completed"].includes(booking.status || "")) {
-    throw new BillSourceError(400, "The bill can be printed after the job is done and the final bill is created.");
-  }
-
   const [invoice] = await db
     .select()
     .from(invoices)
     .where(booking.invoiceId ? eq(invoices.id, booking.invoiceId) : eq(invoices.bookingId, booking.id))
     .orderBy(desc(invoices.createdAt))
     .limit(1);
+
+  // A bill made before the work can still change, so it prints only once it is paid.
+  if (!["pending_payment", "completed"].includes(booking.status || "") && invoice?.paymentStatus !== "completed") {
+    throw new BillSourceError(400, "The bill can be printed after it is paid, or after the job is done.");
+  }
 
   const serviceType = titleCase(booking.serviceType || "Home");
   const serviceName =

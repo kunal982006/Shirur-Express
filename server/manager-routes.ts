@@ -11,9 +11,10 @@ import { z } from "zod";
 import { db, pool } from "./db";
 import { storage } from "./storage";
 import { attachSettlements } from "./rider-settlement";
+import { BookingBillError, bookingBillSchema, finishBilledBooking, hasPaidBill, notifyBill, saveBookingBill } from "./booking-bill";
 import { sendPushNotification } from "./firebase";
 import {
-  bookings, deliveryPartners, groceryOrders, groceryProducts, invoices, restaurantOrders,
+  bookings, deliveryPartners, groceryOrders, groceryProducts, restaurantOrders,
   serviceCategories, serviceProviders, streetFoodOrders, users, type User,
 } from "@shared/schema";
 import {
@@ -203,7 +204,10 @@ async function bookingsForManager(finished: boolean) {
       providerId: b.providerId,
       customer: { name: b.user?.username || "Customer", phone: b.userPhone || b.user?.phone || null, email: realEmail(b.user?.email) },
       technician: b.provider ? { id: b.provider.id, name: b.provider.businessName, phone: b.provider.contactPhone || b.provider.user?.phone || null } : null,
-      invoice: b.invoice ? { id: b.invoice.id, total: b.invoice.totalAmount, paymentStatus: b.invoice.paymentStatus } : null,
+      invoice: b.invoice ? {
+        id: b.invoice.id, total: b.invoice.totalAmount, paymentStatus: b.invoice.paymentStatus,
+        serviceCharge: b.invoice.serviceCharge, spareParts: b.invoice.sparePartsDetails || [],
+      } : null,
       visit,
       next: nextBookingStep({ status: b.status, providerId: b.providerId, visit }),
     };
@@ -218,7 +222,7 @@ const handle = (fn: (req: AuthedRequest, res: Response) => Promise<unknown>) => 
   try {
     await fn(req, res);
   } catch (error: any) {
-    if (error instanceof ManagerError) return res.status(error.status).json({ message: error.message });
+    if (error instanceof ManagerError || error instanceof BookingBillError) return res.status(error.status).json({ message: error.message });
     if (error instanceof z.ZodError) return res.status(400).json({ message: error.errors[0]?.message || "Please check the details." });
     console.error(`[Manager] ${req.method} ${req.path} failed:`, error?.message || error);
     res.status(500).json({ message: "Something went wrong. Please try again." });
@@ -290,7 +294,6 @@ const signOutEverywhere = (userId: string) => pool.query(`DELETE FROM session WH
 const loginId = z.string().trim().toLowerCase().regex(/^[a-z][a-z0-9_.]{2,29}$/, "Login ID: 3-30 small letters or numbers, no spaces, starting with a letter.");
 const password = z.string().min(8, "Password must be at least 8 characters.").max(72);
 const phone = z.string().trim().regex(/^[6-9]\d{9}$/, "Enter a valid 10-digit mobile number.");
-const money = z.coerce.number().min(0).max(1_000_000);
 
 // ---------- routes ----------
 
@@ -422,36 +425,20 @@ export function registerManagerRoutes(app: Express, deps: {
 
   // Work done: makes the final bill. The customer pays the manager now, or later in the app.
   app.post("/api/manager/bookings/:id/finish", isManager, handle(async (req, res) => {
-    const input = z.object({
-      serviceCharge: money,
-      spareParts: z.array(z.object({ part: z.string().trim().min(1, "Write the part's name.").max(60), cost: money })).max(40).default([]),
-      payment: z.enum(["cash", "online", "later"]),
-    }).parse(req.body);
     const { booking, next } = await openBooking(req.params.id);
     if (next !== "finish") throw new ManagerError(409, "Please finish the earlier steps first.");
-    const partsTotal = input.spareParts.reduce((sum, p) => sum + p.cost, 0);
-    const total = input.serviceCharge + partsTotal;
-    if (total <= 0) throw new ManagerError(400, "Enter the bill amount.");
-    const paid = input.payment !== "later";
-
-    await db.transaction(async (tx) => {
-      // Claiming the booking first means a double tap can't make two bills.
-      const [claimed] = await tx.update(bookings)
-        .set({ status: paid ? "completed" : "pending_payment", ...(paid ? { paymentMethod: input.payment === "cash" ? "cod" : "online" } : {}) })
-        .where(and(eq(bookings.id, booking.id), notInArray(bookings.status, [...CLOSED_BOOKING_STATUSES, "pending_payment"])))
-        .returning({ id: bookings.id });
-      if (!claimed) throw new ManagerError(409, "The bill is already made.");
-      const [invoice] = await tx.insert(invoices).values({
-        bookingId: booking.id, providerId: booking.providerId!, userId: booking.userId,
-        sparePartsDetails: input.spareParts, sparePartsTotal: partsTotal.toFixed(2),
-        serviceCharge: input.serviceCharge.toFixed(2), totalAmount: total.toFixed(2),
-        paymentStatus: paid ? "completed" : "pending",
-        razorpayPaymentId: paid ? (input.payment === "cash" ? "COD" : "MANAGER_CONFIRMED") : null,
-      }).returning({ id: invoices.id });
-      await tx.update(bookings).set({ invoiceId: invoice.id }).where(eq(bookings.id, booking.id));
-    });
+    const early = booking.invoiceId ? await storage.getInvoice(booking.invoiceId) : undefined;
+    if (early?.paymentStatus === "completed") {
+      // The bill was made and paid before the work: nothing left to fill in.
+      await finishBilledBooking(booking.id);
+      await pool.query(`UPDATE booking_visits SET finished_at = NOW() WHERE booking_id = $1`, [booking.id]);
+      void notifyBill({ userId: booking.userId, invoiceId: early.id }, booking.id, "✅ Work completed", "Your bill is already paid. Thank you!");
+      deps.broadcastAdminRefresh();
+      return res.json({ message: "Work done. The bill is already paid." });
+    }
+    const bill = await saveBookingBill(booking.id, bookingBillSchema.parse(req.body), { workDone: true, role: "manager" });
     await pool.query(`UPDATE booking_visits SET finished_at = NOW() WHERE booking_id = $1`, [booking.id]);
-    void pushToCustomer(booking.userId, "🧾 Work completed", paid ? `Your bill of ₹${total} is paid. Thank you!` : `Your bill is ₹${total}. Please pay the manager or pay in the app.`, booking.id);
+    void notifyBill(bill, booking.id, "🧾 Work completed", bill.paid ? `Your bill of ₹${bill.total} is paid. Thank you!` : `Your bill is ₹${bill.total}. Please pay the manager or pay in the app.`);
     deps.broadcastAdminRefresh();
     res.json({ message: "Bill is ready. Tap Print Bill." });
   }));
@@ -471,6 +458,7 @@ export function registerManagerRoutes(app: Express, deps: {
   app.post("/api/manager/bookings/:id/cancel", isManager, handle(async (req, res) => {
     const { booking, next } = await openBooking(req.params.id);
     if (next === "collect_payment") throw new ManagerError(409, "The bill is already made. Ask the admin to cancel it.");
+    if (await hasPaidBill(booking)) throw new ManagerError(409, "The customer has already paid the bill. Ask the admin to cancel it.");
     await db.update(bookings).set({ status: "cancelled" }).where(and(eq(bookings.id, booking.id), notInArray(bookings.status, CLOSED_BOOKING_STATUSES)));
     void pushToCustomer(booking.userId, "❌ Booking Cancelled", `Your ${booking.serviceType} booking has been cancelled.`, booking.id);
     deps.broadcastAdminRefresh();

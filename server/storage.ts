@@ -66,6 +66,7 @@ import {
   type PhoneListing,
   type InsertPhoneListing,
 } from "@shared/schema";
+import { finishBilledBooking } from "./booking-bill";
 import { db } from "./db";
 import { eq, ne, and, sql, desc, asc, gt, lt, gte, lte, or, ilike } from "drizzle-orm";
 // NAYE IMPORTS
@@ -796,6 +797,9 @@ export class DatabaseStorage implements IStorage {
       throw new Error("Booking is not in progress");
     }
 
+    // The admin or manager already made the bill: no second one.
+    if (await finishBilledBooking(bookingId)) return (await this.getBooking(bookingId)) as any;
+
     if (booking.estimatedCost) {
       console.log(`[Auto-Invoice] Creating invoice for booking ${bookingId} with amount ${booking.estimatedCost}`);
 
@@ -947,7 +951,8 @@ export class DatabaseStorage implements IStorage {
     await db
       .update(bookings)
       .set({ status: "completed" })
-      .where(eq(bookings.id, updatedInvoice.bookingId));
+      // A bill paid before the work is done leaves the booking open.
+      .where(and(eq(bookings.id, updatedInvoice.bookingId), eq(bookings.status, "pending_payment")));
 
     return updatedInvoice;
   }
@@ -983,7 +988,8 @@ export class DatabaseStorage implements IStorage {
     await db
       .update(bookings)
       .set({ status: "completed" })
-      .where(eq(bookings.id, updatedInvoice.bookingId));
+      // A bill paid before the work is done leaves the booking open.
+      .where(and(eq(bookings.id, updatedInvoice.bookingId), eq(bookings.status, "pending_payment")));
 
     return updatedInvoice;
   }
@@ -1048,7 +1054,8 @@ export class DatabaseStorage implements IStorage {
     await db
       .update(bookings)
       .set({ status: "completed" })
-      .where(eq(bookings.id, updatedInvoice.bookingId));
+      // A bill paid before the work is done leaves the booking open.
+      .where(and(eq(bookings.id, updatedInvoice.bookingId), eq(bookings.status, "pending_payment")));
 
     return updatedInvoice;
   }

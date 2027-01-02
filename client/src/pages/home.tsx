@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { Sheet, SheetTrigger, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useAuth } from "@/hooks/use-auth";
+import { hasBillToPay } from "@shared/booking-bill";
 import { useToast } from "@/hooks/use-toast";
 import { OffersCarousel } from "@/components/offers-carousel";
 import { useCartStore } from "@/hooks/use-cart-store";
@@ -162,7 +163,7 @@ function PendingPaymentPrompt() {
     enabled: Boolean(user),
   });
   const pendingBooking = useMemo(
-    () => Array.isArray(bookings) ? bookings.find((booking: any) => booking.status === "pending_payment" && booking.invoice) : null,
+    () => Array.isArray(bookings) ? bookings.find(hasBillToPay) : null,
     [bookings],
   );
 
@@ -173,9 +174,9 @@ function PendingPaymentPrompt() {
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
       <DialogContent className="max-w-sm rounded-2xl p-5">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-lg"><Package className="h-5 w-5 text-primary" /> Payment pending</DialogTitle>
+          <DialogTitle className="flex items-center gap-2 text-lg"><Package className="h-5 w-5 text-primary" /> Your bill is ready</DialogTitle>
         </DialogHeader>
-        <p className="text-sm text-muted-foreground">Your final technician bill is ready: <span className="font-semibold text-foreground">₹{pendingBooking.invoice.totalAmount}</span>.</p>
+        <p className="text-sm text-muted-foreground">Your {pendingBooking.problem?.name || "service"} bill: <span className="font-semibold text-foreground">₹{pendingBooking.invoice.totalAmount}</span>.</p>
         <div className="grid grid-cols-2 gap-2">
           <Button onClick={() => navigate(`/pay/invoice/${pendingBooking.invoice.id}`)}>Pay now</Button>
           <Button variant="outline" onClick={() => navigate("/my-bookings")}>View booking</Button>
