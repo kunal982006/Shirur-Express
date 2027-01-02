@@ -1,7 +1,7 @@
 import { gstPercentOf } from "@shared/gst";
 import { registerAnalyticsRoutes } from "./analytics-routes";
 import { registerBillRoutes } from "./bill-routes";
-import { GMART_HOURS_TEXT, isWithinGmartHours } from "@shared/gmart-hours";
+import { GMART_HOURS_TEXT, GMART_MAINTENANCE_TEXT, isGmartUnderMaintenance, isWithinGmartHours } from "@shared/gmart-hours";
 import { CouponError, couponCodeFrom, itemsSubtotal, placeOrderWithCoupon, registerCouponRoutes } from "./coupon-routes";
 import { CoinError, placeFoodOrder, recordCoinEarning, registerCoinRoutes } from "./coin-routes";
 import { isAddOnCategory, ADD_ON_ONLY_MESSAGE } from "@shared/add-ons";
@@ -356,8 +356,8 @@ setOrderStateResolver(async (orderType, orderId) => {
 // ===== PLATFORM SERVICES TOGGLE (in-memory for fast checks) =====
 let servicesEnabled = true;
 let groceryEnabled = false; // Grocery service temporarily closed
-/** The admin's switch is on and it is within G-Mart's daily hours. */
-const isGroceryOpen = () => groceryEnabled && isWithinGmartHours();
+/** The admin's switch is on, it is within G-Mart's daily hours and no maintenance is going on. */
+const isGroceryOpen = () => groceryEnabled && isWithinGmartHours() && !isGmartUnderMaintenance();
 
 // ===== FOOD PAUSE (technical update) =====
 // Food orders (street food + restaurants) are paused until this time and reopen on their own.
@@ -557,6 +557,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const isGmartOrder = storeRows.length > 0;
       if (isGmartOrder) {
         // A cart filled earlier must not become an order while the store is closed.
+        if (isGmartUnderMaintenance()) {
+          return res.status(503).json({ message: `${GMART_MAINTENANCE_TEXT} Your cart is saved.` });
+        }
         if (!isWithinGmartHours()) {
           return res.status(503).json({ message: `G-Mart is closed right now. It is open every day from ${GMART_HOURS_TEXT}. Your cart is saved.` });
         }
@@ -6949,6 +6952,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       servicesEnabled,
       groceryEnabled: isGroceryOpen(),
       gmartWithinHours: isWithinGmartHours(),
+      gmartMaintenance: isGmartUnderMaintenance(),
       foodPause: { active: isFoodPaused(), until: FOOD_PAUSE_UNTIL.toISOString(), message: FOOD_PAUSE_MESSAGE },
     });
   });

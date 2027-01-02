@@ -26,7 +26,7 @@ import { withDeliveryPin } from "@shared/delivery-address";
 import { trackEvent, FacebookStandardEvent } from "@/lib/facebook-pixel";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { GMART_HOURS_TEXT } from "@shared/gmart-hours";
+import { GMART_HOURS_TEXT, GMART_MAINTENANCE_TEXT } from "@shared/gmart-hours";
 import { priceOrder, normalizeCouponCode, SMALL_ORDER_FREE_FROM, CONVENIENCE_FEE, DELIVERY_FEE, type CouponRules } from "@shared/coupons";
 import { GMART_DELIVERY_FEE } from "@shared/grocery-pricing";
 import { playUiSound } from "@/lib/ui-sound";
@@ -156,7 +156,7 @@ export default function Checkout() {
   });
 
   // --- PLATFORM STATUS CHECK ---
-  const { data: platformStatus } = useQuery<{ servicesEnabled: boolean; groceryEnabled?: boolean; gmartWithinHours?: boolean; foodPause?: { active: boolean; message: string } }>({
+  const { data: platformStatus } = useQuery<{ servicesEnabled: boolean; groceryEnabled?: boolean; gmartWithinHours?: boolean; gmartMaintenance?: boolean; foodPause?: { active: boolean; message: string } }>({
     queryKey: ['/api/platform-status'],
     queryFn: () => api.get('/platform-status').then(r => r.data),
     refetchInterval: 30000,
@@ -914,7 +914,7 @@ export default function Checkout() {
           <div className="mb-2 flex items-center gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-2.5 shadow dark:border-amber-700 dark:bg-amber-950">
             <Clock className="h-5 w-5 shrink-0 text-amber-600" />
             <p className="text-sm font-semibold text-amber-700 dark:text-amber-400">
-              G-Mart is closed now. {platformStatus?.gmartWithinHours === false ? `Open every day from ${GMART_HOURS_TEXT}. Your cart is saved.` : "Please try again later."}
+              {platformStatus?.gmartMaintenance ? `${GMART_MAINTENANCE_TEXT} Your cart is saved.` : <>G-Mart is closed now. {platformStatus?.gmartWithinHours === false ? `Open every day from ${GMART_HOURS_TEXT}. Your cart is saved.` : "Please try again later."}</>}
             </p>
           </div>
         )}

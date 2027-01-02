@@ -10,3 +10,8 @@ export function isWithinGmartHours(now: number = Date.now()): boolean {
   const hour = new Date(now + IST_OFFSET_MS).getUTCHours();
   return hour >= GMART_OPEN_HOUR && hour < GMART_CLOSE_HOUR;
 }
+
+// Product listing work: G-Mart takes no orders until this time, then opens by itself.
+export const GMART_MAINTENANCE_UNTIL = new Date("2027-01-04T09:00:00+05:30"); // Monday, 9 AM
+export const GMART_MAINTENANCE_TEXT = "Grocery is under maintenance while we update our products. It will be live on Monday morning at 9 AM.";
+export const isGmartUnderMaintenance = (now: number = Date.now()) => now < GMART_MAINTENANCE_UNTIL.getTime();
